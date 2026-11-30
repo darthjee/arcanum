@@ -48,7 +48,13 @@ A body that opens with an H1 (the shape of an epic):
 - A normal split of a pointer-carrying issue copies the pointer line verbatim into each sub-issue at that spot (see [reentrancy.md](reentrancy.md)).
 - Split sub-issues have no H1 in the body, because the title lives only in the GitHub title. Epics open with `# <title>`. The rule covers both shapes.
 - The resolver scans the whole body, and the first match wins (see [resolver.md](resolver.md)). A pointer found anywhere else, or a second pointer line, is still honoured but adds an entry to `warnings[]`.
+- A pointer line inside a fenced code block is not a match (see [Parser](#parser)).
 
 ## Parser
 
 A single parser is shared by the resolver and the push guard, so the two cannot drift. See [resolver.md](resolver.md) and [guard.md](guard.md).
+
+- **Fenced code blocks are skipped.** The parser ignores pointer lines inside fenced code blocks (```` ``` ```` and `~~~`), so the resolver and the push guard both skip them. An example pointer inside a fence in an issue body (for example `docs/agents/specs/<topic>/specs.md`) never makes the issue `invalid`.
+- Indented code and `> ` quotes need no special rule: they already fail the `^` anchor of the key.
+- **No normalisation of paths.** A pointer path that is not a hub shape (for example `docs/agents/specs/<topic>/flows.md`), or that is not canonical (`./`, `//`, a trailing `/`), is `invalid`.
+- Trailing text after the link on the pointer line makes the pointer `invalid`. Trailing whitespace and a CRLF line ending are not trailing text (the push guard normalises them too, see [guard.md](guard.md#mechanism)).
