@@ -12,6 +12,9 @@ Hub: [specs.md](specs.md)
 - A body rewrite that would remove the pointer gets it re-inserted verbatim. A rewrite that would change it fails unless explicitly overridden. Neither case succeeds silently.
 - A completed fold leaves no spec files, an updated index, provenance in `docs/agents`, and closed issues untouched.
 - A consumer repository that has not migrated still receives the new question from the skill.
+- With `arcanum-split-issue.ask_spec_flow: false`, the split skips the flow question, applies `spec_flow` and names the applied flow and its source.
+- Without a TTY, both the split's flow question and the resolver dialogue fall back to a single `AskUserQuestion` with the same options the TTY prompt shows.
+- `auto-plan-issue` never prompts. On `not_ready` it fails explicitly.
 
 ## Risks
 
