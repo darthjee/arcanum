@@ -2,7 +2,7 @@
 
 Hub: [specs.md](specs.md)
 
-The **spec-driven split** is Flow A's second split (see [flows.md](flows.md)). It creates the implementation issues from the finished spec instead of from the parent issue's description. This part defines what it asks and decides; how the new prompts are presented is an open point (#942).
+The **spec-driven split** is Flow A's second split (see [flows.md](flows.md)). It creates the implementation issues from the finished spec instead of from the parent issue's description. This part defines what it asks and decides; how the prompts are presented is defined in [interaction.md](interaction.md).
 
 ## Terms
 
@@ -80,7 +80,7 @@ The split proposes nothing until **both** conditions hold:
 1. **The resolver returns `ready`** for the issue's pointer. On `not_ready` (`missing`, `partial` or `invalid`), the split runs the shared dialogue with the same options (see [dialogue.md](dialogue.md)), including the session-only "proceed without the spec". Choosing it drops to a **normal** split, because a spec-driven split without the spec is a contradiction.
 2. **The hub's `Status` is `Ready`**, meaning every spec enhancement issue is closed. On any other status, the split stops before the split dialogue, names the enhancement issues that are still open, and ends as declined. The "blocked by" links normally prevent this case; the gate covers a split started by hand.
 
-**Implementation-split type label without a pointer.** The label claims a spec-driven split with no spec to drive it. The split stops and asks the user to choose one of:
+**Implementation-split type label without a pointer.** The label claims a spec-driven split with no spec to drive it. The split stops and asks the user to choose one of the following, through `spec_dialogue.sh --context split` (see [interaction.md](interaction.md#the-split-context)):
 
 - **Add the pointer:** the user names the hub path, which is validated (see [Trust boundaries](#trust-boundaries)), and the split writes the line at the canonical spot before continuing. The push guard lets this through, because the current body has no pointer: it is an addition, not a change.
 - **Run a normal split** instead.

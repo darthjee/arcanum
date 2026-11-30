@@ -51,5 +51,6 @@ The split interview gains one topic: whether to write specs in `docs/agents/spec
 ## Where the question lives
 
 - The split question and its branching live in the skill, which is versioned.
-- The repository split-checklist template only overrides the question or opts out of it. See [migration.md](migration.md).
-- Where the per-issue flow choice is persisted, and the config key that carries it, are open points (#942), not decided here.
+- The repository split-checklist template is guidance only: it may reword the question or add guidance about when to choose each flow, but it cannot opt out of the question or set its default. See [migration.md](migration.md).
+- Opting out is the `arcanum-split-issue.ask_spec_flow` config key.
+- The per-issue flow choice is derived, not stored. See [interaction.md](interaction.md) for the persistence rule, the config keys and the question itself.

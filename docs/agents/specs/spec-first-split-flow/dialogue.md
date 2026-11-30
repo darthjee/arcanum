@@ -44,4 +44,4 @@ For `invalid`:
 
 ## Interaction mechanics
 
-Whether the dialogue runs through a TTY script or through chat only is an open point (#942) and is not specified here.
+The dialogue runs through one shared TTY-first script with an `AskUserQuestion` fallback. Its invocation, actions and output contract are defined in [interaction.md](interaction.md#the-resolver-dialogue).
