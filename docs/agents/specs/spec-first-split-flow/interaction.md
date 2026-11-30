@@ -120,7 +120,6 @@ The script is **native-only**, because new entrypoints are native-only (`docs/ag
 
 - **Chat only.** Rejected because it puts config resolution in prose, against the "Script-driven interaction" concern in `docs/agents/issue-enhancement.md`.
 - **A config-only script with the question asked in chat.** Rejected because it makes the question a free-text selection.
-- **A dual shell and native pair.** Rejected because new entrypoints are native-only.
 
 ## The resolver dialogue
 
