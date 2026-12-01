@@ -39,7 +39,7 @@ It refuses when:
 | Complete map | A part under `## Parts`, or a hub section, has no `## Fold map` row. The map is fixed in a reviewed change; the fold never guesses a destination. | The unmapped entries. |
 | Listed files | The topic directory holds files that are not listed under `## Parts`. Removing the directory would silently lose their content. | Those files. |
 | Destinations | A map destination is outside `docs/agents/`, or contains `..`. | The failure. |
-| Status | The hub's `Status` is not `Ready`. | The failure. |
+| Status | The hub's `Status` is `Drafting`. `Ready` and `Implementing` both pass, so a Flow A spec can be folded. | The failure. |
 | Fold issue | `**Folded by:**` is missing or names a different issue. Only the named fold issue may fold. | The failure. |
 
 ### Post-fold verification
