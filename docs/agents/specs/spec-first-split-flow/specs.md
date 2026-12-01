@@ -1,6 +1,6 @@
 # Spec: Spec-first split flow
 
-- **Status:** Drafting
+- **Status:** Ready
 - **Origin:** #938
 - **Folded by:** #946
 
@@ -51,13 +51,13 @@ To make that work, the pipeline gains three things:
 - The fold and its rules: [fold.md](fold.md)
 - The migration plan and release timing: [migration.md](migration.md)
 - Edge cases and testing strategy: [testing.md](testing.md)
+- Alternatives considered, per key decision, and why each was rejected: [alternatives.md](alternatives.md)
 - Epic acceptance criteria and risks: [acceptance.md](acceptance.md)
 
 ## Open points
 
 Each enhancement issue creates its own part and adds it to this hub and to the fold map.
 
-- #944, alternatives considered (`alternatives.md`).
 - Canonical issue-type label names, including the implementation-split and fold type labels: no part defines them yet. #938 implementation item 8 names them.
 
 ## Parts
@@ -74,6 +74,7 @@ Each enhancement issue creates its own part and adds it to this hub and to the f
 - [migration.md](migration.md)
 - [acceptance.md](acceptance.md)
 - [testing.md](testing.md)
+- [alternatives.md](alternatives.md)
 
 ## Fold map
 
@@ -93,3 +94,4 @@ Each enhancement issue creates its own part and adds it to this hub and to the f
 | `migration.md` | `drop` (migrations document themselves in their `NNN.md` files) |
 | `acceptance.md` | `drop` (build history) |
 | `testing.md` | `drop` (build history; the rules it restates are folded through their owning parts) |
+| `alternatives.md` | `drop` (design-time context; rejected alternatives are not carried into `docs/agents`) |
