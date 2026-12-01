@@ -71,7 +71,7 @@ The links use GitHub's native "blocked by" dependencies (see [ordering.md](order
 - **Order between implementation issues:** the split proposes it during the dialogue (for example, the resolver before its consumers). The user confirms or edits it, and the confirm summary shows it.
 - **Creation:** right after every sub-issue is pushed, the split creates the confirmed links between implementation issues, plus one link per implementation issue making it a blocker of the fold issue.
 - **Failures are best-effort.** The closing report lists each link that failed, prominently, with the exact `gh api` command that creates it, and the split still ends as success, because the issues exist.
-- **Known gap:** until a missing fold link is created, the fold issue is not blocked by that implementation issue, and nothing else catches it, because the spec still exists and the resolver returns `ready`.
+- **Known gap, closed:** until a missing fold link is created, the fold issue is not blocked by that implementation issue, and the resolver still returns `ready`, because the spec exists. The fold's [`spec_fold_check` preflight](fold.md#preflight-spec_fold_check) catches this: it refuses while any open issue (other than the fold issue and `Epic`-labelled issues) still carries the pointer, so a missing fold link cannot let the fold run ahead of an implementation issue.
 
 ## Readiness gate
 

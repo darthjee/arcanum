@@ -15,11 +15,17 @@ For `missing` and `partial`:
 - Proceed without the spec, for this session only.
 - Abort.
 
+When the resolver's evidence carries `renamed_to` (a renamed topic, see [resolver.md](resolver.md#git-evidence-for-missing)), the dialogue also offers:
+
+- **Update the pointer to `<new>`** (Repoint). The change is pushed through the push guard with `--allow-pointer-change`, like Fix. The evidence is a rename and not a deletion, so Restore is not offered.
+
 For `invalid`:
 
-- Fix the field to a valid path. This is the only option that passes `--allow-pointer-change` to the push guard (see [guard.md](guard.md)).
+- Fix the field to a valid path.
 - Proceed without the spec, for this session only.
 - Abort.
+
+Fix and Repoint are the only options that pass `--allow-pointer-change` to the push guard (see [guard.md](guard.md#pointer-changes)).
 
 ## Rules
 

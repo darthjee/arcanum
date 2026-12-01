@@ -30,17 +30,39 @@ Hub: [specs.md](specs.md)
 
 `push-issue-to-queue` applies this rule:
 
+- A blocker is satisfied only when it is closed as `completed`.
 - An issue is accepted when every *open* blocker is already queued ahead of it, or comes earlier in the same push.
 - Otherwise the push is refused with `#<id> is blocked by #<b> — queue #<b> first`, the same way Epics are refused.
+- A blocker closed as not planned or as a duplicate still blocks. The id is refused with `#<id> is blocked by #<b>, closed as not planned`.
+- **Rationale:** this is stricter than GitHub's UI on purpose. An abandoned spec issue must not let implementation through.
 - A whole split can still be queued in order with one command.
+
+### Queue order
+
+- `queue.sh pop` removes the head only once the issue is done, so the issue `auto-fix-all` is working on stays at the head of the queue file. An in-progress blocker therefore counts as queued ahead.
+- Refusals are per id, like Epics. The remaining ids are pushed in one call.
+- The push order is never reordered automatically: a dependent listed before its blocker is refused, and the blocker is pushed.
+- A blocker queued behind its dependent does not count as ahead. The dependent is refused at entry; a dependent that was queued first fails at its own pop.
+
+### Cross-repo blockers and cycles
+
+- A cross-repo blocker (`owner/repo#n`) cannot be queued here. While it is open, the id is refused with `#<id> is blocked by owner/repo#n, which is outside this queue`. Pop time treats it like any open blocker.
+- A dependency cycle is refused naturally at entry, because neither issue can be ahead of the other. There is no dedicated cycle detection; the message names the blocker.
 
 ## Pop time
 
 This applies to `auto-fix-all` at pop and to `auto-resolve-issue` on start:
 
-- If any blocker is still open (for example, the spec issue's PR was closed without merging), the item fails explicitly with `blocked by #<b>`. It leaves the queue, with no requeue and no retry.
+- The same `completed`-only rule applies: a blocker that is open, or closed any other way, is unsatisfied.
+- If any blocker is unsatisfied (for example, the spec issue's PR was closed without merging, or the blocker was reopened), the item fails explicitly with `blocked by #<b>`. It leaves the queue, with no requeue and no retry.
+- A blocker added after queue entry is caught here.
+- **No cascade.** When a blocker fails, its queued dependents are not removed. Each one fails at its own pop with `blocked by #<b>`. The check runs before any work, so it is cheap.
 - The resolver's `not_ready` check stays as a second line of defence.
 
 ## Fetch failure
 
-A failure to fetch dependencies is treated like a label-fetch failure. It never blocks the push, and the pop-time check decides.
+A failure to fetch dependencies is handled differently at each point.
+
+- **At queue entry** it fails open, like a label-fetch failure. The id is accepted with the warning `could not fetch blockers of #<id>; pop time will check`.
+- **At pop time** it **fails closed**: the item fails with `could not verify blockers of #<id>` and leaves the queue, with no requeue and no retry.
+- **Rationale:** pop time is the last check.

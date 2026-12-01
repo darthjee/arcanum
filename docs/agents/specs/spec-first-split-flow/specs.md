@@ -26,6 +26,7 @@ To make that work, the pipeline gains three things:
 - Canonical issue types and labels, and the ordering dependency.
 - Split reentrancy: generating implementation issues from specs.
 - The fold procedure and the `docs/agents/specs.md` contract amendment.
+- The fold preflight and post-fold verification (`spec_fold_check`).
 - The per-repo migration and the documentation updates.
 
 **Out:**
@@ -49,13 +50,13 @@ To make that work, the pipeline gains three things:
 - Flow choice and interaction (the derived flow choice, the two config keys, the split's flow question and the resolver dialogue): [interaction.md](interaction.md)
 - The fold and its rules: [fold.md](fold.md)
 - The migration plan and release timing: [migration.md](migration.md)
+- Edge cases and testing strategy: [testing.md](testing.md)
 - Epic acceptance criteria and risks: [acceptance.md](acceptance.md)
 
 ## Open points
 
 Each enhancement issue creates its own part and adds it to this hub and to the fold map.
 
-- #943, edge cases and testing strategy (`testing.md`).
 - #944, alternatives considered (`alternatives.md`).
 - Canonical issue-type label names, including the implementation-split and fold type labels: no part defines them yet. #938 implementation item 8 names them.
 
@@ -72,6 +73,7 @@ Each enhancement issue creates its own part and adds it to this hub and to the f
 - [fold.md](fold.md)
 - [migration.md](migration.md)
 - [acceptance.md](acceptance.md)
+- [testing.md](testing.md)
 
 ## Fold map
 
@@ -90,3 +92,4 @@ Each enhancement issue creates its own part and adds it to this hub and to the f
 | `fold.md` | `docs/agents/specs.md` (end of the pipeline-spec lifecycle) and `docs/agents/architecture/spec-pipeline.md` (the fold procedure) |
 | `migration.md` | `drop` (migrations document themselves in their `NNN.md` files) |
 | `acceptance.md` | `drop` (build history) |
+| `testing.md` | `drop` (build history; the rules it restates are folded through their owning parts) |

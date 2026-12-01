@@ -100,6 +100,7 @@ The script is **native-only**, because new entrypoints are native-only (`docs/ag
 | `3` | `CHOICE=chat` | The flow becomes a topic of the open split dialogue. Whatever is agreed there is recorded in the draft, with no second prompt. |
 | `4` | `FALLBACK=chat` and `DEFAULT=<spec_flow>` | No TTY. The skill asks once via `AskUserQuestion`, with the three flows (the default marked) plus **Chat**. A free-text "Other" answer is treated as Chat. |
 | `1` | An error on stderr | The skill reports it and fails the split. There is no silent default. |
+| `130` | None required | Interrupted (SIGINT). The skill treats it as a dismissal, not a failure. |
 
 ### When it runs
 
@@ -115,6 +116,8 @@ The script is **native-only**, because new entrypoints are native-only (`docs/ag
 - **`ask_spec_flow=false` with no TTY:** no prompt is needed. The script exits `0` with the configured flow, and there is no fallback.
 - **Resume after a config change:** the flow recorded in the local draft wins, and the script is not called.
 - **Dismissal** (EOF or Ctrl-D on the TTY, or a dismissed `AskUserQuestion`): the split ends as **declined**. A dismissal never applies the default.
+- **TTY closed mid-prompt, or Ctrl-C (SIGINT):** a dismissal, so the question is declined. On SIGINT the script exits `130`, and the skills treat `130` as a dismissal, not a failure.
+- **Resume conflict** (the local draft records Flow A or Flow B, but the issue has since gained a pointer): [reentrancy.md](reentrancy.md) wins. The split prints one line saying that the recorded flow is overridden and why, and updates the draft.
 
 ### Rejected alternatives
 
@@ -139,12 +142,15 @@ The script is **native-only**, with the same shape as the flow question's script
 
 1. It runs the resolver on the issue's pointer.
 2. On `none` or `ready`, it does not prompt. It prints `STATE=none|ready` and, for `ready`, `HUB=` plus one `PART=` line per part, which the caller then reads.
-3. On `not_ready`, it shows the contradiction message ("the issue declares a spec at `{path}` and …"), with the git evidence (the deletion commit, or "generation has not run yet") and the fold provenance footer when one is found. It then prompts on `/dev/tty` with exactly the options [dialogue.md](dialogue.md) defines for that `reason`, plus **Chat**. "Restore from `{commit}`" appears only when a deletion commit exists.
+3. On `not_ready`, it shows the contradiction message ("the issue declares a spec at `{path}` and …"), with the git evidence (the deletion commit, or "generation has not run yet") and the fold provenance footer when one is found. It then prompts on `/dev/tty` with exactly the options [dialogue.md](dialogue.md) defines for that `reason` and evidence, plus **Chat**. "Restore from `{commit}`" appears only when a deletion commit exists. "Update the pointer to `<new>`" appears only when the evidence carries `renamed_to`.
 
 ### Actions the script performs
 
-- **Restore:** it checks out only the spec files from the parent of the deletion commit (the restore semantics in [resolver.md](resolver.md)), then re-runs the resolver and reports the new state.
-- **Fix the field** (`invalid` only): it reads the path on the TTY and validates it with the shared pointer parser and allowlist ([pointer.md](pointer.md)), re-asking on rejection and never writing a rejected path. It pushes the corrected body through the push guard with `--allow-pointer-change` (the only caller that passes it, see [guard.md](guard.md)), then re-runs the resolver.
+- **Restore:** it checks out only the spec files from the parent of the deletion commit (the restore semantics in [resolver.md](resolver.md)), then re-runs the resolver and reports the new state. It writes only absent paths and never overwrites an existing file.
+- **Fix the field** (`invalid` only): it reads the path on the TTY and validates it with the shared pointer parser and allowlist ([pointer.md](pointer.md)), re-asking on rejection and never writing a rejected path. It pushes the corrected body through the push guard with `--allow-pointer-change`, then re-runs the resolver.
+- **Repoint** (only when the evidence carries `renamed_to`): it pushes the body, with the pointer updated to the new hub path, through the push guard with `--allow-pointer-change`, then re-runs the resolver.
+
+Fix and Repoint are the only callers that pass `--allow-pointer-change` (see [guard.md](guard.md#pointer-changes)).
 
 ### Choices returned to the skill
 
@@ -156,11 +162,12 @@ The script is **native-only**, with the same shape as the flow question's script
 
 | Exit | Output | Meaning |
 | --- | --- | --- |
-| `0` | `STATE=…`, and on `not_ready` also `CHOICE=write\|restore\|fix\|proceed\|abort`, plus `PATH=` / `COMMIT=` where they apply | The state is resolved or a choice was made. After `restore` or `fix`, the post-action `STATE=` and `HUB=` / `PART=` lines follow. |
+| `0` | `STATE=…`, and on `not_ready` also `CHOICE=write\|restore\|fix\|repoint\|proceed\|abort`, plus `PATH=` / `COMMIT=` where they apply (`repoint` carries `PATH=<new>`) | The state is resolved or a choice was made. After `restore`, `fix` or `repoint`, the post-action `STATE=` and `HUB=` / `PART=` lines follow. |
 | `3` | `CHOICE=chat` | The user wants to talk it through. |
 | `4` | `FALLBACK=chat`, the message lines, and one `OPTION=<choice>` line per option the TTY prompt would have shown | No TTY. The skill builds its single `AskUserQuestion` from exactly those options, so no option logic is duplicated in prose. |
 | `2` | The rejection reason | A `--fix-path` value was rejected. The skill asks again. |
 | `1` | An error on stderr | The script failed. |
+| `130` | None required | Interrupted (SIGINT). The skill treats it as a dismissal, not a failure. |
 
 Re-invocations after a chat answer:
 
@@ -181,9 +188,15 @@ With `--context split`:
 ### Edge cases
 
 - **Dismissal** (EOF or Ctrl-D on the TTY, or a dismissed `AskUserQuestion`): `CHOICE=abort`. A dismissal never proceeds without the spec.
-- **Still `not_ready` after Restore or Fix** (for example, a restored hub that lists missing parts): the script asks again with the new state, and the user can always abort.
-- **The Fix push fails** (a guard refusal or a `gh` error): exit `1`. The issue is unchanged, and the resolver is not re-run.
-- **After Chat (exit `3`):** Restore and Fix are carried out only by re-invoking the script with `--restore <commit>` or `--fix-path <p>`, never by the agent by hand. Write, proceed and abort stay with the skill.
+- **TTY closed mid-prompt, or Ctrl-C (SIGINT):** a dismissal, so `CHOICE=abort`. On SIGINT the script exits `130`, and the skills treat `130` as a dismissal, not a failure.
+- **Restore with some target paths already present** (`partial`, possibly with local edits to the hub): Restore writes only the absent paths and never overwrites an existing file.
+- **`partial` with parts deleted in different commits:** the evidence is per missing part. The option offered is "Restore from `{latest deletion commit}`". Any part still missing after the re-run produces a new prompt.
+- **A free-text "Other" answer** in the `AskUserQuestion` fallback is treated as Chat. The exception is the Fix flow, where the free text is the `--fix-path` value.
+- **Terminal escape sequences** in issue-derived strings are stripped before display (see [Security and performance](#security-and-performance)).
+- **A `--fix-path` rejected repeatedly** (exit `2` in a loop): there is no attempt cap. A human is answering, and Abort is always available.
+- **Still `not_ready` after Restore, Fix or Repoint** (for example, a restored hub that lists missing parts, or a rename target that is itself `not_ready`): the resolver has re-run, the script asks again with the new state, and the user can always abort.
+- **The Fix or Repoint push fails** (a guard refusal or a `gh` error): exit `1`. The issue is unchanged, and the resolver is not re-run.
+- **After Chat (exit `3`):** Restore and Fix are carried out only by re-invoking the script with `--restore <commit>` or `--fix-path <p>`, never by the agent by hand. Repoint is likewise never carried out by hand. This spec does not name its re-invocation argument; the implementation issue defines it. Write, proceed and abort stay with the skill.
 - **Restored files are left uncommitted.** The script prints one `RESTORED=<path>` line per file. `plan-issue` includes them in its plan commit. `discuss-issue` and the split, which stay repo-free, report them prominently, and the user commits them.
 
 ### Security and performance
@@ -191,6 +204,7 @@ With `--context split`:
 - Every path the user types (Fix, Add the pointer) goes through the shared pointer parser and allowlist before any write.
 - Every file read goes through the resolver.
 - The script builds its menus from the resolver output, never from issue-body text.
+- **Control characters are stripped.** C0 and C1 control characters, including ESC, are removed from every issue-derived string (`source_line`, paths) before it is shown on the TTY or emitted in message lines or `OPTION=` lines.
 - No new performance rules apply.
 
 ### Rejected alternatives
