@@ -7,7 +7,7 @@ export const FORMAT_VERSION = 1;
 export const TIERS = ['global', 'repo', 'local'];
 
 /** The `config setup` wizard's sections, in canonical order. */
-export const SETUP_SECTIONS = ['identity', 'engine', 'git', 'flow', 'ci'];
+export const SETUP_SECTIONS = ['identity', 'engine', 'git', 'flow', 'split', 'ci'];
 
 const TYPES = ['string', 'boolean', 'number', 'enum', 'array'];
 const SCALAR_TYPES = ['string', 'boolean', 'number'];

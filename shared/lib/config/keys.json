@@ -85,6 +85,25 @@
       "description": "Clear the context before this skill's suggested next step"
     },
     {
+      "key": "arcanum-split-issue.spec_flow",
+      "type": "enum",
+      "values": ["specs-first", "specs-inline", "none"],
+      "tiers": ["global", "repo", "local"],
+      "default_tier": "repo",
+      "default": "none",
+      "description": "Spec flow the split's flow question pre-selects (specs-first = Flow A, specs-inline = Flow B, none = Flow C)",
+      "setup": {"section": "split", "order": 1, "prompt": "Default spec flow for splits"}
+    },
+    {
+      "key": "arcanum-split-issue.ask_spec_flow",
+      "type": "boolean",
+      "tiers": ["global", "repo", "local"],
+      "default_tier": "repo",
+      "default": true,
+      "description": "Ask the split's spec-flow question; false applies spec_flow silently",
+      "setup": {"section": "split", "order": 2, "prompt": "Ask the spec-flow question on split"}
+    },
+    {
       "key": "auto-fix-all.ignored_check_patterns",
       "type": "array",
       "items": "string",
