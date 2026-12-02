@@ -10,7 +10,7 @@ import { snapshotTree } from '../support/utils/initClaudeParity.js';
 // string literal so `scripts/bump-version.sh` can rewrite it on release.
 // NOT a parity spec. Runs with cwd = the target repo.
 
-const SCRIPT = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.sh');
+const SCRIPT = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/001.sh');
 const MANIFEST = path.join(path.dirname(SCRIPT), 'migrations.json');
 const TEMPLATE = path.join(REPO_ROOT, 'init-claude/templates/specs.md');
 
