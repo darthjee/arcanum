@@ -28,7 +28,9 @@ const MOD_FILES = [
 const GENERATED_TYPES_PREFIX = 'arcanum-next-step/.claude-plugin/types/';
 const CLI_PREFIX = 'cli/';
 const SHARED_LIB_PREFIX = 'shared/lib/';
-const SPEC_FOLDER_PATTERN = /(^|\/)spec\//;
+// A package's test tree (`core/spec/`, `shared/spec/`, ...), not a source
+// folder that happens to be named `spec` (e.g. `core/lib/utils/spec/`).
+const SPEC_FOLDER_PATTERN = /^(?:[^/]+\/)?spec\//;
 const CIRCLECI_PREFIX = '.circleci/';
 const MOD_TEST_PATTERN = /^arcanum-next-step\/hooks\/.*\.test\.ts$/;
 const DEV_ONLY_FILES = [
@@ -108,6 +110,10 @@ describe('scripts/build_release_zip.sh --list', () => {
 
   it('lists nothing under any spec/ folder', () => {
     expect(paths.filter((line) => SPEC_FOLDER_PATTERN.test(line))).toEqual([]);
+  });
+
+  it('still ships source folders named spec under a lib/ tree', () => {
+    expect(paths).toContain('core/lib/utils/spec/SpecHubPointer.js');
   });
 
   DEV_ONLY_FILES.forEach((file) => {
