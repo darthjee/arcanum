@@ -81,6 +81,7 @@ Each enhancement issue creates its own part and adds it to this hub and to the f
 | Part / section | Destination |
 | --- | --- |
 | hub: Goal, Scope, Open points | `drop` |
+| hub: Key decisions | `drop` (each part has its own row; the link list only serves navigation) |
 | `flows.md` | `docs/agents/flow.md` (spec lifecycle and the three flows) |
 | `pointer.md` | `docs/agents/architecture/spec-pipeline.md` |
 | `resolver.md` | `docs/agents/architecture/spec-pipeline.md` |

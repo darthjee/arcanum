@@ -71,7 +71,8 @@ The fold is a fold-type issue carried out by an implementation agent in a single
 | A map destination that does not exist yet | Created | [fold.md](fold.md#step-order) | None planned (fold agent behaviour) |
 | A map destination outside `docs/agents/`, or containing `..` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | A reused topic path with a footer from an older fold | Idempotency is keyed on (hub path, fold issue), so a new footer is added; every match is reported | [fold.md](fold.md#provenance-footer) | `spec_fold_check` spec (`--verify`) and resolver spec |
-| The hub's `Status` is not `Ready` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
+| The hub's `Status` is `Drafting` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
+| The hub's `Status` is `Ready` or `Implementing` | Allowed | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | `**Folded by:**` is missing or names a different issue | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | The `specs.md` index row is already gone | No-op | [fold.md](fold.md#step-order) | None planned (fold agent behaviour); the end state is checked by `--verify` |
 | A single-file hub | Only the file is removed | [fold.md](fold.md#step-order) | None planned (fold agent behaviour); the end state is checked by `--verify` |

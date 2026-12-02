@@ -16,7 +16,7 @@ The pending specs migrations in `arcanum/migrations/repos/next/` are reshaped in
 
 - **`next/003.instructions.md` is amended in place.** It is unreleased. Its Specs bullet, and the matching `/init-claude` seed (`init-claude/setup_arcanum_split_issue.md`), describe the repository checklist as guidance only for the skill's built-in three-flow question, and point repositories that want to opt out to `arcanum-split-issue.ask_spec_flow: false`.
 - **`next/001.sh`** copies `init-claude/templates/specs.md` byte for byte, so the amended specs contract reaches new consumers through it.
-- **Repositories that already have `docs/agents/specs.md`.** `next/001` leaves those untouched, so they get one idempotent instructions migration under `next/`, created with `arcanum/migrations/generate_next.sh --type instructions`. It appends the lifecycle sections without rewriting the rest, and it is a no-op when the file came from `next/001`.
+- **Repositories that already have `docs/agents/specs.md`.** `next/001` leaves those untouched, so they get one idempotent instructions migration under `next/`, created with `arcanum/migrations/generate_next.sh --type instructions`. It inserts the `## Pipeline specs` block before `## Active specs`, or appends it when that heading is missing, without rewriting the rest. The `^## Pipeline specs$` heading is its marker: the migration is a no-op when the heading is present, as it is when the file came from `next/001`. It likely also has to insert the directory-form hub lines (the `<topic>/specs.md` bullet under Writing specs, its file-layout line, and "The hub is either `<topic>.md` or `<topic>/specs.md` …"), which older copies lack.
 
 Also:
 
