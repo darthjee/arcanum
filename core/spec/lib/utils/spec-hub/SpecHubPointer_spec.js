@@ -1,4 +1,4 @@
-import SpecHubPointer from '../../../../lib/utils/spec/SpecHubPointer.js';
+import SpecHubPointer from '../../../../lib/utils/spec-hub/SpecHubPointer.js';
 
 const FLAT_HUB = 'docs/agents/specs/my-topic.md';
 const DIR_HUB = 'docs/agents/specs/my-topic/specs.md';
