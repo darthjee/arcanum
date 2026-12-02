@@ -6,6 +6,10 @@ import { promisify } from 'node:util';
 import NextStepPrompt from '../../../../lib/commands/shared/NextStepPrompt.js';
 import { DEFAULT_ERROR_SLEEP_TIME, DEFAULT_MAX_RETRY_COUNT } from '../../../../lib/commands/shared/SpawnIssue.js';
 import { DEFAULT_VALUE as BOOLEAN_KEY_DEFAULT } from '../../../../lib/utils/config/BooleanKeyConfig.js';
+import SplitFlowConfig, {
+  DEFAULT_ASK_SPEC_FLOW, DEFAULT_SPEC_FLOW, SPEC_FLOWS
+} from '../../../../lib/utils/config/SplitFlowConfig.js';
+import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
 import KeyRegistry from '../../../../../shared/lib/config/KeyRegistry.js';
 import RepoConfig, { DEFAULT_SAFE_BRANCH } from '../../../../../shared/lib/config/RepoConfig.js';
 import MergeBodyResolver, { DEFAULT_MERGE_BODY_MODE } from '../../../../lib/utils/github/MergeBodyResolver.js';
@@ -86,7 +90,9 @@ describe('keys.json defaults drift', () => {
     'auto-fix-all.finish_on_empty_queue': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'monitor-issues.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'plan-issues.max-retry-count': async () => DEFAULT_MAX_RETRY_COUNT,
-    'plan-issues.error-sleep-time': async () => DEFAULT_ERROR_SLEEP_TIME
+    'plan-issues.error-sleep-time': async () => DEFAULT_ERROR_SLEEP_TIME,
+    'arcanum-split-issue.spec_flow': async () => DEFAULT_SPEC_FLOW,
+    'arcanum-split-issue.ask_spec_flow': async () => DEFAULT_ASK_SPEC_FLOW
   };
 
   function newMergeBodyResolver() {
@@ -263,6 +269,22 @@ describe('keys.json defaults drift', () => {
         expect(await actual()).toEqual(registryDefault(key));
       });
     }
+  });
+
+  describe('arcanum-split-issue keys', () => {
+    it('lists the same spec_flow values as keys.json', () => {
+      const entry = registry.entries().find((item) => item.key === 'arcanum-split-issue.spec_flow');
+
+      expect(SPEC_FLOWS).toEqual(entry.values);
+    });
+
+    it('resolves the keys.json defaults with no config present', async () => {
+      const config = new SplitFlowConfig({ configChain: new ConfigChain({ env: { CLAUDE_CONFIG_DIR: configDir } }) });
+      const { specFlow, askSpecFlow } = await config.resolve(repoPath);
+
+      expect(specFlow).toEqual(registryDefault('arcanum-split-issue.spec_flow'));
+      expect(askSpecFlow).toEqual(registryDefault('arcanum-split-issue.ask_spec_flow'));
+    });
   });
 
   describe('shell defaults', () => {

@@ -44,6 +44,8 @@ describe('keys.json', () => {
         'git.safe_branch',
         'git.merge_body_mode',
         'next_step.auto.<skill>',
+        'arcanum-split-issue.spec_flow',
+        'arcanum-split-issue.ask_spec_flow',
         'auto-fix-all.ignored_check_patterns'
       ]);
     });
@@ -60,12 +62,43 @@ describe('keys.json', () => {
       }
     });
 
-    it('sets default_tier only on the email keys and auto-fix-all.ignored_check_patterns', () => {
+    it('registers arcanum-split-issue.spec_flow in the split wizard section', () => {
+      const specFlow = keys.keys.find((item) => item.key === 'arcanum-split-issue.spec_flow');
+
+      expect(specFlow).toEqual({
+        key: 'arcanum-split-issue.spec_flow',
+        type: 'enum',
+        values: ['specs-first', 'specs-inline', 'none'],
+        tiers: ALL,
+        default_tier: 'repo',
+        default: 'none',
+        description: 'Spec flow the split\'s flow question pre-selects (specs-first = Flow A, specs-inline = Flow B, none = Flow C)',
+        setup: { section: 'split', order: 1, prompt: 'Default spec flow for splits' }
+      });
+    });
+
+    it('registers arcanum-split-issue.ask_spec_flow in the split wizard section', () => {
+      const askSpecFlow = keys.keys.find((item) => item.key === 'arcanum-split-issue.ask_spec_flow');
+
+      expect(askSpecFlow).toEqual({
+        key: 'arcanum-split-issue.ask_spec_flow',
+        type: 'boolean',
+        tiers: ALL,
+        default_tier: 'repo',
+        default: true,
+        description: 'Ask the split\'s spec-flow question; false applies spec_flow silently',
+        setup: { section: 'split', order: 2, prompt: 'Ask the spec-flow question on split' }
+      });
+    });
+
+    it('sets default_tier only on the email, split flow and ignored check pattern keys', () => {
       const withDefault = keys.keys.filter((item) => 'default_tier' in item).map((item) => [item.key, item.default_tier]);
 
       expect(withDefault).toEqual([
         ['git.email', 'global'],
         ['git.agents.<agent>', 'global'],
+        ['arcanum-split-issue.spec_flow', 'repo'],
+        ['arcanum-split-issue.ask_spec_flow', 'repo'],
         ['auto-fix-all.ignored_check_patterns', 'repo']
       ]);
     });
@@ -281,7 +314,7 @@ describe('keys.json', () => {
 
       it('rejects a section outside the canonical set', () => {
         expect(problemsFor(setupEntry({ section: 'misc', order: 1, prompt: 'p' }))).toContain(
-          'a.b: setup.section must be one of identity, engine, git, flow, ci'
+          'a.b: setup.section must be one of identity, engine, git, flow, split, ci'
         );
       });
 

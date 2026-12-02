@@ -124,12 +124,15 @@ describe('InitClaudeSetupDocsStructure', () => {
       expect(await read('docs/agents/arcanum-split-issue.md'))
         .toMatch(/each sub-issue is likely to fall to\.\n- \*\*Specs\*\* — /);
       expect(await read('docs/agents/arcanum-split-issue.md')).toContain(
-        '\n- **Specs** — does any part of this work need a design agreed in `docs/agents/specs/` first ' +
-        '(worth its own "write the spec" sub-issue), and do existing specs listed in `docs/agents/specs.md` ' +
-        'constrain how the sub-issues are shaped?\n'
+        '\n- **Specs** — does any part of this work need a design agreed in `docs/agents/specs/` first, ' +
+        'and do existing specs listed in `docs/agents/specs.md` constrain how the sub-issues are shaped? ' +
+        'The split always asks which spec flow to use (specs first, specs inline, or none); ' +
+        'use this item for guidance on when each fits. To skip the question, set ' +
+        '`arcanum-split-issue.ask_spec_flow` to `false` ' +
+        '(with `arcanum-split-issue.spec_flow` as the flow to apply).\n'
       );
       expect(await read('docs/agents/arcanum-split-issue.md'))
-        .toMatch(/constrain how the sub-issues are shaped\?\n$/);
+        .toMatch(/\(with `arcanum-split-issue\.spec_flow` as the flow to apply\)\.\n$/);
     });
 
     it('appends the section starting with a blank line', async () => {

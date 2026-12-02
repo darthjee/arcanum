@@ -3,15 +3,20 @@ import path from 'node:path';
 import { NATIVE_BIN, REPO_ROOT, runCommand } from '../support/utils/runCommand.js';
 import { createTempDir, removeTempDir } from '../support/utils/tempDir.js';
 
-// Contract spec for the pending per-repo instructions migration that adds
-// the Specs concern to docs/agents/arcanum-split-issue.md (issue #935).
-// The paths are full string literals so `scripts/bump-version.sh` can
-// rewrite them on release. NOT a parity spec. The drift guard asserts the
-// bullet quoted by the instructions matches what the native seed writes.
+// Contract spec for the per-repo instructions migrations that own the
+// Specs concern of docs/agents/arcanum-split-issue.md: 2.5.0/003 adds it
+// (issue #935) and the pending one rewords it (issue #959). The paths are
+// full string literals so `scripts/bump-version.sh` can rewrite them on
+// release. NOT a parity spec. The drift guard asserts the new bullet
+// quoted by the rewording instructions matches what the native seed
+// writes, and the replaced one is exactly what 2.5.0 shipped.
 
 const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.instructions.md');
 const DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.md');
 const MANIFEST = path.join(path.dirname(INSTRUCTIONS), 'migrations.json');
+const REWORD_INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.instructions.md');
+const REWORD_DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.md');
+const REWORD_MANIFEST = path.join(path.dirname(REWORD_INSTRUCTIONS), 'migrations.json');
 const BULLET_PREFIX = '- **Specs** —';
 
 /**
@@ -27,23 +32,41 @@ async function exists(filePath) {
   }
 }
 
-describe('split checklist specs-concern migration', () => {
-  it('declares a skippable repo-scoped instructions entry for 003', async () => {
-    const manifest = JSON.parse(await readFile(MANIFEST, 'utf8'));
+/**
+ * @param {string} filePath - an instructions file.
+ * @returns {Promise<string[]>} the Specs bullet lines it quotes, in
+ *   order, without their list indentation.
+ */
+async function quotedBullets(filePath) {
+  const contents = await readFile(filePath, 'utf8');
 
-    expect(manifest.find((item) => item.id === '003')).toEqual({
-      id: '003',
-      type: 'instructions',
-      description_file: '003.md',
-      instructions_file: '003.instructions.md',
-      skippable: true,
-      applies_to: 'repo'
+  return contents.split('\n').map((line) => line.trimStart()).filter((line) => line.startsWith(BULLET_PREFIX));
+}
+
+describe('split checklist specs-concern migrations', () => {
+  [
+    { id: '003', manifest: MANIFEST, description: DESCRIPTION, instructions: INSTRUCTIONS },
+    { id: '001', manifest: REWORD_MANIFEST, description: REWORD_DESCRIPTION, instructions: REWORD_INSTRUCTIONS }
+  ].forEach(({ id, manifest, description, instructions }) => {
+    const name = path.relative(REPO_ROOT, instructions);
+
+    it(`declares a skippable repo-scoped instructions entry for ${name}`, async () => {
+      const entries = JSON.parse(await readFile(manifest, 'utf8'));
+
+      expect(entries.find((item) => item.id === id)).toEqual({
+        id,
+        type: 'instructions',
+        description_file: `${id}.md`,
+        instructions_file: `${id}.instructions.md`,
+        skippable: true,
+        applies_to: 'repo'
+      });
     });
-  });
 
-  it('ships both the description and the instructions files', async () => {
-    expect(await exists(DESCRIPTION)).toBeTrue();
-    expect(await exists(INSTRUCTIONS)).toBeTrue();
+    it(`ships both the description and the instructions files of ${name}`, async () => {
+      expect(await exists(description)).toBeTrue();
+      expect(await exists(instructions)).toBeTrue();
+    });
   });
 
   describe('drift guard', () => {
@@ -57,11 +80,17 @@ describe('split checklist specs-concern migration', () => {
       await removeTempDir(repoPath);
     });
 
-    it('quotes the exact Specs bullet the native seed writes', async () => {
-      const instructions = await readFile(INSTRUCTIONS, 'utf8');
-      const bullets = instructions.split('\n').filter((line) => line.startsWith(BULLET_PREFIX));
+    it('replaces the exact Specs bullet 2.5.0 shipped', async () => {
+      const shipped = await quotedBullets(INSTRUCTIONS);
+      const reworded = await quotedBullets(REWORD_INSTRUCTIONS);
 
-      expect(bullets.length).toEqual(1);
+      expect(shipped.length).toEqual(1);
+      expect(reworded.length).toEqual(2);
+      expect(reworded[0]).toEqual(shipped[0]);
+    });
+
+    it('quotes the exact Specs bullet the native seed writes', async () => {
+      const bullet = (await quotedBullets(REWORD_INSTRUCTIONS)).at(-1);
 
       const result = await runCommand(
         [process.execPath, NATIVE_BIN, 'init-claude-setup-docs-structure', repoPath],
@@ -73,7 +102,7 @@ describe('split checklist specs-concern migration', () => {
 
       const seeded = await readFile(path.join(repoPath, 'docs/agents/arcanum-split-issue.md'), 'utf8');
 
-      expect(seeded.split('\n')).toContain(bullets[0]);
+      expect(seeded.split('\n')).toContain(bullet);
     });
   });
 });

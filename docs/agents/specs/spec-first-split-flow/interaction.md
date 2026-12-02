@@ -67,7 +67,7 @@ The repository split checklist (`docs/agents/arcanum-split-issue.md`) is **guida
 
 - With no config set, the split asks the flow question with Flow C (`none`) pre-selected, so choosing the default keeps today's output.
 - No migration writes either key. Unmigrated repositories get the registry defaults.
-- No released checklist can opt out today, because the `next/003` opt-out wording is unreleased. The amended wording points repositories that want to opt out to `arcanum-split-issue.ask_spec_flow: false` (see [migration.md](migration.md)).
+- The Specs bullet released in `2.5.0/003` carries no opt-out wording. The follow-up wording points repositories that want to opt out to `arcanum-split-issue.ask_spec_flow: false` (see [migration.md](migration.md)).
 
 ## The split's flow question
 

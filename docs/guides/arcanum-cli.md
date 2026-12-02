@@ -151,7 +151,7 @@ arcanum config setup                  # every section
 arcanum config setup identity flow    # only some sections
 ```
 
-The sections are always asked in this order, whatever order you give them in: `identity` (your agents' commit email, then optionally one per agent), `engine`, `git` (safe branch and merge body), `flow` (auto-advance after `enhance-issue`, `discuss-issue` and `auto-plan-issue`) and `ci` (the CI checks `/auto-fix-all` ignores).
+The sections are always asked in this order, whatever order you give them in: `identity` (your agents' commit email, then optionally one per agent), `engine`, `git` (safe branch and merge body), `flow` (auto-advance after `enhance-issue`, `discuss-issue` and `auto-plan-issue`), `split` (the default spec flow of `/arcanum-split-issue`, and whether it asks the spec-flow question) and `ci` (the CI checks `/auto-fix-all` ignores).
 
 For each setting the wizard shows its current value and where it comes from, then asks:
 
