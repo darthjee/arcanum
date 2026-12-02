@@ -18,5 +18,5 @@ Specs, in the same spec file:
 - For every `insert` case, `parse` on the result gives a `match` at `canonicalIndex` with the inserted `sourceLine`.
 
 ## Files to Change
-- `core/lib/utils/spec/SpecHubPointer.js`: add `format` and `insert`.
-- `core/spec/lib/utils/spec/SpecHubPointer_spec.js`: add the `format` and `insert` specs.
+- `core/lib/utils/spec-hub/SpecHubPointer.js`: add `format` and `insert`.
+- `core/spec/lib/utils/spec-hub/SpecHubPointer_spec.js`: add the `format` and `insert` specs.

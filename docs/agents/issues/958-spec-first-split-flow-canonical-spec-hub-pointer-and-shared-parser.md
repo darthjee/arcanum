@@ -37,7 +37,7 @@ Out of scope, owned by the consumer issues:
 - A dispatch command: see "Solution".
 
 ### Design
-**A library module, not a command.** The module is `core/lib/utils/spec/SpecHubPointer.js`. `utils/spec/` is a new subfolder under `core/lib/utils/`, owned by `node`, where the resolver's hub-parsing helpers can live later. All of its consumers are native: the resolver, the guard, the `spec_fold_check` preflight and the split's push scripts in `core/lib/commands/arcanum-split-issue/`. So they import it directly, and no shell or dispatch entry point is added here. A consumer that later needs a CLI wraps it in its own issue.
+**A library module, not a command.** The module is `core/lib/utils/spec-hub/SpecHubPointer.js`. `utils/spec-hub/` is a new subfolder under `core/lib/utils/`, owned by `node`, where the resolver's hub-parsing helpers can live later. All of its consumers are native: the resolver, the guard, the `spec_fold_check` preflight and the split's push scripts in `core/lib/commands/arcanum-split-issue/`. So they import it directly, and no shell or dispatch entry point is added here. A consumer that later needs a CLI wraps it in its own issue.
 
 **One function both extracts and classifies.** `parse(body)` always returns the first match, valid or not, together with whether it is valid:
 - the guard only needs the raw line, because it protects even an `invalid` pointer verbatim;
@@ -114,7 +114,7 @@ The module is new and nothing calls it yet, so existing behaviour does not chang
 - Consumers must not read anything when `valid` is false. Documenting that is the resolver's job (#961).
 
 ### Testing strategy
-`core/spec/lib/utils/spec/SpecHubPointer_spec.js` has one `describe` per `pointer.md` rule: Format, Value rules, Validation, Placement and Parser (fences). Each edge case above gets its own example.
+`core/spec/lib/utils/spec-hub/SpecHubPointer_spec.js` has one `describe` per `pointer.md` rule: Format, Value rules, Validation, Placement and Parser (fences). Each edge case above gets its own example.
 
 The parser-level rows of `testing.md`'s Resolver table are also covered here, as unit tests:
 - text ≠ target;

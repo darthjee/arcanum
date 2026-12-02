@@ -21,7 +21,7 @@ Build the shared pointer module that the resolver (#961), the push guard (#964),
 - `core`: `make core-lint` / `cd core && yarn lint`, plus `yarn duplication` (CI job: `checks`)
 
 ## Notes
-- `core/lib/utils/spec/` is a new subfolder under `core/lib/utils/`, not a root-level folder, and `node` owns it.
+- `core/lib/utils/spec-hub/` is a new subfolder under `core/lib/utils/`, not a root-level folder, and `node` owns it. It is not named `spec/`, so the release-zip guard against dev-only `spec/` folders never confuses it with a test tree.
 - Keep every regex anchored and free of nested quantifiers. A hostile issue body must not cause catastrophic backtracking.
 - `parse` returns facts, never warning messages. Turning `canonical: false` and `extra[]` into `warnings[]` entries is #961's job.
 - `insert` never looks for existing matches. Deciding whether to insert is the caller's job (#964, #960).

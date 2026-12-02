@@ -23,7 +23,7 @@ Create `SpecHubPointer` with a static `parse(body)` that implements the "Rules" 
 - **Canonical spot.** Fences don't matter for finding it. Find the first non-blank line. If it starts with `# ` (an ATX H1), the canonical spot is the next non-blank line after it; otherwise it is that first line. When there is no such line, `canonicalIndex` is `null`. `match.canonical` is `match.index === canonicalIndex`.
 - **Not a string.** A non-string `body`, such as `undefined` or `null`, is treated as `''`.
 
-Specs (`core/spec/lib/utils/spec/SpecHubPointer_spec.js`, with `describe` blocks per `pointer.md` rule: Format, Value rules, Validation, Placement and Parser/fences) cover:
+Specs (`core/spec/lib/utils/spec-hub/SpecHubPointer_spec.js`, with `describe` blocks per `pointer.md` rule: Format, Value rules, Validation, Placement and Parser/fences) cover:
 - both hub shapes as valid;
 - each `reason`;
 - the canonical spot with and without an H1, the H1 followed by blank lines, and an empty or whitespace-only body;
@@ -36,5 +36,5 @@ Specs (`core/spec/lib/utils/spec/SpecHubPointer_spec.js`, with `describe` blocks
 - `..`, `./`, `//`, a trailing `/`, an absolute path, a part path such as `<topic>/flows.md`, a nested topic and an uppercase topic.
 
 ## Files to Change
-- `core/lib/utils/spec/SpecHubPointer.js` (new): the class with `parse`, plus private helpers for fence tracking, value classification and canonical-index lookup.
-- `core/spec/lib/utils/spec/SpecHubPointer_spec.js` (new): the specs for `parse`.
+- `core/lib/utils/spec-hub/SpecHubPointer.js` (new): the class with `parse`, plus private helpers for fence tracking, value classification and canonical-index lookup.
+- `core/spec/lib/utils/spec-hub/SpecHubPointer_spec.js` (new): the specs for `parse`.
