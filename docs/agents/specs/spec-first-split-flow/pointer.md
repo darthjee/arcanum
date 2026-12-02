@@ -40,6 +40,7 @@ A body that opens with an H1 (the shape of an epic):
 
 - The path is validated against an allowlist rooted at `docs/agents/specs/`.
 - Absolute paths, `..` segments, and anything that escapes that root are rejected before any file read.
+- `<topic>` is a single kebab-case segment matching `[a-z0-9]+(-[a-z0-9]+)*`, as `docs/agents/specs.md` requires for topic names. Any other topic is `invalid`.
 
 ## Placement
 
