@@ -78,14 +78,76 @@ class SpecHubPointer {
   }
 
   /**
+   * Build the canonical pointer line for a hub path.
+   * @param {string} hubPath - the repo-relative hub path.
+   * @returns {string} `**Spec hub:** [hubPath](hubPath)`.
+   * @throws {Error} when `hubPath` is not a valid hub path.
+   */
+  static format(hubPath) {
+    const line = `${KEY}[${hubPath}](${hubPath})`;
+    const { valid, reason } = SpecHubPointer.#classify(line.slice(KEY.length));
+
+    if (!valid) {
+      throw new Error(`Invalid spec hub path "${hubPath}": ${reason}`);
+    }
+
+    return line;
+  }
+
+  /**
+   * Place `line` at the canonical spot of `body`, followed by a blank line
+   * when content follows it. Keeps the body's line endings (`\r\n` when the
+   * body uses them). Never inspects existing pointer lines: whether to
+   * insert is the caller's decision.
+   * @param {string} body - the issue body; non-strings are treated as `''`.
+   * @param {string} line - the line to insert (usually from `format`).
+   * @returns {string} the body with `line` inserted.
+   */
+  static insert(body, line) {
+    const text = SpecHubPointer.#text(body);
+    const lines = SpecHubPointer.#lines(text);
+    const first = SpecHubPointer.#nextNonBlank(lines, 0);
+
+    if (first === null) {
+      return line;
+    }
+
+    const crlf = text.includes('\r\n');
+    const eol = crlf ? '\r\n' : '\n';
+    const canonicalIndex = SpecHubPointer.#canonicalIndex(lines);
+
+    if (canonicalIndex === null) {
+      const head = lines.slice(0, first + 1).join(eol);
+
+      return `${head}${eol}${eol}${line}${text.endsWith('\n') ? eol : ''}`;
+    }
+
+    const rawLines = text.split('\n');
+    const cr = crlf ? '\r' : '';
+
+    rawLines.splice(canonicalIndex, 0, `${line}${cr}`, cr);
+
+    return rawLines.join('\n');
+  }
+
+  /**
+   * Coerce a body to a string.
+   * @param {unknown} body - the issue body.
+   * @returns {string} the body, or `''` for non-strings.
+   */
+  static #text(body) {
+    return typeof body === 'string' ? body : '';
+  }
+
+  /**
    * Split a body into lines, stripping one trailing `\r` from each.
    * @param {unknown} body - the issue body.
    * @returns {string[]} the body's lines without their terminators.
    */
   static #lines(body) {
-    const text = typeof body === 'string' ? body : '';
-
-    return text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
+    return SpecHubPointer.#text(body)
+      .split('\n')
+      .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
   }
 
   /**
