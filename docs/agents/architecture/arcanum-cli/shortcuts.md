@@ -61,7 +61,7 @@ Writes default to global; tier flags override. The editor prints the matrix, ask
 
 ## Setup wizard
 
-`arcanum config setup [<section>...] [--lock-timeout <seconds>]` uses registry-driven setup fields. Sections always run: identity, engine, git, flow, ci. Request order and duplicates do not affect execution order.
+`arcanum config setup [<section>...] [--lock-timeout <seconds>]` uses registry-driven setup fields. Sections always run: identity, engine, git, flow, split, ci. Request order and duplicates do not affect execution order. `split` holds the default spec flow of `/arcanum-split-issue` and whether it asks the spec-flow question.
 
 Without a configured repo, repo-dependent items and the per-agent/CI sections are skipped with notes. If nothing remains, exit `4`.
 

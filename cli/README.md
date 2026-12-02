@@ -220,7 +220,7 @@ arcanum config setup                  # every section
 arcanum config setup identity flow    # only some sections
 ```
 
-`arcanum config setup [<section>...]` is an interactive wizard over the settings a new user has to decide on. The sections are `identity`, `engine`, `git`, `flow` and `ci`, and they always run in that order, whatever order you give them in. With no section, all of them run.
+`arcanum config setup [<section>...]` is an interactive wizard over the settings a new user has to decide on. The sections are `identity`, `engine`, `git`, `flow`, `split` (the default spec flow of `/arcanum-split-issue`, and whether it asks the spec-flow question) and `ci`, and they always run in that order, whatever order you give them in. With no section, all of them run.
 
 - **Per setting**, the wizard shows the current value and its tier, then asks for a new one: Enter keeps it, `-` unsets it, and an invalid value is explained and asked again.
 - **The tier** is asked only when the key allows more than one; Enter picks the key's default tier from the key registry, the same one its shortcut writes to.

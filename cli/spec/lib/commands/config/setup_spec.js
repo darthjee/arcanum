@@ -86,7 +86,7 @@ describe('config setup', () => {
 
       expect(code).toBe(0);
       expect(out).toContain('Usage: arcanum config setup [<section>...]');
-      expect(out).toContain('identity, engine, git, flow, ci');
+      expect(out).toContain('identity, engine, git, flow, split, ci');
     });
   });
 
@@ -95,11 +95,11 @@ describe('config setup', () => {
       const { code, err } = await wizard(['identity', 'nope']);
 
       expect(code).toBe(2);
-      expect(err).toBe('arcanum: unknown setup section \'nope\'\nhint: sections: identity, engine, git, flow, ci\n');
+      expect(err).toBe('arcanum: unknown setup section \'nope\'\nhint: sections: identity, engine, git, flow, split, ci\n');
     });
 
     it('runs every section by default', () => {
-      expect(selectSections([])).toEqual(['identity', 'engine', 'git', 'flow', 'ci']);
+      expect(selectSections([])).toEqual(['identity', 'engine', 'git', 'flow', 'split', 'ci']);
     });
 
     it('deduplicates and orders the sections canonically', () => {
@@ -120,6 +120,8 @@ describe('config setup', () => {
         ['next_step.auto.enhance-issue', 'value'],
         ['next_step.auto.discuss-issue', 'value'],
         ['next_step.auto.auto-plan-issue', 'value'],
+        ['arcanum-split-issue.spec_flow', 'value'],
+        ['arcanum-split-issue.ask_spec_flow', 'value'],
         ['auto-fix-all.ignored_check_patterns', 'array']
       ]);
     });
@@ -161,6 +163,11 @@ describe('config setup', () => {
 
     it('keeps auto-fix-all.ignored_check_patterns, now repo and local, on repo through its default_tier', () => {
       expect(tierOf('auto-fix-all.ignored_check_patterns')).toBe('repo');
+    });
+
+    it('defaults the split keys to repo through their default_tier', () => {
+      expect(tierOf('arcanum-split-issue.spec_flow')).toBe('repo');
+      expect(tierOf('arcanum-split-issue.ask_spec_flow')).toBe('repo');
     });
 
     it('uses a single-tier key\'s only tier', () => {
@@ -213,6 +220,7 @@ describe('config setup', () => {
       expect(err).toContain(`arcanum: note: skipping the engine section: ${where}\n`);
       expect(err).toContain(`arcanum: note: skipping the git section: ${where}\n`);
       expect(err).toContain(`arcanum: note: skipping the flow section: ${where}\n`);
+      expect(err).toContain(`arcanum: note: skipping the split section: ${where}\n`);
       expect(err).toContain(`arcanum: note: skipping the ci section: ${where}\n`);
       expect(err).not.toContain('/init-claude');
     });
@@ -442,6 +450,65 @@ describe('config setup', () => {
       expect(err).toContain(`arcanum: note: no agents in ${harness.root}/.claude/agents; skipping the per-agent emails\n`);
       expect(prompter.questions.length).toBe(1);
     });
+  });
+
+  describe('the split section', () => {
+    const FLOW = 'arcanum-split-issue.spec_flow';
+    const ASK = 'arcanum-split-issue.ask_spec_flow';
+    const FLOW_QUESTION = '  new value [specs-first/specs-inline/none, Enter keeps, - unsets]: ';
+    const ASK_QUESTION = '  new value [y/n, Enter keeps, - unsets]: ';
+    const TIER_QUESTION = '  tier [local/repo/global] (repo): ';
+    const stored = async () => JSON.parse(await readFile(harness.repoFile, 'utf8'))['arcanum-split-issue'];
+
+    beforeEach(() => harness.seed());
+
+    it('runs between flow and ci, whatever order is asked for', async () => {
+      const { code, err } = await wizard(['ci', 'split', 'flow'], ['', '', '', '', '', 'd']);
+      const positions = ['next_step.auto.auto-plan-issue', FLOW, ASK, 'auto-fix-all.ignored_check_patterns']
+        .map((key) => err.indexOf(`${key} — `));
+
+      expect(code).toBe(0);
+      expect(positions).not.toContain(-1);
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    });
+
+    it('shows both settings with their registry defaults, keeping them on Enter', async () => {
+      const { code, err, prompter } = await wizard(['split'], ['', '']);
+
+      expect(code).toBe(0);
+      expect(err).toContain(`${FLOW} — ${registry.lookup(FLOW).description}\n  current: (unset; default: none)\n`);
+      expect(err).toContain(`${ASK} — ${registry.lookup(ASK).description}\n  current: (unset; default: true)\n`);
+      expect(prompter.questions).toEqual([FLOW_QUESTION, ASK_QUESTION]);
+      expect(await stored()).toBeUndefined();
+    });
+
+    it('writes a spec flow at the offered repo tier, re-asking after an unknown value', async () => {
+      const { code, err, prompter } = await wizard(['split'], ['bogus', 'specs-first', '', '', '']);
+
+      expect(code).toBe(0);
+      expect(err).toContain(`arcanum: ${FLOW} must be one of specs-first, specs-inline, none, got "bogus"\n`);
+      expect(prompter.questions.slice(0, 4)).toEqual([
+        FLOW_QUESTION,
+        FLOW_QUESTION,
+        TIER_QUESTION,
+        `  set ${FLOW} = "specs-first" at repo (${harness.repoFile})? [Y/n] `
+      ]);
+      expect(await stored()).toEqual({ spec_flow: 'specs-first' });
+    });
+
+    for (const [answer, value] of [['y', true], ['n', false]]) {
+      it(`stores ${answer} to the spec-flow question as ${value} at the offered repo tier`, async () => {
+        const { code, prompter } = await wizard(['split'], ['', answer, '', '']);
+
+        expect(code).toBe(0);
+        expect(prompter.questions.slice(1)).toEqual([
+          ASK_QUESTION,
+          TIER_QUESTION,
+          `  set ${ASK} = ${value} at repo (${harness.repoFile})? [Y/n] `
+        ]);
+        expect(await stored()).toEqual({ ask_spec_flow: value });
+      });
+    }
   });
 
   describe('the ci section', () => {
