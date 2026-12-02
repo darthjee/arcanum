@@ -77,11 +77,11 @@ Mutating the closed issues instead of writing provenance at the destination was 
 
 Owning part: [migration.md](migration.md).
 
-Chosen: amend the pending `next/` migrations in place, plus one idempotent instructions migration for repositories that already have `docs/agents/specs.md`.
+Chosen: amend the pending `next/` migrations in place, plus one idempotent instructions migration for repositories that already have `docs/agents/specs.md`. The Specs bullet missed the 2.5.0 bump, so it is followed up instead (see [migration.md](migration.md#timing-constraint)).
 
 | Option | Why it was rejected |
 | --- | --- |
-| A new standalone migration for the flow | There is nothing to migrate for the flow itself. The question and its branching live in the versioned skill, and the config keys' defaults live in the config registry. The unreleased `next/` migrations can still be edited, so a second migration would be redundant. |
+| A new standalone migration for the flow | There is nothing to migrate for the flow itself. The question and its branching live in the versioned skill, and the config keys' defaults live in the config registry. The then-unreleased `next/` migrations could still be edited, so a second migration would have been redundant. |
 
 ## Resolver, dialogue and reentrancy
 

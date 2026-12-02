@@ -8,6 +8,8 @@ By this point, [setup_docs_structure.md](setup_docs_structure.md) has already se
 
 ## Step 2 — Present the current list and ask for changes
 
+The **Specs** item is guidance only: `/arcanum-split-issue` always asks the spec-flow question, and only the config keys `arcanum-split-issue.spec_flow` / `arcanum-split-issue.ask_spec_flow` (`arcanum config setup split`) set its default or skip it. Removing the Specs item does not opt out. Mention this to the user if they ask to change or remove that item.
+
 Show the current concern items to the user and ask:
 
 ```text
