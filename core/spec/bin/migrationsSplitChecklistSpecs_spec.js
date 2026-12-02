@@ -9,8 +9,8 @@ import { createTempDir, removeTempDir } from '../support/utils/tempDir.js';
 // rewrite them on release. NOT a parity spec. The drift guard asserts the
 // bullet quoted by the instructions matches what the native seed writes.
 
-const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/003.instructions.md');
-const DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/003.md');
+const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.instructions.md');
+const DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.md');
 const MANIFEST = path.join(path.dirname(INSTRUCTIONS), 'migrations.json');
 const BULLET_PREFIX = '- **Specs** —';
 
