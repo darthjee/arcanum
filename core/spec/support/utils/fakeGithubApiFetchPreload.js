@@ -387,6 +387,16 @@ if (mode === 'success') {
 
     return new Response(JSON.stringify(slice.map((name) => ({ name }))), { status: 200 });
   };
+} else if (mode === 'issue-body') {
+  // Drives `SpecResolve.js`'s single `GET .../issues/<id>` (issue #961):
+  // issue `FAKE_FETCH_ISSUE_ID` answers with body
+  // `FAKE_FETCH_ISSUE_BODY`; every other call is a 404.
+  const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
+  const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
+
+  globalThis.fetch = async (rawUrl) => (String(rawUrl).endsWith(`/issues/${id}`)
+    ? new Response(JSON.stringify({ body }), { status: 200 })
+    : new Response(JSON.stringify({ message: 'not found' }), { status: 404 }));
 } else if (mode === 'monitor-pr') {
   // Drives every REST/GraphQL call `PrMonitor.js`/`AutoMonitorPrMonitorPr.js`
   // make (issue #436): `GET /repos/{repo}/pulls/{prNumber}` (`getPrState`,
