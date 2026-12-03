@@ -42,7 +42,10 @@ case "$1 $2" in
     esac
     ;;
   "auth token") echo fake-token ;;
-  "api "*) echo '{"check_runs":[{"name":"lint","status":"completed","conclusion":"failure"}]}' ;;
+  "api "*)
+    default_runs='{"check_runs":[{"name":"lint","status":"completed","conclusion":"failure"}]}'
+    echo "\${FAKE_CHECK_RUNS:-$default_runs}"
+    ;;
   *) exit 0 ;;
 esac
 `;
@@ -86,6 +89,8 @@ describe('keys.json defaults drift', () => {
     'next_step.clear.<skill>': async () => newNextStepPrompt().clearEnabled({ repoPath, autoKey: 'enhance-issue' }),
     'auto-fix-all.ignored_check_patterns': async () =>
       new RepoConfig(createRepoContextMock({ repoPath })).getIgnoredCheckPatterns(),
+    'auto-fix-all.ci_timeout_minutes': async () =>
+      new RepoConfig(createRepoContextMock({ repoPath })).getCiTimeoutMinutes(),
     'auto-fix-all.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'auto-fix-all.finish_on_empty_queue': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'monitor-issues.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
@@ -150,6 +155,26 @@ describe('keys.json defaults drift', () => {
       const stdout = await runScript(path.join(AUTO_FIX_ALL_SCRIPTS, 'wait_ci_shell.sh'), [repoPath]);
 
       return stdout === 'failed\nlint\n' ? [] : `checks were ignored: ${stdout}`;
+    },
+    'auto-fix-all.ci_timeout_minutes': async () => {
+      // With no cap configured, a run started just under the default is
+      // still pending and one started just over it has timed out.
+      const minutes = registryDefault('auto-fix-all.ci_timeout_minutes');
+      const startedAgo = (seconds) => JSON.stringify({
+        check_runs: [{
+          name: 'e2e',
+          status: 'in_progress',
+          conclusion: null,
+          started_at: new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
+        }]
+      });
+      const stdout = await runBash(
+        'for runs in "$3" "$4"; do ARCANUM_WAIT_CI_DEADLINE_SECONDS=0 FAKE_CHECK_RUNS="$runs" bash "$1" "$2"; done',
+        [path.join(AUTO_FIX_ALL_SCRIPTS, 'wait_ci_shell.sh'), repoPath,
+          startedAgo(minutes * 60 - 45), startedAgo(minutes * 60 + 45)]
+      );
+
+      return stdout === 'pending\ntimeout\ne2e\n' ? minutes : `unexpected outcomes: ${stdout}`;
     },
     'auto-fix-all.clear_context': async () =>
       JSON.parse(await runScript(path.join(AUTO_FIX_ALL_SCRIPTS, 'config_get_shell.sh'), [repoPath, 'clear_context'])),

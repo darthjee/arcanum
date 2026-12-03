@@ -115,6 +115,16 @@
       "setup": {"section": "ci", "order": 1, "prompt": "CI checks to ignore"}
     },
     {
+      "key": "auto-fix-all.ci_timeout_minutes",
+      "type": "number",
+      "integer": true,
+      "min": 1,
+      "tiers": ["repo", "local"],
+      "default_tier": "repo",
+      "default": 60,
+      "description": "Minutes CI may stay pending before wait_ci reports timeout"
+    },
+    {
       "key": "auto-fix-all.clear_context",
       "type": "boolean",
       "tiers": ["global", "local"],

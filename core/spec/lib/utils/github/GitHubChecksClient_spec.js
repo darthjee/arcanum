@@ -37,4 +37,34 @@ describe('GitHubChecksClient', () => {
       );
     });
   });
+
+  describe('#getCommitDate', () => {
+    it('requests the commit and returns its committer date', async () => {
+      const date = '2026-01-01T12:00:00Z';
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true, json: async () => ({ commit: { committer: { date } } }) });
+      const client = newClient(fetchFn);
+
+      await expectAsync(client.getCommitDate('abc123')).toBeResolvedTo(date);
+      expect(fetchFn).toHaveBeenCalledWith(
+        `https://api.github.com/repos/${REPO}/commits/abc123`,
+        jasmine.objectContaining({ headers: { Authorization: `Bearer ${TOKEN}` } })
+      );
+    });
+
+    it('throws when the response is not ok', async () => {
+      const client = newClient(jasmine.createSpy().and.resolveTo({ ok: false }));
+
+      await expectAsync(client.getCommitDate('abc123')).toBeRejectedWithError(
+        `Error: could not fetch commit abc123 in ${REPO}`
+      );
+    });
+
+    it('throws when the response carries no committer date', async () => {
+      const client = newClient(jasmine.createSpy().and.resolveTo({ ok: true, json: async () => ({}) }));
+
+      await expectAsync(client.getCommitDate('abc123')).toBeRejectedWithError(
+        `Error: malformed commit response for abc123 in ${REPO}`
+      );
+    });
+  });
 });

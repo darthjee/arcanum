@@ -73,6 +73,18 @@ describe('AutoFixAllWaitCiAndMerge', () => {
       });
     });
 
+    describe('when CI did not pass', () => {
+      ['stuck\ncodacy\n', 'pending\n', 'timeout\ne2e\n', 'timeout\n'].forEach((output) => {
+        it(`resolves ${JSON.stringify(output)} unchanged and never attempts a merge`, async () => {
+          const deps = stubDeps({ waitCi: { run: jasmine.createSpy('waitCi.run').and.resolveTo(output) } });
+          const instance = new AutoFixAllWaitCiAndMerge({ repoPath: REPO_PATH }, deps);
+
+          await expectAsync(instance.run(MODEL_EMAIL)).toBeResolvedTo(output);
+          expect(deps.github.prMerge).not.toHaveBeenCalled();
+        });
+      });
+    });
+
     describe('when the CI wait itself throws', () => {
       it('propagates the error and never attempts a merge', async () => {
         const deps = stubDeps({

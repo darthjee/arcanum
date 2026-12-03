@@ -59,6 +59,9 @@ import { createTempDir, removeTempDir } from './tempDir.js';
 //   - `gh api repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100`
 //     -> prints `{"check_runs": $FAKE_GH_CHECK_RUNS_JSON}` (default
 //     `[]`) — used by wait_ci_shell.sh.
+//   - `gh api repos/<owner>/<repo>/commits/<sha> -q
+//     '.commit.committer.date'` -> prints `$FAKE_GH_COMMIT_DATE` (default
+//     now) — used by wait_ci_shell.sh.
 //   - `gh api user -q '.login'` -> prints `$FAKE_GH_USER_LOGIN` (default
 //     `fake-merger`); fails when `$FAKE_GH_USER_FAIL` is `1` — used by
 //     `merge_body.sh`'s `merge_body_coauthors_list`.
@@ -244,6 +247,10 @@ function buildPrMutationCase() {
 function buildApiCase() {
   return `      repos/*/commits/*/check-runs*)
         echo "{\\"check_runs\\": \${FAKE_GH_CHECK_RUNS_JSON:-[]}}"
+        exit 0
+        ;;
+      repos/*/commits/*)
+        echo "\${FAKE_GH_COMMIT_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
         exit 0
         ;;
       user)

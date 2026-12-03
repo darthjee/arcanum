@@ -19,6 +19,15 @@ import { writeFileSync } from 'node:fs';
 
 const mode = process.env.ARCANUM_TEST_FAKE_FETCH;
 
+// `GET .../commits/<sha>` for both wait-ci modes: `FAKE_FETCH_COMMIT_DATE`
+// (default now) is the commit's committer date.
+const COMMIT_URL = /\/commits\/[^/?]+$/;
+const commitResponse = () => {
+  const date = process.env.FAKE_FETCH_COMMIT_DATE || new Date().toISOString();
+
+  return new Response(JSON.stringify({ commit: { committer: { date } } }), { status: 200 });
+};
+
 if (mode === 'success') {
   // When `FAKE_FETCH_COMMENT_CAPTURE_FILE` is set, the posted comment's
   // `body` field is written there verbatim, so a spec can assert the
@@ -62,6 +71,10 @@ if (mode === 'success') {
 
     if (typeof url === 'string' && url.includes('/check-runs')) {
       return new Response(JSON.stringify({ check_runs: JSON.parse(checkRuns) }), { status: 200 });
+    }
+
+    if (typeof url === 'string' && COMMIT_URL.test(url)) {
+      return commitResponse();
     }
 
     return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
@@ -165,6 +178,10 @@ if (mode === 'success') {
 
     if (url.includes('/check-runs')) {
       return new Response(JSON.stringify({ check_runs: JSON.parse(checkRuns) }), { status: 200 });
+    }
+
+    if (COMMIT_URL.test(url)) {
+      return commitResponse();
     }
 
     if (options.method === 'PUT' && /\/pulls\/\d+\/merge$/.test(url)) {

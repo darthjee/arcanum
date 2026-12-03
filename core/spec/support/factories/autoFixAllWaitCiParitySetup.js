@@ -39,6 +39,23 @@ export async function seedIgnoredCheckPatterns(repo, patterns) {
 
 /**
  * Seeds `.claude/state/arcanum-config.json`'s
+ * `auto-fix-all.ci_timeout_minutes` under `repo.repoPath`.
+ * @param {{repoPath: string}} repo - the fixture repo.
+ * @param {number} minutes - the overall pending cap.
+ * @returns {Promise<void>} resolves once written.
+ */
+export async function seedLocalCiTimeout(repo, minutes) {
+  const dir = path.join(repo.repoPath, '.claude', 'state');
+
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    path.join(dir, 'arcanum-config.json'),
+    JSON.stringify({ 'auto-fix-all': { ci_timeout_minutes: minutes } })
+  );
+}
+
+/**
+ * Seeds `.claude/state/arcanum-config.json`'s
  * `auto-fix-all.ignored_check_patterns` under `repo.repoPath` — the
  * local tier, which overrides the repo value on both sides.
  * @param {{repoPath: string}} repo - the fixture repo.

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import RepoConfig from '../../lib/config/RepoConfig.js';
+import KeyRegistry from '../../lib/config/KeyRegistry.js';
+import RepoConfig, { DEFAULT_CI_TIMEOUT_MINUTES } from '../../lib/config/RepoConfig.js';
 import { createRepoContextMock } from '../support/factories/repoContextFactory.js';
 import { createTempDir, removeTempDir } from '../support/utils/tempDir.js';
 
@@ -178,6 +179,61 @@ describe('RepoConfig', () => {
     });
   });
 
+  describe('#getCiTimeoutMinutes', () => {
+    const setting = (value) => ({ 'auto-fix-all': { ci_timeout_minutes: value } });
+
+    it('defaults to 60 when the config file is absent', async () => {
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
+    });
+
+    it('applies the default keys.json registers', () => {
+      const entry = new KeyRegistry().lookup('auto-fix-all.ci_timeout_minutes');
+
+      expect(DEFAULT_CI_TIMEOUT_MINUTES).toBe(entry.default);
+    });
+
+    it('reads the repo value', async () => {
+      await writeJson(repoFile(), setting(15));
+
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(15);
+    });
+
+    it('accepts the minimum of 1', async () => {
+      await writeJson(repoFile(), setting(1));
+
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(1);
+    });
+
+    it('lets the local value override the repo one', async () => {
+      await writeJson(localFile(), setting(5));
+      await writeJson(repoFile(), setting(15));
+
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(5);
+    });
+
+    it('ignores a value set only in the global config, a tier keys.json does not allow', async () => {
+      await writeJson(globalFile(), setting(15));
+
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
+    });
+
+    for (const [label, value] of [['non-numeric', 'soon'], ['a numeric string', '15'], ['zero', 0],
+      ['negative', -5], ['fractional', 1.5], ['null', null]]) {
+      it(`defaults to 60 when the value is ${label}`, async () => {
+        await writeJson(repoFile(), setting(value));
+
+        await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
+      });
+    }
+
+    it('defaults to 60 when the config file is malformed JSON', async () => {
+      await mkdir(path.dirname(repoFile()), { recursive: true });
+      await writeFile(repoFile(), '{not valid json');
+
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
+    });
+  });
+
   describe('with an injected ConfigChain', () => {
     it('reads both keys through it', async () => {
       const configChain = jasmine.createSpyObj('ConfigChain', ['read']);
@@ -207,6 +263,10 @@ describe('RepoConfig', () => {
 
     it('reads auto-fix-all.ignored_check_patterns, a registered key', async () => {
       await expectAsync(repoConfig.getIgnoredCheckPatterns()).toBeResolvedTo([]);
+    });
+
+    it('reads auto-fix-all.ci_timeout_minutes, a registered key', async () => {
+      await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
     });
   });
 });

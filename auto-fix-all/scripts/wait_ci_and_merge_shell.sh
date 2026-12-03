@@ -21,12 +21,17 @@
 # line "passed" means CI passed AND the merge already happened
 # internally (nothing left for the caller to do) — the second line is
 # the merged PR's URL, exactly what `github_shell.sh pr-merge` prints
-# on success. First line "failed" (with subsequent lines listing the
-# failed check-run names) means CI failed and the merge was never
-# attempted — identical to wait_ci.sh's own "failed" output.
+# on success. Any other first line means the merge was never attempted,
+# and the output is identical to wait_ci.sh's own: "failed" or "stuck"
+# (with subsequent lines listing the check-run names), "timeout" (CI
+# exceeded the overall cap; any unfinished run names follow) or
+# "pending" (this call's deadline elapsed; run the script again to keep
+# waiting). ARCANUM_WAIT_CI_DEADLINE_SECONDS and the
+# "auto-fix-all.ci_timeout_minutes" config key apply as described in
+# wait_ci_shell.sh.
 #
 # A hard failure of the merge call itself (e.g. a `gh`/API error after
-# CI already passed) is not folded into this "passed"/"failed"
+# CI already passed) is not folded into this outcome
 # contract — it propagates as a non-zero exit from this script
 # (`set -euo pipefail`), same as any other unexpected script failure.
 

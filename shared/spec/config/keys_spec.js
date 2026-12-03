@@ -91,7 +91,22 @@ describe('keys.json', () => {
       });
     });
 
-    it('sets default_tier only on the email, split flow and ignored check pattern keys', () => {
+    it('registers auto-fix-all.ci_timeout_minutes without a wizard prompt', () => {
+      const timeout = keys.keys.find((item) => item.key === 'auto-fix-all.ci_timeout_minutes');
+
+      expect(timeout).toEqual({
+        key: 'auto-fix-all.ci_timeout_minutes',
+        type: 'number',
+        integer: true,
+        min: 1,
+        tiers: ['repo', 'local'],
+        default_tier: 'repo',
+        default: 60,
+        description: 'Minutes CI may stay pending before wait_ci reports timeout'
+      });
+    });
+
+    it('sets default_tier only on the email, split flow and CI keys', () => {
       const withDefault = keys.keys.filter((item) => 'default_tier' in item).map((item) => [item.key, item.default_tier]);
 
       expect(withDefault).toEqual([
@@ -99,7 +114,8 @@ describe('keys.json', () => {
         ['git.agents.<agent>', 'global'],
         ['arcanum-split-issue.spec_flow', 'repo'],
         ['arcanum-split-issue.ask_spec_flow', 'repo'],
-        ['auto-fix-all.ignored_check_patterns', 'repo']
+        ['auto-fix-all.ignored_check_patterns', 'repo'],
+        ['auto-fix-all.ci_timeout_minutes', 'repo']
       ]);
     });
 

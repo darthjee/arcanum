@@ -1,12 +1,21 @@
+import { chmod, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { seedGithubLikeRepo } from '../../support/factories/autoFixAllWaitCiParitySetup.js';
-import { expectGhNeedsRun } from '../../support/factories/engineDispatchDockerSetup.js';
+import { createGhNeedsWorld, expectGhNeedsRun } from '../../support/factories/engineDispatchDockerSetup.js';
 import { itRoutesGhEngineDispatch } from '../../support/sharedExamples/ghEngineDispatchRouting.js';
 import { seedEngineMode } from '../../support/utils/engineMode.js';
+import { createFakeDockerBin } from '../../support/utils/fakeDockerBin.js';
 import { createFakeGhBin } from '../../support/utils/fakeGhBin.js';
-import { REPO_ROOT } from '../../support/utils/runCommand.js';
+import { createGitFixtureRepo } from '../../support/utils/gitFixtureRepo.js';
+import { REPO_ROOT, runCommand } from '../../support/utils/runCommand.js';
+import { createTempDir, removeTempDir } from '../../support/utils/tempDir.js';
 
 const SHIM_SCRIPT = path.join(REPO_ROOT, 'auto-fix-all', 'scripts', 'wait_ci.sh');
+const MERGE_SHIM_SCRIPT = path.join(REPO_ROOT, 'auto-fix-all', 'scripts', 'wait_ci_and_merge.sh');
+const DEADLINE_VARIABLE = 'ARCANUM_WAIT_CI_DEADLINE_SECONDS';
+// Stands in for `node` (core/bin/arcanum's shebang) to show what survives
+// the native path's `env -i`.
+const FAKE_NODE = `#!/usr/bin/env bash\necho "\${${DEADLINE_VARIABLE}-unset}"\n`;
 
 // Parity test for the "auto-fix-all-wait-ci" migrated entrypoint (issue
 // #262) — see docs/agents/architecture/script-engine.md's
@@ -83,4 +92,55 @@ describe('auto-fix-all-wait-ci parity (shell vs. native) — engine_dispatch', (
       }
     }
   );
+
+  describe(`${DEADLINE_VARIABLE} passthrough`, () => {
+    let repo;
+    let binDir;
+
+    beforeEach(async () => {
+      repo = await createGitFixtureRepo();
+      binDir = await createTempDir('arcanum-core-fake-node-');
+      await seedGithubLikeRepo(repo);
+    });
+
+    afterEach(async () => {
+      await Promise.all([repo.cleanup(), removeTempDir(binDir)]);
+    });
+
+    [SHIM_SCRIPT, MERGE_SHIM_SCRIPT].forEach((shim) => {
+      it(`reaches the native process through ${path.basename(shim)}`, async () => {
+        const fakeNode = path.join(binDir, 'node');
+
+        await writeFile(fakeNode, FAKE_NODE);
+        await chmod(fakeNode, 0o755);
+        await seedEngineMode(repo, 'native');
+
+        const result = await runCommand([shim, repo.repoPath], repo.repoPath, {
+          ...process.env, PATH: `${binDir}:${process.env.PATH}`, [DEADLINE_VARIABLE]: '7'
+        });
+
+        expect(result.stdout).toEqual('7\n');
+        expect(result.code).toEqual(0);
+      });
+
+      it(`reaches the container through ${path.basename(shim)}`, async () => {
+        const fakeDocker = await createFakeDockerBin({ mode: 'scripted' });
+        const world = await createGhNeedsWorld();
+
+        try {
+          await seedEngineMode(repo, 'docker');
+
+          await runCommand([shim, repo.repoPath], repo.repoPath, {
+            ...process.env, ...world.env, PATH: `${fakeDocker.binDir}:${process.env.PATH}`, [DEADLINE_VARIABLE]: '7'
+          });
+
+          const run = (await fakeDocker.readCalls()).find(({ argv }) => argv[0] === 'run');
+
+          expect(run?.env[DEADLINE_VARIABLE]).toEqual('7');
+        } finally {
+          await Promise.all([fakeDocker.cleanup(), world.cleanup()]);
+        }
+      });
+    });
+  });
 });

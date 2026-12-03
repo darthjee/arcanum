@@ -1,13 +1,17 @@
 import SafeFetcher from '../utils/safe/SafeFetcher.js';
 
 const FAILURE_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out']);
+const STUCK_CONCLUSIONS = new Set(['action_required', 'stale']);
+const PASSING_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
 
 /**
  * One poll attempt's decision tree — extracted from
  * `AutoFixAllWaitCi#_pollOnce`/`#_isIgnored` — given a `PrOperations`
  * (and/or its `GitHubClient`) collaborator, resolves the target pull
  * request's current head commit and its check-runs, filters out ignored
- * check-runs, then decides `passed`/`failed`/still-pending (`null`).
+ * check-runs, then decides `passed`/`failed`/`stuck`/`timeout`/undecided
+ * (`null`). The per-call deadline is not its concern — that loop lives in
+ * `AutoFixAllWaitCi#run`.
  * Mirrors `PrOperations`/`IssueStateService`'s constructor-injection DI
  * convention.
  */
@@ -30,19 +34,25 @@ class PrChecker {
   /**
    * One poll attempt: fetch the PR's current head commit, fetch that
    * commit's check-runs, filter out ignored ones, then apply the shell
-   * script's exact passed/failed/pending decision tree. Transient
-   * fetch/API errors (and a malformed ignored-pattern regex, mirroring
-   * the shell's own `jq test()` failure) are swallowed here (via
-   * `safeFetcher`), returning `null` so the caller retries — matching
-   * `wait_ci_shell.sh`'s `|| { sleep 5; continue; }` guards throughout
-   * its loop body.
+   * script's exact decision tree, in this order: no check-runs at all
+   * (`timeout` once the head commit is older than the cap), `failed`,
+   * `stuck`, `passed`, `timeout`. Transient fetch/API errors (the commit
+   * date lookup included, and a malformed ignored-pattern regex,
+   * mirroring the shell's own `jq test()` failure) are swallowed here,
+   * returning `null` so the caller retries — matching
+   * `wait_ci_shell.sh`'s handling of the same failures.
    * @param {number|string} prNumber - the pull request number.
    * @param {Array} ignoredPatterns - case-insensitive regex strings;
    *   check-runs whose name matches any of them are excluded entirely.
-   * @returns {Promise<string|null>} the final `passed`/`failed` output
-   *   once decided, or `null` to keep polling.
+   * @param {object} [timing] - the overall cap's inputs.
+   * @param {number} [timing.capMs] - how long CI may stay pending before
+   *   `timeout` is reported, in milliseconds (unbounded by default).
+   * @param {Function} [timing.nowFn] - the current epoch time in
+   *   milliseconds (`Date.now` by default).
+   * @returns {Promise<string|null>} the final `passed`/`failed`/`stuck`/
+   *   `timeout` output once decided, or `null` to keep polling.
    */
-  async pollOnce(prNumber, ignoredPatterns) {
+  async pollOnce(prNumber, ignoredPatterns, { capMs = Infinity, nowFn = Date.now } = {}) {
     const sha = await this._safeFetcher.run(() => this._prOperations.headSha(prNumber));
 
     if (sha === null) {
@@ -63,29 +73,96 @@ class PrChecker {
       return null;
     }
 
-    const total = filtered.length;
+    if (filtered.length === 0) {
+      const committedAt = await this._commitTime(sha);
 
-    if (total === 0) {
+      return this._exceedsCap(committedAt, { capMs, nowFn }) ? this._outcome('timeout') : null;
+    }
+
+    return this._classify(filtered, sha, { capMs, nowFn });
+  }
+
+  /**
+   * @param {Array} runs - the non-ignored check-runs (at least one).
+   * @param {string} sha - the head commit they belong to.
+   * @param {{capMs: number, nowFn: Function}} timing - the cap's inputs.
+   * @returns {Promise<string|null>} the decided output, or `null`.
+   */
+  async _classify(runs, sha, timing) {
+    const failedRuns = this._completedWith(runs, FAILURE_CONCLUSIONS);
+
+    if (failedRuns.length > 0) {
+      return this._outcome('failed', failedRuns);
+    }
+
+    const stuckRuns = this._completedWith(runs, STUCK_CONCLUSIONS);
+
+    if (stuckRuns.length > 0) {
+      return this._outcome('stuck', stuckRuns);
+    }
+
+    if (this._completedWith(runs, PASSING_CONCLUSIONS).length === runs.length) {
+      return this._outcome('passed');
+    }
+
+    const since = this._earliestStart(runs) ?? await this._commitTime(sha);
+
+    if (!this._exceedsCap(since, timing)) {
       return null;
     }
 
-    const failedRuns = filtered.filter(
-      (run) => run.status === 'completed' && FAILURE_CONCLUSIONS.has(run.conclusion)
-    );
+    return this._outcome('timeout', runs.filter((run) => run.status !== 'completed'));
+  }
 
-    if (failedRuns.length > 0) {
-      return `failed\n${failedRuns.map((run) => run.name).join('\n')}\n`;
-    }
+  /**
+   * @param {Array} runs - check-runs.
+   * @param {Set<string>} conclusions - the conclusions to select.
+   * @returns {Array} the completed runs concluding in one of `conclusions`.
+   */
+  _completedWith(runs, conclusions) {
+    return runs.filter((run) => run.status === 'completed' && conclusions.has(run.conclusion));
+  }
 
-    const passedCount = filtered.filter(
-      (run) => run.status === 'completed' && run.conclusion === 'success'
-    ).length;
+  /**
+   * @param {string} status - the outcome's first line.
+   * @param {Array} [runs] - the check-runs whose names follow it.
+   * @returns {string} the newline-terminated output.
+   */
+  _outcome(status, runs = []) {
+    return [status, ...runs.map((run) => run.name)].map((line) => `${line}\n`).join('');
+  }
 
-    if (passedCount === total) {
-      return 'passed\n';
-    }
+  /**
+   * @param {Array} runs - check-runs.
+   * @returns {number|null} the earliest `started_at` among those having
+   *   one, in epoch milliseconds, or `null` when none does.
+   */
+  _earliestStart(runs) {
+    const starts = runs.filter((run) => run.started_at).map((run) => Date.parse(run.started_at));
 
-    return null;
+    return starts.length > 0 ? Math.min(...starts) : null;
+  }
+
+  /**
+   * @param {string} sha - the commit sha.
+   * @returns {Promise<number|null>} the commit's committer date in epoch
+   *   milliseconds, or `null` when it could not be fetched.
+   */
+  async _commitTime(sha) {
+    const date = await this._safeFetcher.run(() => this._prOperations.commitDate(sha));
+
+    return date === null ? null : Date.parse(date);
+  }
+
+  /**
+   * @param {number|null} since - the start of the wait, in epoch
+   *   milliseconds.
+   * @param {{capMs: number, nowFn: Function}} timing - the cap's inputs.
+   * @returns {boolean} whether more than `capMs` has elapsed since
+   *   `since`; `false` when `since` is unknown.
+   */
+  _exceedsCap(since, { capMs, nowFn }) {
+    return since !== null && nowFn() - since > capMs;
   }
 
   /**

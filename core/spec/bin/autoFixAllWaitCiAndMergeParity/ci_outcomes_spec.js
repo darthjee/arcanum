@@ -3,6 +3,11 @@ import {
   seedLocalState,
   SHELL_SCRIPT
 } from '../../support/factories/autoFixAllWaitCiAndMergeParitySetup.js';
+import {
+  NEUTRAL_AND_SKIPPED,
+  NOT_PASSED_SCENARIOS,
+  scenarioEnv
+} from '../../support/factories/autoFixAllWaitCiScenarios.js';
 import { createFakeGhBin } from '../../support/utils/fakeGhBin.js';
 import { createGitFixtureRepo } from '../../support/utils/gitFixtureRepo.js';
 import { FAKE_FETCH_PRELOAD, NATIVE_BIN, runCommand } from '../../support/utils/runCommand.js';
@@ -59,7 +64,8 @@ const MODEL_EMAIL = 'model@example.com';
 // None of this touches the real network at any point.
 //
 // This file covers the CI-outcome scenarios — CI passes and the merge
-// succeeds, and CI fails without attempting a merge. See
+// succeeds, and CI fails, is stuck, pending or timed out (issue #950)
+// without attempting a merge. See
 // preconditions_spec.js for the precondition/validation failures, and
 // engine_dispatch_spec.js for the real wait_ci_and_merge.sh shim
 // routing tests.
@@ -174,6 +180,71 @@ describe('auto-fix-all-wait-ci-and-merge parity (shell vs. native) — ci outcom
       } finally {
         await Promise.all([shellRepo.cleanup(), nativeRepo.cleanup(), fakeGh.cleanup()]);
       }
+    });
+  });
+
+  async function runBothSides(env) {
+    const fakeGh = await createFakeGhBin();
+    const shellRepo = await createGitFixtureRepo();
+    const nativeRepo = await createGitFixtureRepo();
+
+    try {
+      await Promise.all([
+        seedGithubLikeRepo(shellRepo),
+        seedGithubLikeRepo(nativeRepo),
+        seedLocalState(shellRepo, { engine: { mode: 'shell' }, git: { merge_body_mode: 'empty' } }),
+        seedLocalState(nativeRepo, { git: { merge_body_mode: 'empty' } })
+      ]);
+
+      const fullEnv = { ...process.env, PATH: `${fakeGh.binDir}:${process.env.PATH}`, ...env };
+      const shell = await runCommand([SHELL_SCRIPT, shellRepo.repoPath, MODEL_EMAIL], shellRepo.repoPath, fullEnv);
+      const native = await runCommand(
+        [
+          process.execPath, '--import', FAKE_FETCH_PRELOAD,
+          NATIVE_BIN, 'auto-fix-all-wait-ci-and-merge', nativeRepo.repoPath, MODEL_EMAIL
+        ],
+        nativeRepo.repoPath,
+        { ...fullEnv, ARCANUM_TEST_FAKE_FETCH: 'wait-ci-and-merge' }
+      );
+
+      return { shell, native };
+    } finally {
+      await Promise.all([shellRepo.cleanup(), nativeRepo.cleanup(), fakeGh.cleanup()]);
+    }
+  }
+
+  function expectBoth({ shell, native }, stdout) {
+    expect(native.stdout).toEqual(shell.stdout);
+    expect(native.code).toEqual(shell.code);
+    expect(shell.code).toEqual(0);
+    expect(shell.stdout).toEqual(stdout);
+  }
+
+  describe(`CI passes through ${NEUTRAL_AND_SKIPPED.title}`, () => {
+    it('merges on both sides, matching stdout/exit code', async () => {
+      const prUrl = 'https://github.com/darthjee/arcanum-wait-ci-and-merge-fixture/pull/42';
+      const results = await runBothSides({
+        ...scenarioEnv(NEUTRAL_AND_SKIPPED),
+        FAKE_GH_PR_TITLE: 'My PR',
+        FAKE_FETCH_PR_TITLE: 'My PR',
+        FAKE_GH_PR_URL: prUrl,
+        FAKE_FETCH_PR_URL: prUrl
+      });
+
+      expectBoth(results, `passed\n${prUrl}\n`);
+    });
+  });
+
+  NOT_PASSED_SCENARIOS.forEach((scenario) => {
+    describe(scenario.title, () => {
+      it(`passes ${JSON.stringify(scenario.expected)} through on both sides without merging`, async () => {
+        // A merge attempt would fail, changing stdout/exit code.
+        const results = await runBothSides({
+          ...scenarioEnv(scenario), FAKE_GH_PR_MERGE_FAIL: '1', FAKE_FETCH_MERGE_FAIL: '1'
+        });
+
+        expectBoth(results, scenario.expected);
+      });
     });
   });
 });

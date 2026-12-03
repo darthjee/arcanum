@@ -78,11 +78,30 @@ Which code reads each key, and behavioral notes. Types, tiers, default tiers and
 | `arcanum-split-issue.spec_flow` | chain | JS: `core/lib/utils/config/SplitFlowConfig.js` | JS only for now; the split skill reads it through this reader once the "split flow question" issue lands. The default answer the split's flow question pre-selects; it never records which flow an issue took. An unrecognized value falls back to `none` with a warning. See [spec-first split flow](../specs/spec-first-split-flow/interaction.md#config-keys). |
 | `arcanum-split-issue.ask_spec_flow` | chain | JS: `core/lib/utils/config/SplitFlowConfig.js` | `false` applies `spec_flow` silently; a full opt-out is `false` with `spec_flow: none`. A non-boolean falls back to `true` with a warning. The repository split checklist cannot opt out. |
 | `auto-fix-all.ignored_check_patterns` | chain | shell: `auto-fix-all/scripts/wait_ci_shell.sh`; JS: `shared/lib/config/RepoConfig.js` → `getIgnoredCheckPatterns` (used by `AutoFixAllWaitCi.js`) | Patterns match check names case-insensitively. |
+| `auto-fix-all.ci_timeout_minutes` | chain | shell: `auto-fix-all/scripts/wait_ci_shell.sh`; JS: `shared/lib/config/RepoConfig.js` → `getCiTimeoutMinutes` (used by `AutoFixAllWaitCi.js`) | Overall cap on a pending CI wait. See [The CI wait contract](#the-ci-wait-contract). |
 | `auto-fix-all.clear_context` | chain | shell: `auto-fix-all/scripts/config_common.sh` (+ `config_*_shell.sh`); JS: `core/lib/commands/auto-fix-all/AutoFixAllConfig.js` (`NamespacedBooleanKeyConfig`) | |
 | `auto-fix-all.finish_on_empty_queue` | chain | shell: `auto-fix-all/scripts/config_common.sh` (+ `config_*_shell.sh`); JS: `core/lib/commands/auto-fix-all/AutoFixAllConfig.js` (`NamespacedBooleanKeyConfig`) | |
 | `monitor-issues.clear_context` | chain | shell: `monitor-issues/scripts/config_common.sh` (+ `config_*_shell.sh`); JS: `core/lib/commands/monitor-issues/MonitorIssuesConfig.js` (`NamespacedBooleanKeyConfig`) | |
 | `plan-issues.max-retry-count` | chain | shell: `arcanum/_lib/spawn_issue_shell.sh`; JS: `core/lib/commands/shared/SpawnIssue.js` | Read by the shared spawn helper, not by the `plan-issue` skill. |
 | `plan-issues.error-sleep-time` | chain | shell: `arcanum/_lib/spawn_issue_shell.sh`; JS: `core/lib/commands/shared/SpawnIssue.js` | Read by the shared spawn helper, not by the `plan-issue` skill. |
+
+## The CI wait contract
+
+`auto-fix-all/scripts/wait_ci.sh` (and `wait_ci_and_merge.sh`, which merges only on `passed`) never blocks indefinitely. Both engines print one of these first lines and exit `0`:
+
+| First line | Meaning | Following lines |
+| --- | --- | --- |
+| `passed` | every non-ignored check-run finished with `success`, `neutral` or `skipped` | none (`wait_ci_and_merge.sh` then prints the merged PR's URL) |
+| `failed` | at least one finished with `failure`, `cancelled` or `timed_out` | failed check-run names |
+| `stuck` | none failed, but at least one finished with `action_required` or `stale` | stuck check-run names |
+| `pending` | the per-call deadline passed with the outcome still undecided | none |
+| `timeout` | checks stayed pending longer than `auto-fix-all.ci_timeout_minutes` | names of the unfinished check-runs, or none when no check-run was ever registered |
+
+- Each call stops after 9 minutes, under the Bash tool's 10-minute cap. The `ARCANUM_WAIT_CI_DEADLINE_SECONDS` env var overrides that deadline (specs set it to `0`, meaning a single poll).
+- The overall cap keeps no state between calls: it is measured from the earliest `started_at` of the head commit's check-runs, or from the head commit's committer date when there is none, so a new push restarts it.
+- Only the first 100 check-runs are read (`per_page=100`).
+- Known limitation: an error that repeats on every poll (an invalid `ignored_check_patterns` regex, a persistent `gh`/API failure) is retried like a transient one, so each call ends in `pending` and the overall cap is never evaluated. Repeated `pending` results well past the cap point to such an error.
+- The per-issue pipeline (`auto-resolve-issue/steps/process_one_issue.md`) re-calls the script on `pending` and reports `OUTCOME=ci-stuck` on `stuck`/`timeout`, which leaves the PR open for the user.
 
 ## Version pointers (not settings)
 

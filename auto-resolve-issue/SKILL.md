@@ -1,9 +1,9 @@
 ---
 name: auto-resolve-issue
-description: Autonomously takes one issue through the full pipeline (new issue → plan → fix → PR → monitor → merge), rescheduling itself via ScheduleWakeup while the PR is pending (run it via /loop). Asks the user only when the PR is closed without merging or a specialist dispatch is blocked. Usage: /auto-resolve-issue <id> or /auto-resolve-issue #<id>
+description: Autonomously takes one issue through the full pipeline (new issue → plan → fix → PR → monitor → merge), rescheduling itself via ScheduleWakeup while the PR is pending (run it via /loop). Asks the user only when the PR is closed without merging, a specialist dispatch is blocked, or CI is stuck or times out. Usage: /auto-resolve-issue <id> or /auto-resolve-issue #<id>
 ---
 
-You are the coordinator. Your job is the things the `architect` agent cannot do itself (`ScheduleWakeup` while the PR is pending, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch). Everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent. Follow the steps below precisely and in order.
+You are the coordinator. Your job is the things the `architect` agent cannot do itself (`ScheduleWakeup` while the PR is pending, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI). Everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent. Follow the steps below precisely and in order.
 
 This is the single-issue form of `auto-fix-all`: the same per-issue pipeline, with no queue. The issues folder is always `docs/agents/issues` and the plans folder is always `docs/agents/plans`.
 
@@ -30,7 +30,7 @@ If no id was given, end with the closing report (Step 6) using `--status failed 
 
 ## Step 4 — Spawn the architect
 
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, or OUTCOME=pending PR_NUMBER=`<n>`.")
+> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report and proceed to Step 5.
 
@@ -56,7 +56,7 @@ Each wakeup re-enters this skill fresh from Step 1 and spawns a brand-new `archi
 
 ### `OUTCOME=closed PR_NUMBER=<n>`
 
-This is one of the two points where you ask the user something. The spawned architect cannot, so it stopped and handed this back to you. Ask with `AskUserQuestion`:
+This is one of the three points where you ask the user something. The spawned architect cannot, so it stopped and handed this back to you. Ask with `AskUserQuestion`:
 
 > PR #`<n>` for issue `<id>` was closed without merging. What would you like to do?
 >
@@ -74,7 +74,7 @@ This is one of the two points where you ask the user something. The spawned arch
 
 ### `OUTCOME=blocked AGENT=<agent> ACTION=<description>`
 
-This is the other point where you ask the user something. A specialist dispatch was denied by Claude Code's own permission classifier, so the spawned architect stopped instead of silently doing the work itself. Ask with `AskUserQuestion`:
+This is another point where you ask the user something. A specialist dispatch was denied by Claude Code's own permission classifier, so the spawned architect stopped instead of silently doing the work itself. Ask with `AskUserQuestion`:
 
 > A specialist dispatch to `<agent>` was blocked while processing issue `<id>` (action: `<description>`). What would you like to do?
 >
@@ -85,6 +85,18 @@ This is the other point where you ask the user something. A specialist dispatch 
 - **Stop**: end with the closing report (Step 6) using `--status declined --summary "Dispatch to <agent> blocked (<description>); stopped." --issue <id>`.
 
 Deliberately no "do it yourself" option, same as `auto-fix-all`: that would recreate the exact behavior this outcome exists to prevent.
+
+### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
+
+This is the third point where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open. Ask with `AskUserQuestion`:
+
+> CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`, or "none reported" if `CHECKS` is empty). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
+>
+> 1. Retry (after ignoring or resolving the check)
+> 2. Stop
+
+- **Retry**: go back to Step 4. The fresh `architect` resumes on the existing `issue-<id>` branch/PR.
+- **Stop**: end with the closing report (Step 6) using `--status declined --summary "CI <reason> on PR #<n> for issue #<id>; stopped." --issue <id> --pr <n>`.
 
 ## Step 6 — Closing report
 
@@ -98,4 +110,4 @@ Relay its stdout to the user verbatim, as the last thing you print. Do not summa
 
 The `pending` reschedule in Step 5 is not an exit and prints no report.
 
-Do not ask for confirmation at any point except the two explicit questions above, for the `closed` and `blocked` outcomes.
+Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes.
