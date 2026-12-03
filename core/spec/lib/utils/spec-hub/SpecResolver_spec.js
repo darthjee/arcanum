@@ -364,5 +364,20 @@ describe('SpecResolver', () => {
         [`${TOPIC}/b.md`]: { history: 'none', commit: null, renamed_to: null, folded_into: [] }
       });
     });
+
+    it('does not search fold footers for missing parts of an existing hub', async () => {
+      await repo.write(HUB, hubWith('a.md'));
+      await repo.write('docs/agents/architecture/x.md', `# X\n\n${SpecFoldFooter.line(HUB, 946)}\n`);
+      await repo.commit('reuse a folded topic path');
+      const find = spyOn(SpecFoldFooter, 'find').and.callThrough();
+
+      const result = await resolve(pointer(HUB));
+
+      expect(result.reason).toEqual('partial');
+      expect(result.evidence).toEqual({
+        [`${TOPIC}/a.md`]: { history: 'none', commit: null, renamed_to: null, folded_into: [] }
+      });
+      expect(find).not.toHaveBeenCalled();
+    });
   });
 });

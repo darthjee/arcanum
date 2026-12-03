@@ -177,14 +177,17 @@ class SpecResolver {
   }
 
   /**
-   * Build a `not_ready` result for absent paths.
+   * Build a `not_ready` result for absent paths. Fold footers are searched
+   * only when the hub itself is `missing`: in `partial` the hub exists, so a
+   * footer naming it belongs to an older fold of a reused topic path.
    * @param {object} found - the fields already known.
    * @param {('missing'|'partial')} reason - why the spec is not ready.
    * @param {string[]} missing - the absent paths.
    * @returns {Promise<object>} the result.
    */
   async #notReady(found, reason, missing) {
-    const evidence = await this.#evidence(found.hub, missing);
+    const foldedInto = reason === 'missing' ? await this.foldFooter.find(this.repoPath, found.hub) : [];
+    const evidence = await this.#evidence(found.hub, missing, foldedInto);
 
     return SpecResolver.#result({ ...found, state: 'not_ready', reason, missing_parts: missing, evidence });
   }
@@ -193,10 +196,11 @@ class SpecResolver {
    * The git and fold-footer evidence for each absent path.
    * @param {string} hub - the repo-relative hub path.
    * @param {string[]} missing - the absent paths.
+   * @param {Array<{file: string, issue: number}>} foldedInto - the footer
+   *   matches to report for each path.
    * @returns {Promise<object>} the evidence, keyed by path.
    */
-  async #evidence(hub, missing) {
-    const foldedInto = await this.foldFooter.find(this.repoPath, hub);
+  async #evidence(hub, missing, foldedInto) {
     const cache = new Map();
     const evidence = {};
 
