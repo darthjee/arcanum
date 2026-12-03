@@ -1,16 +1,37 @@
 #!/usr/bin/env bash
-# Wait for all CI check-runs on a PR's head commit to complete
+# Wait, for a bounded time, on the CI check-runs of a PR's head commit
 # Usage: wait_ci.sh <repo_path>
 #
-# Blocking loop (5s sleep) that polls the GitHub Checks API for ALL
-# check-runs on the PR's head commit, from any CI provider (no filtering
-# by app slug, unlike majora's CircleCI-only cmd_wait_ci). Transient gh/api
-# errors are retried silently. If zero check-runs are registered yet, keeps
-# waiting instead of falsely reporting "passed".
+# Polling loop (5s sleep) over the GitHub Checks API for ALL check-runs
+# on the PR's head commit, from any CI provider (no filtering by app
+# slug, unlike majora's CircleCI-only cmd_wait_ci). Transient gh/api
+# errors leave the poll undecided and it is retried. Each call is bounded
+# by a deadline and can simply be re-run to resume waiting.
 #
-# Output: first line is "passed" or "failed". On "failed", subsequent
-# lines are the names of the failed check-runs (status completed and
-# conclusion in failure/cancelled/timed_out).
+# Output: first line is one of the five outcomes below, exit code 0 for
+# all of them. Each poll classifies the non-ignored check-runs of the
+# current head commit, in this order:
+#   failed  - some run completed with conclusion failure/cancelled/
+#             timed_out; followed by those run names, one per line.
+#   stuck   - some run completed with conclusion action_required/stale;
+#             followed by those run names, one per line.
+#   passed  - every run completed with conclusion success/neutral/
+#             skipped.
+#   timeout - CI is still undecided after the overall cap, measured from
+#             the earliest started_at of the runs (followed by the names
+#             of the runs not yet completed, one per line), or, when no
+#             run has a started_at, from the head commit's committer
+#             date. With zero check-runs no names follow.
+#   pending - the poll is still undecided and this call's deadline has
+#             elapsed; run the script again to keep waiting.
+#
+# Env: ARCANUM_WAIT_CI_DEADLINE_SECONDS is the per-call deadline in
+# seconds (default 540, also used when the value is not a non-negative
+# integer). 0 means a single poll.
+#
+# The overall cap is read, in minutes, from the config key
+# "auto-fix-all.ci_timeout_minutes" through config_chain_read (default
+# 60, also used when the value is not an integer >= 1).
 #
 # Check-runs whose name case-insensitively contains any pattern in the
 # project's configured ignored_check_patterns are excluded entirely from
@@ -21,10 +42,7 @@
 # shared/lib/config/keys.json allows for that key (local state, repo
 # config, global config, in that precedence order) — see
 # arcanum/_lib/config_chain.sh and docs/guides/arcanum-repo-config.md.
-# If the key is not set anywhere, no patterns are ignored. This exists
-# because some check-runs (e.g. Codacy) can report a "action_required"
-# conclusion that is neither success nor a failure state, which would
-# otherwise hang this script forever unless ignored.
+# If the key is not set anywhere, no patterns are ignored.
 
 set -euo pipefail
 
@@ -44,6 +62,14 @@ source "${SCRIPT_DIR}/../../arcanum/_lib/config_chain.sh"
 ignored_json=$(config_chain_read "." auto-fix-all ignored_check_patterns)
 ignored_json="${ignored_json:-[]}"
 
+timeout_minutes=$(config_chain_read "." auto-fix-all ci_timeout_minutes)
+[[ "$timeout_minutes" =~ ^[0-9]+$ ]] && ((10#$timeout_minutes >= 1)) || timeout_minutes=60
+CAP_SECONDS=$((10#$timeout_minutes * 60))
+
+DEADLINE_SECONDS="${ARCANUM_WAIT_CI_DEADLINE_SECONDS:-540}"
+[[ "$DEADLINE_SECONDS" =~ ^[0-9]+$ ]] || DEADLINE_SECONDS=540
+DEADLINE_SECONDS=$((10#$DEADLINE_SECONDS))
+
 # shellcheck source=../../arcanum/_lib/origin.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/origin.sh"
 
@@ -61,46 +87,82 @@ PR_NUMBER=$(gh pr view -R "$REPO_REF" "$branch" --json number -q '.number' 2>/de
   exit 1
 }
 
-while true; do
-  sha=$(gh pr view "$PR_NUMBER" -R "$REPO_REF" --json headRefOid -q '.headRefOid' 2>/dev/null) || {
-    sleep 5; continue
-  }
+# Classifies one poll's filtered check-runs. First output line is
+# "failed", "stuck", "passed", "timeout", "undecided" or "use-commit-date"
+# (no started_at to measure the cap from); the following lines are the
+# run names belonging to that outcome.
+# shellcheck disable=SC2016  # $cap/$runs are jq variables
+CLASSIFY_FILTER='
+  def completed_as(conclusions):
+    .status == "completed" and (.conclusion as $c | any(conclusions[]; . == $c));
+  .check_runs as $runs
+  | [$runs[] | select(completed_as(["failure", "cancelled", "timed_out"])) | .name] as $failed
+  | [$runs[] | select(completed_as(["action_required", "stale"])) | .name] as $stuck
+  | [$runs[] | select(.status != "completed") | .name] as $unfinished
+  | [$runs[] | .started_at | select(. != null) | fromdateiso8601] as $starts
+  | if ($failed | length) > 0 then "failed", $failed[]
+    elif ($stuck | length) > 0 then "stuck", $stuck[]
+    elif ($runs | length) > 0 and all($runs[]; completed_as(["success", "neutral", "skipped"])) then "passed"
+    elif ($starts | length) == 0 then "use-commit-date", $unfinished[]
+    elif now - ($starts | min) > $cap then "timeout", $unfinished[]
+    else "undecided"
+    end
+'
 
-  checks=$(gh api "repos/${REPO_SLUG}/commits/${sha}/check-runs?per_page=100" 2>/dev/null) || {
-    sleep 5; continue
-  }
+# commit_older_than_cap <sha>
+#   Succeeds only when <sha>'s committer date could be fetched and parsed
+#   and is older than the cap; any failure counts as "not older".
+commit_older_than_cap() {
+  local commit_date expired
+
+  commit_date=$(gh api "repos/${REPO_SLUG}/commits/$1" -q '.commit.committer.date' 2>/dev/null) || return 1
+  expired=$(jq -n --arg date "$commit_date" --argjson cap "$CAP_SECONDS" \
+    'now - ($date | fromdateiso8601) > $cap' 2>/dev/null) || return 1
+  [[ "$expired" == "true" ]]
+}
+
+# poll_once
+#   One poll of the PR's current head commit. Prints the outcome and
+#   succeeds once decided; fails, printing nothing, while undecided
+#   (including on any transient gh/jq error).
+poll_once() {
+  local sha checks filtered result outcome names
+
+  sha=$(gh pr view "$PR_NUMBER" -R "$REPO_REF" --json headRefOid -q '.headRefOid' 2>/dev/null) || return 1
+
+  checks=$(gh api "repos/${REPO_SLUG}/commits/${sha}/check-runs?per_page=100" 2>/dev/null) || return 1
 
   filtered=$(echo "$checks" | jq --argjson ignored "$ignored_json" \
     '.check_runs |= map(select(([$ignored[] as $p | (.name | test($p; "i"))] | any) | not))' \
-    2>/dev/null) || { sleep 5; continue; }
+    2>/dev/null) || return 1
 
-  total=$(echo "$filtered" | jq '.check_runs | length' 2>/dev/null) || { sleep 5; continue; }
+  result=$(echo "$filtered" | jq -r --argjson cap "$CAP_SECONDS" "$CLASSIFY_FILTER" 2>/dev/null) || return 1
+  outcome="${result%%$'\n'*}"
 
-  # No checks registered yet — keep waiting
-  if [[ "$total" -eq 0 ]]; then
-    sleep 5; continue
-  fi
+  case "$outcome" in
+    failed | stuck | passed | timeout)
+      printf '%s\n' "$result"
+      ;;
+    use-commit-date)
+      commit_older_than_cap "$sha" || return 1
+      names="${result#"$outcome"}"
+      printf 'timeout%s\n' "$names"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
 
-  failed=$(echo "$filtered" | jq \
-    '[.check_runs[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out"))] | length' \
-    2>/dev/null) || { sleep 5; continue; }
+start_seconds=$SECONDS
 
-  if [[ "$failed" -gt 0 ]]; then
-    echo "failed"
-    echo "$filtered" | jq -r \
-      '.check_runs[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")) | .name'
+while true; do
+  poll_once && exit 0
+
+  if ((SECONDS - start_seconds >= DEADLINE_SECONDS)); then
+    echo "pending"
     exit 0
   fi
 
-  passed=$(echo "$filtered" | jq \
-    '[.check_runs[] | select(.status == "completed" and .conclusion == "success")] | length' \
-    2>/dev/null) || { sleep 5; continue; }
-
-  if [[ "$passed" -eq "$total" ]]; then
-    echo "passed"
-    exit 0
-  fi
-
-  # Still pending — keep waiting
   sleep 5
 done
