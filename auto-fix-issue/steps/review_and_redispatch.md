@@ -16,7 +16,7 @@ Before drafting the re-dispatch instruction, run `scripts/list_plan_steps.sh <pl
 - **No output** — the plan is inline. Describe the fix in prose against the single `<agent-name>.md` file, as before (e.g. "the `/users` endpoint plan calls for a `created_at` field but the frontend plan in `plan.md`'s Shared contracts expects `createdAt` — align the field name with the contract and re-commit via `scripts/commit_change.sh`").
 - **One or more lines** — the plan is split. If the discrepancy can be traced to one or more specific steps, call out those step file path(s) by name directly in the re-dispatch instruction (e.g. "the field name in `backend/02-add-validation.md`'s payload doesn't match the contract — fix and re-commit via `scripts/commit_change.sh`"), so the agent only re-reads and re-implements the affected step(s) rather than the whole plan. Fall back to describing the fix in prose against just the index file (`<agent-name>.md`) when the discrepancy spans multiple steps or doesn't map cleanly to any specific one.
 
-Either way, remind the re-dispatched agent to commit any fix as a new commit via `scripts/commit_change.sh` — never amend a previous commit.
+Either way, remind the re-dispatched agent to commit any fix as a new commit via `scripts/commit_change.sh` — never amend a previous commit. Earlier commits are already pushed (`commit_change.sh` always pushes), so history must never be amended or force-pushed. Re-dispatch instructions must also never ask for behaviour a pipeline script does not support (e.g. "do not push").
 
 Repeat the review until the implementation is correct and complete, with no outstanding issues and every agent's work committed.
 
