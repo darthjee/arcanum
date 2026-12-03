@@ -31,6 +31,10 @@ This lets future arcanum features store their own settings (under their own key)
 
 Every script that reads this configuration (`auto-fix-all/scripts/config.sh`, `auto-fix-all/scripts/wait_ci.sh`, `monitor-issues/scripts/config.sh`, `init-claude`'s set-ci-ignored-patterns, and their `core/` counterparts) reads only the new files, through the config chain described in [`config-keys.md`](../agents/architecture/config-keys.md). The legacy `.claude/configuration/auto-fix-all.json` and `.claude/configuration/monitor-issues.json` are neither read nor used to seed a namespace on write. If one is still present it is silently ignored, with no warning; a pending migration (#906) deletes it.
 
+## Bounded CI waits
+
+`auto-fix-all.ci_timeout_minutes` (number, default `60`, repo or local tier) sets how long CI may stay pending before the pipeline gives up and asks you what to do. The pipeline also stops, leaving the PR open, when a check ends in `action_required` or `stale`. To get past such a check, either resolve it on the CI provider's side or add a matching entry to `auto-fix-all.ignored_check_patterns`. See [The CI wait contract](../agents/architecture/config-keys.md#the-ci-wait-contract).
+
 ## How to migrate
 
 Two ways, either is fine:
