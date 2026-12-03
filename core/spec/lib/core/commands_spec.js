@@ -70,7 +70,8 @@ const REPO_CONTEXT_COMMANDS = [
   'resolve-and-fetch',
   'resolve-id-and-file',
   'resolve-plan-paths',
-  'spawn-issue'
+  'spawn-issue',
+  'spec-resolve'
 ];
 
 describe('COMMANDS', () => {
