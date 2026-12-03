@@ -20,6 +20,21 @@ const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 /** An inline Markdown link; the first group is everything between the parentheses. */
 const INLINE_LINK_PATTERN = /\[(?:[^[\]]|\[[^\]]*\])*\]\(([^)]*)\)/g;
 
+/** What each `SpecHubPointer` rejection reason means. */
+const POINTER_DETAILS = {
+  malformed_link: 'the pointer is not a single Markdown link',
+  trailing_text: 'text follows the pointer link',
+  text_target_mismatch: 'the link text and target differ',
+  outside_allowlist: 'the path is not a canonical path under docs/agents/specs/',
+  not_hub_shape: 'the path does not have a hub shape'
+};
+
+/** Why a path that exists cannot be used, by what it is. */
+const KIND_DETAILS = {
+  symlink: 'is or crosses a symlink',
+  other: 'is not a regular file'
+};
+
 /** A URL scheme prefix. */
 const SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
 
@@ -58,6 +73,29 @@ class SpecResolver {
    * @throws {Error} when a hub or part exists but cannot be read.
    */
   async resolve(body) {
+    return (await this.explain(body)).result;
+  }
+
+  /**
+   * Resolve like `resolve`, also saying what made a pointer `invalid`.
+   * The detail is kept out of the result, whose shape is stable.
+   * @param {string} body - the issue body.
+   * @returns {Promise<{result: object, invalidDetail: (string|null)}>} the
+   *   resolved state and, for `invalid` only, a one-line explanation.
+   * @throws {Error} when a hub or part exists but cannot be read.
+   */
+  async explain(body) {
+    const { invalidDetail = null, ...result } = await this.#resolveBody(body);
+
+    return { result, invalidDetail };
+  }
+
+  /**
+   * Resolve a body, keeping any `invalidDetail` on the result.
+   * @param {string} body - the issue body.
+   * @returns {Promise<object>} the resolved state.
+   */
+  async #resolveBody(body) {
     const { match, extra } = SpecHubPointer.parse(body);
 
     if (!match) {
@@ -70,7 +108,7 @@ class SpecResolver {
     };
 
     if (!match.valid) {
-      return SpecResolver.#invalid(base);
+      return SpecResolver.#invalid(base, POINTER_DETAILS[match.reason]);
     }
 
     return this.#resolveHub(match.hub, base);
@@ -91,7 +129,7 @@ class SpecResolver {
     }
 
     if (kind !== 'file') {
-      return SpecResolver.#invalid(found);
+      return SpecResolver.#invalid(found, `the hub ${KIND_DETAILS[kind]}`);
     }
 
     const content = await readFile(path.join(this.repoPath, hub), 'utf8');
@@ -108,9 +146,10 @@ class SpecResolver {
    */
   async #resolveParts(hub, targets, found) {
     const parts = targets.map((target) => SpecResolver.#confine(hub, target));
+    const rejected = parts.indexOf(null);
 
-    if (parts.includes(null)) {
-      return SpecResolver.#invalid(found);
+    if (rejected !== -1) {
+      return SpecResolver.#invalid(found, `the part link "${targets[rejected]}" is not allowed`);
     }
 
     const unique = [...new Set(parts)];
@@ -120,8 +159,10 @@ class SpecResolver {
       kinds.push(await this.#kind(part));
     }
 
-    if (kinds.some((kind) => kind !== 'file' && kind !== 'missing')) {
-      return SpecResolver.#invalid(found);
+    const unusable = kinds.findIndex((kind) => kind !== 'file' && kind !== 'missing');
+
+    if (unusable !== -1) {
+      return SpecResolver.#invalid(found, `the part "${unique[unusable]}" ${KIND_DETAILS[kinds[unusable]]}`);
     }
 
     await this.#assertReadable(unique.filter((part, index) => kinds[index] === 'file'));
@@ -296,10 +337,11 @@ class SpecResolver {
   /**
    * Build a `not_ready` / `invalid` result.
    * @param {object} found - the fields already known.
+   * @param {string} invalidDetail - what is wrong.
    * @returns {object} the result.
    */
-  static #invalid(found) {
-    return SpecResolver.#result({ ...found, state: 'not_ready', reason: 'invalid' });
+  static #invalid(found, invalidDetail) {
+    return SpecResolver.#result({ ...found, state: 'not_ready', reason: 'invalid', invalidDetail });
   }
 
   /**

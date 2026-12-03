@@ -18,7 +18,8 @@
  *     native-only `arcanum-create-issue-start` / `-publish` pair, on the
  *     `arcanum-split-issue-*` and `auto-fix-all-*` lifecycle commands
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
- *     wait-ci-and-merge), on `spawn-issue`, on `auto-fix-issue-commit-change`,
+ *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on
+ *     `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
  *     the `auto-fix-issue-github-*` family (info / pr-create / pr-view /
@@ -497,5 +498,6 @@ export const COMMANDS = {
     method: 'run',
     context: 'repo'
   },
-  'spawn-issue': { module: 'commands/shared/SpawnIssue.js', method: 'run', context: 'repo' }
+  'spawn-issue': { module: 'commands/shared/SpawnIssue.js', method: 'run', context: 'repo' },
+  'spec-resolve': { module: 'commands/shared/SpecResolve.js', method: 'run', context: 'repo' }
 };
