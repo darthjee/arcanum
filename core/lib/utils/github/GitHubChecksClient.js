@@ -1,5 +1,5 @@
 /**
- * GitHub check-run queries, extracted from `GitHubClient`. Bound to a
+ * GitHub check-run (and checked commit) queries, extracted from `GitHubClient`. Bound to a
  * single repo through the shared `GitHubTransport`; a "failed request"
  * below means a rejected fetch (network error, timeout), a non-ok
  * response, or unparseable JSON — all mapped to the method's own domain
@@ -37,6 +37,29 @@ class GitHubChecksClient {
     }
 
     return body.check_runs;
+  }
+
+  /**
+   * Resolve commit `sha`'s committer date.
+   * @param {string} sha - the commit sha to look up.
+   * @returns {Promise<string>} the commit's `commit.committer.date`
+   *   (ISO 8601).
+   * @throws {Error} `Error: could not fetch commit <sha> in <repo>` on a
+   *   failed request.
+   * @throws {Error} `Error: malformed commit response for <sha> in
+   *   <repo>` when the response carries no committer date.
+   */
+  async getCommitDate(sha) {
+    const { repo } = await this._transport.repo();
+    const failure = () => new Error(`Error: could not fetch commit ${sha} in ${repo}`);
+    const body = await this._transport.requestJson(`/repos/${repo}/commits/${sha}`, { failure });
+    const date = body?.commit?.committer?.date;
+
+    if (typeof date !== 'string') {
+      throw new Error(`Error: malformed commit response for ${sha} in ${repo}`);
+    }
+
+    return date;
   }
 }
 

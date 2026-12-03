@@ -19,7 +19,8 @@ import GitHubUserClient from './GitHubUserClient.js';
  * - `GitHubPullRequestFeedbackClient` — reviews, comments and reactions
  *   (`getPrReviews`, `getIssueComments`, `getPrReviewComments`,
  *   `addReaction`, `removeReaction`).
- * - `GitHubChecksClient` — check runs (`getCheckRuns`).
+ * - `GitHubChecksClient` — check runs and the checked commit
+ *   (`getCheckRuns`, `getCommitDate`).
  * - `GitHubUserClient` — the acting user (`getCurrentUser`).
  * - `GitHubLabelClient` — repository labels (`listLabelNames`,
  *   `createLabel`, `updateLabel`).
@@ -103,6 +104,15 @@ class GitHubClient {
    */
   getCheckRuns(sha) {
     return this._checks.getCheckRuns(sha);
+  }
+
+  /**
+   * @see GitHubChecksClient#getCommitDate
+   * @param {string} sha - the commit sha to look up.
+   * @returns {Promise<string>} the commit's committer date (ISO 8601).
+   */
+  getCommitDate(sha) {
+    return this._checks.getCommitDate(sha);
   }
 
   /**

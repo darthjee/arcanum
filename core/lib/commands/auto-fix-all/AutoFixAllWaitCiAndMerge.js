@@ -35,8 +35,8 @@ class AutoFixAllWaitCiAndMerge {
    * @param {string} [modelEmail] - the acting model's commit-author
    *   email, forwarded to `AutoFixAllGithub#prMerge`.
    * @returns {Promise<string>} `passed\n<url>\n` on a successful CI+
-   *   merge, or the untouched `failed\n<name>\n...` output from
-   *   `AutoFixAllWaitCi#run` when CI failed (merge never attempted).
+   *   merge, or the untouched `failed`/`stuck`/`timeout`/`pending` output
+   *   from `AutoFixAllWaitCi#run` otherwise (merge never attempted).
    * @throws {Error} any error thrown by `AutoFixAllWaitCi#run` or
    *   `AutoFixAllGithub#prMerge` propagates unchanged.
    */
