@@ -28,11 +28,12 @@ export function fakeExecFileAsync({ branch = BRANCH } = {}) {
 }
 
 /**
- * Build a fake `fetch` implementation answering the three REST calls
+ * Build a fake `fetch` implementation answering the REST calls
  * `AutoFixAllWaitCi` makes: resolving the PR number (`GET .../pulls?head=...`),
  * fetching the PR's head commit (`GET .../pulls/<number>`), and fetching
- * that commit's check-runs (`GET .../commits/<sha>/check-runs`). Each of
- * the latter two supports a per-call sequence of responses, so a spec
+ * that commit's check-runs (`GET .../commits/<sha>/check-runs`), plus,
+ * when there is nothing else to measure the cap from, the commit itself
+ * (`GET .../commits/<sha>`). Each of the two poll calls supports a per-call sequence of responses, so a spec
  * can exercise multiple poll iterations deterministically without a real
  * 5s wait.
  * @param {object} [opts] - behavior overrides.
@@ -46,9 +47,14 @@ export function fakeExecFileAsync({ branch = BRANCH } = {}) {
  *   `check-runs` call (an array of check-run objects, or a function
  *   returning `{ ok, json }` directly for transient-error simulation);
  *   the last entry repeats once exhausted.
+ * @param {string|object} [opts.commitDate] - the head commit's committer
+ *   date (defaults to now), or an `{ ok, json }`-shaped response for
+ *   transient-error simulation.
  * @returns {Function} a jasmine spy usable as `fetchFn`.
  */
-export function fakeFetch({ pulls = [{ number: 7 }], headSequence = ['sha-1'], checkRunsSequence = [[]] } = {}) {
+export function fakeFetch({
+  pulls = [{ number: 7 }], headSequence = ['sha-1'], checkRunsSequence = [[]], commitDate = new Date().toISOString()
+} = {}) {
   let headCallIndex = 0;
   let checkRunsCallIndex = 0;
 
@@ -81,6 +87,14 @@ export function fakeFetch({ pulls = [{ number: 7 }], headSequence = ['sha-1'], c
       return { ok: true, json: async () => ({ check_runs: entry }) };
     }
 
+    if (/\/commits\/[^/?]+$/.test(url)) {
+      if (typeof commitDate === 'object') {
+        return commitDate;
+      }
+
+      return { ok: true, json: async () => ({ commit: { committer: { date: commitDate } } }) };
+    }
+
     throw new Error(`unexpected fetch call: ${url}`);
   });
 }
@@ -90,8 +104,9 @@ export function fakeFetch({ pulls = [{ number: 7 }], headSequence = ['sha-1'], c
  * `RepoContext` + `RepoContextFactory`. The flat override keys
  * (`repoPath`/`origin`/`githubToken`) feed the `RepoContext`;
  * `execFileAsync`/`fetchFn`/`timeoutMs` feed the factory; any other
- * key (`repoConfig`/`pollIntervalMs`/`sleepFn`) is
- * forwarded straight to the command constructor.
+ * key (`repoConfig`/`pollIntervalMs`/`sleepFn`/`nowFn`/`deadlineMs`) is
+ * forwarded straight to the command constructor. The overall cap is
+ * injected through `repoConfig` — see `stubRepoConfig`.
  * @param {object} [overrides] - per-test wiring overrides.
  * @returns {AutoFixAllWaitCi} the assembled command instance.
  */
@@ -117,6 +132,36 @@ export function newWaitCi(overrides = {}) {
   });
 }
 
-export const stubRepoConfig = () => ({
-  getIgnoredCheckPatterns: jasmine.createSpy('getIgnoredCheckPatterns').and.resolveTo([])
+/**
+ * @param {object} [opts] - the configured values.
+ * @param {Array} [opts.ignoredPatterns] - the ignored check patterns.
+ * @param {number} [opts.capMinutes] - the overall pending cap.
+ * @returns {object} a stub `RepoConfig`.
+ */
+export const stubRepoConfig = ({ ignoredPatterns = [], capMinutes = 60 } = {}) => ({
+  getIgnoredCheckPatterns: jasmine.createSpy('getIgnoredCheckPatterns').and.resolveTo(ignoredPatterns),
+  getCiTimeoutMinutes: jasmine.createSpy('getCiTimeoutMinutes').and.resolveTo(capMinutes)
 });
+
+export const NOW = Date.parse('2026-01-01T12:00:00Z');
+
+/**
+ * @param {number} minutes - how far back from `NOW`.
+ * @returns {string} that instant as a GitHub-style ISO 8601 timestamp.
+ */
+export const minutesAgo = (minutes) => new Date(NOW - minutes * 60000).toISOString().replace('.000Z', 'Z');
+
+/**
+ * @returns {{nowFn: Function, sleepFn: Function}} a fake clock starting
+ *   at `NOW`, advanced only by its own spy `sleepFn`.
+ */
+export function fakeClock() {
+  let now = NOW;
+
+  return {
+    nowFn: () => now,
+    sleepFn: jasmine.createSpy('sleep').and.callFake(async (ms) => {
+      now += ms;
+    })
+  };
+}

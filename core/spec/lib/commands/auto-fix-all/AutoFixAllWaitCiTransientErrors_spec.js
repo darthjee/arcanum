@@ -1,4 +1,4 @@
-import { fakeFetch, newWaitCi, stubRepoConfig, TOKEN } from '../../../support/factories/autoFixAllWaitCi.js';
+import { fakeClock, fakeFetch, newWaitCi, stubRepoConfig, TOKEN } from '../../../support/factories/autoFixAllWaitCi.js';
 
 describe('AutoFixAllWaitCi (transient errors & auth)', () => {
   describe('#run', () => {
@@ -58,6 +58,35 @@ describe('AutoFixAllWaitCi (transient errors & auth)', () => {
         const instance = newWaitCi({ fetchFn, repoConfig: stubRepoConfig(), sleepFn });
 
         await expectAsync(instance.run()).toBeResolvedTo('passed\n');
+        expect(sleepFn).toHaveBeenCalledTimes(1);
+      });
+
+      [
+        ['is not ok', { ok: false }],
+        ['carries no committer date', { ok: true, json: async () => ({}) }]
+      ].forEach(([description, commitDate]) => {
+        it(`stays undecided, never "timeout", when the commit-date fetch ${description}`, async () => {
+          const fetchFn = fakeFetch({ commitDate });
+          const { nowFn, sleepFn } = fakeClock();
+          const instance = newWaitCi({ fetchFn, repoConfig: stubRepoConfig(), nowFn, sleepFn, deadlineMs: 10000 });
+
+          await expectAsync(instance.run()).toBeResolvedTo('pending\n');
+          expect(sleepFn).toHaveBeenCalledTimes(2);
+          expect(fetchFn.calls.allArgs().some(([url]) => url.endsWith('/commits/sha-1'))).toBeTrue();
+        });
+      });
+
+      it('still honours the deadline when every poll fails', async () => {
+        const { nowFn, sleepFn } = fakeClock();
+        const instance = newWaitCi({
+          fetchFn: fakeFetch({ headSequence: [{ ok: false }] }),
+          repoConfig: stubRepoConfig(),
+          nowFn,
+          sleepFn,
+          deadlineMs: 5000
+        });
+
+        await expectAsync(instance.run()).toBeResolvedTo('pending\n');
         expect(sleepFn).toHaveBeenCalledTimes(1);
       });
 
