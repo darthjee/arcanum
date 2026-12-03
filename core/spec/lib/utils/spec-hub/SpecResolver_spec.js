@@ -1,7 +1,9 @@
 import { chmod, mkdir, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import SpecFoldFooter from '../../../../lib/utils/spec-hub/SpecFoldFooter.js';
 import SpecResolver from '../../../../lib/utils/spec-hub/SpecResolver.js';
 import { captureRejection } from '../../../support/utils/captureRejection.js';
+import { createSpecRepo } from '../../../support/utils/specRepo.js';
 import { createTempDir, removeTempDir } from '../../../support/utils/tempDir.js';
 
 const TOPIC = 'docs/agents/specs/my-topic';
@@ -295,6 +297,71 @@ describe('SpecResolver', () => {
 
           expect(error.code).toEqual('EACCES');
         });
+      });
+    });
+  });
+
+  describe('#resolve with git history', () => {
+    let repo;
+
+    beforeEach(async () => {
+      repo = await createSpecRepo();
+    });
+
+    afterEach(async () => {
+      await repo.cleanup();
+    });
+
+    const resolve = (line) => new SpecResolver({ repoPath: repo.repoPath }).resolve(line);
+
+    it('is ready for a spec that exists only in the working tree', async () => {
+      await repo.write(HUB, hubWith('a.md'));
+      await repo.write(`${TOPIC}/a.md`);
+
+      expect((await resolve(pointer(HUB))).state).toEqual('ready');
+    });
+
+    it('reports history none for a spec that never existed', async () => {
+      expect((await resolve(pointer(HUB))).evidence).toEqual({
+        [HUB]: { history: 'none', commit: null, renamed_to: null, folded_into: [] }
+      });
+    });
+
+    it('reports the deletion commit and the fold destination of a folded spec', async () => {
+      await repo.write(HUB, hubWith());
+      await repo.commit('add');
+      await repo.git('rm', '--quiet', HUB);
+      await repo.write('docs/agents/architecture/x.md', `# X\n\n${SpecFoldFooter.line(HUB, 946)}\n`);
+      const sha = await repo.commit('fold');
+
+      expect(await resolve(pointer(HUB))).toEqual(jasmine.objectContaining({
+        state: 'not_ready',
+        reason: 'missing',
+        missing_parts: [HUB],
+        evidence: {
+          [HUB]: {
+            history: 'deleted',
+            commit: sha,
+            renamed_to: null,
+            folded_into: [{ file: 'docs/agents/architecture/x.md', issue: 946 }]
+          }
+        }
+      }));
+    });
+
+    it('reports evidence for each missing part', async () => {
+      await repo.write(HUB, hubWith('a.md', 'b.md'));
+      await repo.write(`${TOPIC}/a.md`);
+      await repo.commit('add');
+      await repo.git('rm', '--quiet', `${TOPIC}/a.md`);
+      const sha = await repo.commit('remove a');
+
+      const result = await resolve(pointer(HUB));
+
+      expect(result.reason).toEqual('partial');
+      expect(result.evidence).toEqual({
+        [`${TOPIC}/a.md`]: { history: 'deleted', commit: sha, renamed_to: null, folded_into: [] },
+        [`${TOPIC}/b.md`]: { history: 'none', commit: null, renamed_to: null, folded_into: [] }
       });
     });
   });

@@ -1,6 +1,8 @@
 import { constants } from 'node:fs';
 import { lstat, open, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import SpecFoldFooter from './SpecFoldFooter.js';
+import SpecGitEvidence from './SpecGitEvidence.js';
 import SpecHubPointer from './SpecHubPointer.js';
 
 /** The file name of a directory-layout hub. */
@@ -36,9 +38,13 @@ class SpecResolver {
   /**
    * @param {object} options - the resolver options.
    * @param {string} options.repoPath - the repo root every read is scoped under.
+   * @param {SpecGitEvidence} [options.gitEvidence] - the git history reader.
+   * @param {typeof SpecFoldFooter} [options.foldFooter] - the footer search.
    */
-  constructor({ repoPath }) {
+  constructor({ repoPath, gitEvidence = new SpecGitEvidence({ repoPath }), foldFooter = SpecFoldFooter }) {
     this.repoPath = repoPath;
+    this.gitEvidence = gitEvidence;
+    this.foldFooter = foldFooter;
   }
 
   /**
@@ -137,7 +143,29 @@ class SpecResolver {
    * @returns {Promise<object>} the result.
    */
   async #notReady(found, reason, missing) {
-    return SpecResolver.#result({ ...found, state: 'not_ready', reason, missing_parts: missing });
+    const evidence = await this.#evidence(found.hub, missing);
+
+    return SpecResolver.#result({ ...found, state: 'not_ready', reason, missing_parts: missing, evidence });
+  }
+
+  /**
+   * The git and fold-footer evidence for each absent path.
+   * @param {string} hub - the repo-relative hub path.
+   * @param {string[]} missing - the absent paths.
+   * @returns {Promise<object>} the evidence, keyed by path.
+   */
+  async #evidence(hub, missing) {
+    const foldedInto = await this.foldFooter.find(this.repoPath, hub);
+    const cache = new Map();
+    const evidence = {};
+
+    for (const file of missing) {
+      const history = await this.gitEvidence.for(file, { isHub: file === hub, cache });
+
+      evidence[file] = { ...history, folded_into: foldedInto };
+    }
+
+    return evidence;
   }
 
   /**
