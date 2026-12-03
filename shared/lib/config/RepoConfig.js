@@ -3,15 +3,16 @@ import ConfigChain from './ConfigChain.js';
 /** `git.safe_branch`'s default, checked against keys.json by the defaults drift spec. */
 export const DEFAULT_SAFE_BRANCH = 'origin/main';
 
+/** `auto-fix-all.ci_timeout_minutes`'s default, checked against keys.json by the RepoConfig spec. */
+export const DEFAULT_CI_TIMEOUT_MINUTES = 60;
+
 /**
- * Reads two single-purpose config keys, with their defaults, through
- * `ConfigChain`: `git.safe_branch` and
- * `auto-fix-all.ignored_check_patterns`. Which tiers each key is read
- * from follows its `keys.json` entry's `tiers` (today `git.safe_branch`
- * is local-only and `ignored_check_patterns` repo-only, matching the
- * shell originals `arcanum/_lib/safe_branch.sh`'s `safe_branch_get` and
- * `wait_ci.sh`'s `repo_config_read` call). No legacy-file fallback is
- * attempted for either key.
+ * Reads a few single-purpose config keys, with their defaults, through
+ * `ConfigChain`: `git.safe_branch`,
+ * `auto-fix-all.ignored_check_patterns` and
+ * `auto-fix-all.ci_timeout_minutes`. Which tiers each key is read from
+ * follows its `keys.json` entry's `tiers`. No legacy-file fallback is
+ * attempted for any of them.
  *
  * `repoContext` is a required constructor parameter — every method reads
  * `repoPath` from it, matching `GithubIssue.js`'s dual-mode collaborators
@@ -62,6 +63,19 @@ class RepoConfig {
     const patterns = await this._configChain.read(repoPath, 'auto-fix-all', 'ignored_check_patterns');
 
     return Array.isArray(patterns) ? patterns : [];
+  }
+
+  /**
+   * @returns {Promise<number>} the configured
+   *   `auto-fix-all.ci_timeout_minutes`, an integer >= 1, defaulting to
+   *   `60` when absent, unreadable, not such an integer, or set only in
+   *   a tier `keys.json` does not allow.
+   */
+  async getCiTimeoutMinutes() {
+    const { repoPath } = this._repoContext;
+    const minutes = await this._configChain.read(repoPath, 'auto-fix-all', 'ci_timeout_minutes');
+
+    return Number.isInteger(minutes) && minutes >= 1 ? minutes : DEFAULT_CI_TIMEOUT_MINUTES;
   }
 }
 
