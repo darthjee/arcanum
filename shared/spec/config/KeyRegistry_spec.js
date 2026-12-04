@@ -496,6 +496,32 @@ describe('KeyRegistry', () => {
       expect(registry.check('set', 'auto-fix-all.ignored_check_patterns', 'global', ['codacy']).reason).toBe('tier');
     });
 
+    describe('auto-fix-all.queue.blocked_policy', () => {
+      const key = 'auto-fix-all.queue.blocked_policy';
+
+      it('is an enum of refuse and warn defaulting to refuse', () => {
+        const entry = registry.lookup(key);
+
+        expect([entry.type, entry.values, entry.default]).toEqual(['enum', ['refuse', 'warn'], 'refuse']);
+      });
+
+      it('allows the global and local tiers, not the repo tier', () => {
+        expect(['global', 'repo', 'local'].map((tier) => registry.allowsTier(key, tier)))
+          .toEqual([true, false, true]);
+      });
+
+      it('defaults to the local tier', () => {
+        expect(registry.defaultTier(key)).toBe('local');
+      });
+
+      it('accepts warn and refuses an unknown value', () => {
+        expect([
+          registry.check('set', key, 'local', 'warn').ok,
+          registry.check('set', key, 'local', 'ignore').reason
+        ]).toEqual([true, 'enum']);
+      });
+    });
+
     it('treats migrations.version as read-only in the global and local tiers', () => {
       expect(registry.check('set', 'migrations.version', 'global', '1.0.0').reason).toBe('read_only');
       expect(registry.check('set', 'migrations.version', 'local', '1.0.0').reason).toBe('read_only');

@@ -42,6 +42,24 @@ class IssueClient {
   }
 
   /**
+   * Read-only: the issues that block issue `id` (GitHub "blocked by"
+   * dependencies). Fetches a single page of up to 100 blockers
+   * (`per_page=100`); further pages are not followed.
+   * @param {string} id - the issue id.
+   * @returns {Promise<object[]>} the parsed blockers array, in GitHub's
+   *   order (each with `number`, `state`, `state_reason` and
+   *   `repository.full_name`).
+   * @throws {Error} `Error: could not fetch blockers of #<id> from
+   *   <repo>` on a failed request.
+   */
+  async getBlockedBy(id) {
+    return this._transport.repoRequestJson(
+      ({ repo }) => `/repos/${repo}/issues/${id}/dependencies/blocked_by?per_page=100`,
+      { message: ({ repo }) => `Error: could not fetch blockers of #${id} from ${repo}` }
+    );
+  }
+
+  /**
    * Open issues (never pull requests) of the bound repo updated after
    * `since`, optionally restricted to `author` — the native equivalent
    * of `gh issue list -R <repo> [--author <user>] --state open --json

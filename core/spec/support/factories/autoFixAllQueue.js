@@ -12,7 +12,8 @@ export const TOKEN = 'fake-token';
 /**
  * Build an `AutoFixAllQueue` wired through a fake-backed `RepoContext` +
  * `RepoContextFactory`, with a fast `Lock`/poll interval/no-op `sleepFn`
- * suited to specs.
+ * suited to specs. Blocker reads are stubbed to "no blockers" and the
+ * policy to `refuse`.
  * @param {string} dir - the temp repo path backing the `RepoContext`.
  * @param {object} [overrides] - per-test wiring overrides.
  * @returns {AutoFixAllQueue} the assembled command instance.
@@ -23,14 +24,19 @@ export function createAutoFixAllQueue(dir, overrides = {}) {
     origin = { resolveWithRef: async () => ({ domain: 'github.com', repo: REPO, repoRef: REPO }) },
     githubToken = { get: async () => TOKEN },
     fetchFn = fakeFetch(),
+    configChain,
     ...rest
   } = overrides;
 
-  const repoContext = new RepoContext({ repoPath, origin, githubToken });
+  const repoContext = new RepoContext({ repoPath, origin, githubToken, configChain });
 
   return new AutoFixAllQueue(repoContext, {
     lock: new Lock({ sleepMs: 5 }),
     repoContextFactory: new RepoContextFactory({ fetchFn }),
+    // Hermetic by default: no blockers, and the `refuse` policy, unless a
+    // spec injects its own reader/policy (or a `configChain` to read it).
+    blockerReaderFactory: () => ({ read: async () => ({ ok: true, blockers: [] }) }),
+    ...(configChain ? {} : { policyReader: async () => 'refuse' }),
     pollIntervalMs: 5,
     sleepFn: async () => {},
     ...rest

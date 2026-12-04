@@ -19,14 +19,42 @@ Take `<id>` from the skill arguments. Accept both `99` and `#99` (strip a leadin
 
 If no id was given, end with the closing report (Step 6) using `--status failed --summary "No issue id given. Usage: /auto-resolve-issue <id>"`.
 
-## Step 3 — Epic check
+## Step 3 — Epic and blockers checks
+
+### Epic check
 
 ```bash
 ../auto-fix-all/scripts/github.sh has-label "$REPO_PATH" <id> Epic
 ```
 
 - **Exit 0 (Epic)**: do not spawn anything and ask nothing. End with the closing report (Step 6) using `--status declined --summary "Issue #<id> is an Epic; split it with /arcanum-split-issue <id>." --issue <id>`.
-- **Any non-zero exit**: treat it as not an Epic (a label-fetch failure must not block the run) and continue to Step 4.
+- **Any non-zero exit**: treat it as not an Epic (a label-fetch failure must not block the run) and continue to the blockers check below.
+
+### Blockers check
+
+An issue whose GitHub "blocked by" dependencies are not all closed as completed must not start. This is a fail-closed gate with no setting, and it is not governed by `auto-fix-all.queue.blocked_policy` (that key only affects queue entry).
+
+- **Skip the check** when the issue already has an open PR: the current branch is `issue-<id>` and both of these succeed (the `pr-number` / `pr-state` contract reads the PR of the current branch, so on any other branch there is nothing to skip):
+
+  ```bash
+  ../auto-fix-all/scripts/github.sh pr-number "$REPO_PATH"
+  ../auto-fix-all/scripts/github.sh pr-state "$REPO_PATH"
+  ```
+
+  `pr-number` prints a number and `pr-state` prints `STATE=OPEN`. A `ScheduleWakeup` re-entry of an already-started issue is never failed by a blocker that appeared after it started.
+- **Otherwise**, run:
+
+  ```bash
+  ../arcanum/_lib/issue_blockers.sh "$REPO_PATH" <id>
+  ```
+
+  Parse only its output:
+
+  - exit 1, or `STATUS=failed`: end with the closing report (Step 6) using `--status failed --summary "could not verify blockers of #<id>; not started." --issue <id>`.
+  - any `BLOCKER=<b> ... SATISFIED=no` line: end with the closing report (Step 6) using `--status failed --summary "Issue #<id> blocked by #<b>; not started." --issue <id>`, with `<b>` taken from the first such line as printed (a bare number, or `owner/repo#n` for a cross-repo blocker).
+  - otherwise (`STATUS=ok` with no `SATISFIED=no` line, including no blocker lines at all): continue to Step 4.
+
+On failure, do not spawn anything, do not call `ScheduleWakeup`, do not change any label and ask nothing.
 
 ## Step 4 — Spawn the architect
 

@@ -5,6 +5,35 @@ const LABELS_ENV = {
   FAKE_FETCH_ISSUE_LABELS: 'Ready for Work'
 };
 
+const REPO = 'darthjee/arcanum-queue-fixture';
+
+/**
+ * @param {number} number - the blocker's issue number.
+ * @param {object} [opts] - options.
+ * @param {string} [opts.state] - `open` (default) or `closed`.
+ * @param {string|null} [opts.reason] - the blocker's `state_reason`.
+ * @param {string} [opts.repo] - the blocker's `repository.full_name`.
+ * @returns {object} a `dependencies/blocked_by` issue object.
+ */
+const blocker = (number, { state = 'open', reason = null, repo = REPO } = {}) => ({
+  number, state, state_reason: reason, repository: { full_name: repo }
+});
+
+/**
+ * @param {object} map - issue id to its blockers.
+ * @returns {object} the env both sides read the blockers from.
+ */
+const blockedBy = (map) => ({ ...LABELS_ENV, FAKE_FETCH_BLOCKED_BY: JSON.stringify(map) });
+
+/**
+ * @param {string} id - the issue id.
+ * @returns {string} the best-effort tag lines printed for a written id.
+ */
+const tagLines = (id) =>
+  `Added tag 'enqueued' to issue #${id} on ${REPO}\n` +
+  `Removed tag 'ready_for_work' from issue #${id} on ${REPO}\n` +
+  `Tag 'created' not present on issue #${id} — nothing to do.\n`;
+
 // Parity test for the "auto-fix-all-queue-push" migrated entrypoint
 // (issue #264) — see docs/agents/architecture/script-engine.md's
 // "output/exit-code contract" and
@@ -74,5 +103,76 @@ describe('auto-fix-all-queue-* parity (shell vs. native) — push', () => {
     expectedStdout:
       'Pushed: 30\n' +
       'Tag \'created\' not present on issue #30 — nothing to do.\n'
+  });
+
+  describe('"blocked by" entry check', () => {
+    itMatchesShellForQueueOp('accepts an id whose open blocker is already in the queue', {
+      op: 'push', github: true, seed: ['1'], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(1)] }),
+      expectedStdout: `Pushed: 30\n${tagLines('30')}`,
+      followUp: { op: 'list', expectedStdout: '1\n30\n' }
+    });
+
+    itMatchesShellForQueueOp('refuses an id whose open blocker is not queued, writing nothing', {
+      op: 'push', github: true, seed: ['existing'], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(99)] }),
+      expectedStdout: '#30 is blocked by #99 — queue #99 first\nPushed: \n',
+      followUp: { op: 'list', expectedStdout: 'existing\n' }
+    });
+
+    itMatchesShellForQueueOp('accepts a blocker pushed earlier in the same call', {
+      op: 'push', github: true, seed: [], args: ['30', '31'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 31: [blocker(30)] }),
+      expectedStdout: `Pushed: 30 31\n${tagLines('30')}${tagLines('31')}`,
+      followUp: { op: 'list', expectedStdout: '30\n31\n' }
+    });
+
+    itMatchesShellForQueueOp('refuses the dependent and pushes the blocker when the order is inverted', {
+      op: 'push', github: true, seed: [], args: ['31', '30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 31: [blocker(30)] }),
+      expectedStdout: `#31 is blocked by #30 — queue #30 first\nPushed: 30\n${tagLines('30')}`,
+      followUp: { op: 'list', expectedStdout: '30\n' }
+    });
+
+    itMatchesShellForQueueOp('refuses an id whose blocker was closed as not planned', {
+      op: 'push', github: true, seed: [], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(7, { state: 'closed', reason: 'not_planned' })] }),
+      expectedStdout: '#30 is blocked by #7, closed as not planned\nPushed: \n'
+    });
+
+    itMatchesShellForQueueOp('accepts an id whose blocker was closed as completed', {
+      op: 'push', github: true, seed: [], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(7, { state: 'closed', reason: 'completed' })] }),
+      expectedStdout: `Pushed: 30\n${tagLines('30')}`
+    });
+
+    itMatchesShellForQueueOp('refuses an id whose open blocker is in another repository', {
+      op: 'push', github: true, seed: ['5'], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(5, { repo: 'other/repo' })] }),
+      expectedStdout: '#30 is blocked by other/repo#5, which is outside this queue\nPushed: \n'
+    });
+
+    itMatchesShellForQueueOp('refuses both ids of a dependency cycle', {
+      op: 'push', github: true, seed: [], args: ['30', '31'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(31)], 31: [blocker(30)] }),
+      expectedStdout:
+        '#30 is blocked by #31 — queue #31 first\n' +
+        '#31 is blocked by #30 — queue #30 first\n' +
+        'Pushed: \n'
+    });
+
+    itMatchesShellForQueueOp('writes the id with prefixed warnings under the warn policy', {
+      op: 'push', github: true, seed: [], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: blockedBy({ 30: [blocker(99)] }),
+      localConfig: { 'auto-fix-all': { queue: { blocked_policy: 'warn' } } },
+      expectedStdout: `warning: #30 is blocked by #99 — queue #99 first\nPushed: 30\n${tagLines('30')}`,
+      followUp: { op: 'list', expectedStdout: '30\n' }
+    });
+
+    itMatchesShellForQueueOp('accepts the id with a note when the blockers cannot be fetched', {
+      op: 'push', github: true, seed: [], args: ['30'], fakeFetch: true, expectedCode: 0,
+      env: { ...LABELS_ENV, FAKE_FETCH_BLOCKED_BY_FAIL: '1' },
+      expectedStdout: `could not fetch blockers of #30; pop time will check\nPushed: 30\n${tagLines('30')}`
+    });
   });
 });
