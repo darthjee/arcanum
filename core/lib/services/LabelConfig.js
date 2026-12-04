@@ -5,7 +5,7 @@ import path from 'node:path';
 export const DEFAULT_LABEL_CONFIG_PATH = '.claude/state/init-claude-config.json';
 
 /**
- * The 23 default `<name>:<color>` pairs, in
+ * The 28 default `<name>:<color>` pairs, in
  * `init-claude/scripts/lib/label_config.sh`'s order.
  */
 export const DEFAULT_LABEL_PAIRS = Object.freeze([
