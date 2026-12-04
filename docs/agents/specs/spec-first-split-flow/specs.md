@@ -58,7 +58,7 @@ To make that work, the pipeline gains three things:
 
 Each enhancement issue creates its own part and adds it to this hub and to the fold map.
 
-- Canonical issue-type label names, including the implementation-split and fold type labels: no part defines them yet. #938 implementation item 8 names them.
+- ~~Canonical issue-type label names, including the implementation-split and fold type labels~~: resolved (#965). See [Spec type labels](../../architecture/issue-tags.md#spec-type-labels).
 
 ## Parts
 

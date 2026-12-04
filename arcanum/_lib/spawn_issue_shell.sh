@@ -29,8 +29,10 @@
 #      create command only writes its scratch file on a successful
 #      call).
 #   2. Labels: fetches <parent_id>'s current labels, strips any label
-#      that maps to a canonical pipeline tag (tags.sh's _tag_for_label),
-#      keeps everything else, then always adds Spawned. Applied via
+#      that maps to a canonical pipeline tag (tags.sh's _tag_for_label)
+#      and any spec type label (spec_type_labels.sh's _is_spec_type_label,
+#      so a sub-issue never inherits a spec type label), keeps everything
+#      else, then always adds Spawned. Applied via
 #      `gh issue edit --add-label`. If the parent lookup itself fails,
 #      falls back to applying just Spawned alone.
 #   3. Linking back: always posts a comment on the parent
@@ -87,6 +89,9 @@ source "${SCRIPT_DIR}/config_chain.sh"
 # shellcheck source=tags.sh
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/tags.sh"
+# shellcheck source=spec_type_labels.sh
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/spec_type_labels.sh"
 
 repo_path_enter "$REPO_PATH"
 
@@ -138,7 +143,7 @@ if [[ "$success" -ne 1 ]]; then
   exit 1
 fi
 
-# --- Labels (best-effort): parent's labels, pipeline tags stripped, plus Spawned ---
+# --- Labels (best-effort): parent's labels, pipeline tags and spec type labels stripped, plus Spawned ---
 
 labels_to_apply=()
 
@@ -148,7 +153,9 @@ if parent_labels=$(gh issue view "$PARENT_ID" -R "$repo_ref" --json labels -q '.
   while IFS= read -r label; do
     [[ -n "$label" ]] || continue
     tag=$(_tag_for_label "$label")
-    [[ -z "$tag" ]] && labels_to_apply+=("$label")
+    if [[ -z "$tag" ]] && ! _is_spec_type_label "$label"; then
+      labels_to_apply+=("$label")
+    fi
   done <<< "$parent_labels"
 else
   labels_err=$(cat /tmp/spawn_issue.labels.err.$$ 2>/dev/null || true)

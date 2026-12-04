@@ -92,6 +92,11 @@ DEFAULT_LABEL_PAIRS=(
   Split:000000
   Spawned:6a737d
   Epic:fbca04
+  "Spec Generation:055961"
+  "Spec Enhancement:0e7c86"
+  "Spec Split:1a9aa6"
+  "Spec Implementation:5fc4cf"
+  "Spec Fold:a5e3e9"
 )
 
 label_config_validate_pair() {
