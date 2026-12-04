@@ -105,7 +105,7 @@ export async function runPair(subcommand, shellRepo, nativeRepo, rest, { env = {
  * @returns {Promise<object>} the shell side's env, with `PATH` prefixed.
  */
 async function withFakeNode(baseEnv, nodeDir) {
-  const quote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
+  const quote = (value) => `'${String(value).replaceAll('\'', '\'\\\'\'')}'`;
   const exports = Object.entries(baseEnv)
     .filter(([key]) => key.startsWith('FAKE_FETCH_'))
     .map(([key, value]) => `export ${key}=${quote(value)}`);
