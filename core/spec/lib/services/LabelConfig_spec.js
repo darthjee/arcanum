@@ -40,12 +40,19 @@ describe('LabelConfig', () => {
       expect(DEFAULT_LABEL_CONFIG_PATH).toEqual('.claude/state/init-claude-config.json');
     });
 
-    it('exposes the 23 frozen default pairs, in the shell order', () => {
-      expect(DEFAULT_LABEL_PAIRS.length).toEqual(23);
+    it('exposes the 28 frozen default pairs, in the shell order', () => {
+      expect(DEFAULT_LABEL_PAIRS.length).toEqual(28);
       expect(DEFAULT_LABEL_PAIRS[0]).toEqual('Bug:b60205');
       expect(DEFAULT_LABEL_PAIRS[6]).toEqual('Ready for Work:ffaa04');
       expect(DEFAULT_LABEL_PAIRS[21]).toEqual('Spawned:6a737d');
       expect(DEFAULT_LABEL_PAIRS[22]).toEqual('Epic:fbca04');
+      expect(DEFAULT_LABEL_PAIRS.slice(23)).toEqual([
+        'Spec Generation:055961',
+        'Spec Enhancement:0e7c86',
+        'Spec Split:1a9aa6',
+        'Spec Implementation:5fc4cf',
+        'Spec Fold:a5e3e9'
+      ]);
       expect(Object.isFrozen(DEFAULT_LABEL_PAIRS)).toBeTrue();
     });
   });
@@ -168,7 +175,7 @@ describe('LabelConfig', () => {
         await seed(content);
         await labelConfig.ensureDefaults(configPath);
 
-        expect((await labelConfig.readPairs(configPath)).length).toEqual(23);
+        expect((await labelConfig.readPairs(configPath)).length).toEqual(28);
       }
     });
 

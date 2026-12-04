@@ -19,6 +19,15 @@ import { writeFileSync } from 'node:fs';
 
 const mode = process.env.ARCANUM_TEST_FAKE_FETCH;
 
+// `GET .../commits/<sha>` for both wait-ci modes: `FAKE_FETCH_COMMIT_DATE`
+// (default now) is the commit's committer date.
+const COMMIT_URL = /\/commits\/[^/?]+$/;
+const commitResponse = () => {
+  const date = process.env.FAKE_FETCH_COMMIT_DATE || new Date().toISOString();
+
+  return new Response(JSON.stringify({ commit: { committer: { date } } }), { status: 200 });
+};
+
 if (mode === 'success') {
   // When `FAKE_FETCH_COMMENT_CAPTURE_FILE` is set, the posted comment's
   // `body` field is written there verbatim, so a spec can assert the
@@ -64,6 +73,10 @@ if (mode === 'success') {
       return new Response(JSON.stringify({ check_runs: JSON.parse(checkRuns) }), { status: 200 });
     }
 
+    if (typeof url === 'string' && COMMIT_URL.test(url)) {
+      return commitResponse();
+    }
+
     return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
   };
 } else if (mode === 'queue') {
@@ -78,7 +91,28 @@ if (mode === 'success') {
   const viewFail = process.env.FAKE_FETCH_ISSUE_VIEW_FAIL === '1';
   const editFail = process.env.FAKE_FETCH_ISSUE_EDIT_FAIL === '1';
 
+  // `FAKE_FETCH_BLOCKED_BY` is a JSON object mapping an issue id to the
+  // array of `GET .../issues/<id>/dependencies/blocked_by` issue objects
+  // (`{ number, state, state_reason, repository: { full_name } }`);
+  // ids it omits have no blockers. `FAKE_FETCH_BLOCKED_BY_FAIL=1` makes
+  // that call answer HTTP 500 (a failed fetch). Both sides of a queue
+  // parity case read the same variables: the shell side reaches this
+  // preload through a `node` stand-in (see queueParitySetup.js).
+  const blockedBy = JSON.parse(process.env.FAKE_FETCH_BLOCKED_BY || '{}');
+  const blockedByFail = process.env.FAKE_FETCH_BLOCKED_BY_FAIL === '1';
+  const BLOCKED_BY_URL = /\/issues\/(\d+)\/dependencies\/blocked_by/;
+
   globalThis.fetch = async (url, options = {}) => {
+    const blockedByMatch = typeof url === 'string' ? url.match(BLOCKED_BY_URL) : null;
+
+    if (blockedByMatch) {
+      if (blockedByFail) {
+        return new Response(JSON.stringify({ message: 'server error' }), { status: 500 });
+      }
+
+      return new Response(JSON.stringify(blockedBy[blockedByMatch[1]] ?? []), { status: 200 });
+    }
+
     if (options.method === undefined) {
       if (viewFail) {
         return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
@@ -165,6 +199,10 @@ if (mode === 'success') {
 
     if (url.includes('/check-runs')) {
       return new Response(JSON.stringify({ check_runs: JSON.parse(checkRuns) }), { status: 200 });
+    }
+
+    if (COMMIT_URL.test(url)) {
+      return commitResponse();
     }
 
     if (options.method === 'PUT' && /\/pulls\/\d+\/merge$/.test(url)) {
@@ -369,6 +407,39 @@ if (mode === 'success') {
     const slice = labels.slice((page - 1) * perPage, page * perPage);
 
     return new Response(JSON.stringify(slice.map((name) => ({ name }))), { status: 200 });
+  };
+} else if (mode === 'issue-body') {
+  // Drives `SpecResolve.js`'s single `GET .../issues/<id>` (issue #961):
+  // issue `FAKE_FETCH_ISSUE_ID` answers with body
+  // `FAKE_FETCH_ISSUE_BODY`; every other call is a 404.
+  const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
+  const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
+
+  globalThis.fetch = async (rawUrl) => (String(rawUrl).endsWith(`/issues/${id}`)
+    ? new Response(JSON.stringify({ body }), { status: 200 })
+    : new Response(JSON.stringify({ message: 'not found' }), { status: 404 }));
+} else if (mode === 'issue-body-push') {
+  // Drives `IssueBodyPush.js` (issue #964): `GET .../issues/<id>` for issue
+  // `FAKE_FETCH_ISSUE_ID` answers with body `FAKE_FETCH_ISSUE_BODY` (every
+  // other GET is a 404), and `PATCH .../issues/<id>` answers 200 after
+  // writing its JSON payload to `FAKE_FETCH_PATCH_FILE`, so a spec can
+  // assert exactly what was pushed (or that nothing was).
+  const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
+  const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
+  const patchFile = process.env.FAKE_FETCH_PATCH_FILE;
+
+  globalThis.fetch = async (rawUrl, options = {}) => {
+    if (!String(rawUrl).endsWith(`/issues/${id}`)) {
+      return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
+    }
+
+    if (options.method === 'PATCH') {
+      writeFileSync(patchFile, options.body);
+
+      return new Response('{}', { status: 200 });
+    }
+
+    return new Response(JSON.stringify({ body }), { status: 200 });
   };
 } else if (mode === 'monitor-pr') {
   // Drives every REST/GraphQL call `PrMonitor.js`/`AutoMonitorPrMonitorPr.js`

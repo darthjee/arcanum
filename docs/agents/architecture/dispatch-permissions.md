@@ -35,7 +35,7 @@ section, which reuses the same commit call:
 | Script | Risk |
 | --- | --- |
 | `auto-fix-issue/scripts/run_checks.sh <agent-name>` | Read-only; runs `.claude/scripts/check_<agent>.sh` if the target project defines one, otherwise a no-op. Zero mutation risk. |
-| `auto-fix-issue/scripts/commit_change.sh <repo_path> <type> <scope> <id> <subject> <agent> <model> <email> [body] [comment_url]` | Commits *and pushes* (`git commit -F -` then `push_current_branch`), but only through this fixed, reviewed script — never raw `git commit`/`git push`. Every specialist's commit, on every dispatch, goes through this single call. |
+| `auto-fix-issue/scripts/commit_change.sh <repo_path> <type> <scope> <id> <subject> <agent> <model> <email> [body] [comment_url]` | Commits *and pushes* (`git commit -F -` then `push_current_branch`), but only through this fixed, reviewed script — never raw `git commit`/`git push`. The push is unconditional: there is no commit-only mode (see [Never alter a pipeline script's behaviour](#never-alter-a-pipeline-scripts-behaviour)). Every specialist's commit, on every dispatch, goes through this single call. |
 | `git add <files>` (raw, run immediately before `commit_change.sh`, per `dispatch_agents.md` step 4) | Staging only, fully reversible, no network/history effect. |
 
 None of these three were covered by any shipped arcanum migration before this issue —
@@ -74,6 +74,33 @@ Provisioned across all three config tiers by `arcanum/migrations/repos/0.17.2/00
 `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`), plus a second onboarding step in
 `init-claude/setup_specialist_dispatch_permissions.md` for freshly onboarded repos — the same three-tier +
 onboarding shape `shipit`'s `wait_ci_and_merge.sh` exemption used (issues #167/#170).
+
+## Never alter a pipeline script's behaviour
+
+Allowlisted scripts such as `commit_change.sh` are trusted because their behaviour is
+fixed and reviewed. Shadowing `git` on `PATH`, wrapping or patching the script, or
+overriding environment variables or git config to change what the script does silently
+voids that trust: the permission pattern still matches, but what runs is no longer what
+was reviewed. Issue #953 records such an incident: during an `/auto-resolve-issue` run, a
+specialist told "Do not push" put a temporary `git` wrapper on `PATH` so that
+`commit_change.sh` would commit without pushing.
+
+The rule applies to every pipeline and allowlisted script:
+
+- Never shadow, wrap or patch `git` or any pipeline script, and never override `PATH`,
+  environment variables or git config, to change what a script does.
+- An agent whose instructions conflict with what a script does (e.g. it was told not to
+  push, but `commit_change.sh` always pushes) stops and reports the conflict back to the
+  architect instead of working around it. If `commit_change.sh` fails on push after
+  committing, the agent reports the error verbatim and never retries with a raw
+  `git push`.
+- The architect never issues instructions a script cannot satisfy (e.g. "do not push"
+  alongside `commit_change.sh`). Every `commit_change.sh` call lands on the remote
+  immediately; fixes are always new commits, and pushed history is never amended or
+  force-pushed.
+
+This written rule plus escalation is the control. Technical hardening (calling `git` by
+absolute path, sanitising `PATH`) is deliberately out of scope for now.
 
 ## Policy for future specialists/dispatch paths
 

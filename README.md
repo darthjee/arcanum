@@ -171,6 +171,7 @@ Arcanum configuration keys are resolved through a 3-tier chain, in order of prec
 | `auto-fix-all.clear_context` | Clears context between issues in the `auto-fix-all` pipeline through the `arcanum-next-step` mod (run via `/loop`); without the mod, restarts via a wakeup that keeps context. |
 | `auto-fix-all.finish_on_empty_queue` | Finishes the pipeline when the issue queue is empty. |
 | `auto-fix-all.ignored_check_patterns` | CI check name patterns to ignore when deciding pass/fail. |
+| `auto-fix-all.ci_timeout_minutes` | Minutes CI may stay pending before the pipeline stops and asks the user (default: `60`). |
 | `monitor-issues.clear_context` | Clears context between `monitor-issues` cycles through the `arcanum-next-step` mod (run via `/loop`); without the mod, restarts via a wakeup that keeps context. |
 | `plan-issues.max-retry-count` | Max retries for GitHub issue creation in `arcanum/_lib/spawn_issue.sh` (default: 5). |
 | `plan-issues.error-sleep-time` | Seconds to sleep between retries in `arcanum/_lib/spawn_issue.sh` (default: 5). |
@@ -200,7 +201,8 @@ The `next_step.auto.<skill>` keys can be set through `/init-claude` (writes repo
   "auto-fix-all": {
     "clear_context": false,
     "finish_on_empty_queue": false,
-    "ignored_check_patterns": []
+    "ignored_check_patterns": [],
+    "ci_timeout_minutes": 60
   },
   "monitor-issues": {
     "clear_context": false

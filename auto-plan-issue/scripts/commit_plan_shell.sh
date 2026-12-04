@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # Commit the implementation plan directory created by the auto-plan-issue skill
-# Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email>
+# Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]...
 #
 # Stages all files under <plan_dir> and commits them using the repo's
 # commit message template (.github/commit_message_template.md), with
 # type=docs, scope=plan, subject="add implementation plan", and agent
 # fixed to "architect" (auto-plan-issue always commits plans created by
 # the architect).
+#
+# --extra-path <path> (optional, repeatable, only after the five
+# positionals) also stages <path> into the same plan commit. Each <path>
+# is repo-relative, must start with docs/agents/specs/, contain no ".."
+# segment, not be absolute, and exist in the working tree. Every path is
+# validated before anything is staged: any violation exits 1 with an
+# error line on stderr and nothing staged or committed. Without
+# --extra-path the behaviour is unchanged.
 
 set -euo pipefail
 
@@ -22,16 +30,43 @@ MODEL_NAME="${4:-}"
 MODEL_EMAIL="${5:-}"
 
 [[ -n "$REPO_PATH" && -n "$PLAN_DIR" && -n "$ID" && -n "$MODEL_NAME" && -n "$MODEL_EMAIL" ]] || {
-  echo "Usage: $0 <repo_path> <plan_dir> <id> <model_name> <model_email>" >&2
+  echo "Usage: $0 <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]..." >&2
   exit 1
 }
+
+EXTRA_PATHS=()
+if [[ $# -gt 5 ]]; then
+  shift 5
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" != "--extra-path" || $# -lt 2 || -z "$2" ]]; then
+      echo "Usage: $0 <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]..." >&2
+      exit 1
+    fi
+    EXTRA_PATHS+=("$2")
+    shift 2
+  done
+fi
 
 repo_path_enter "$REPO_PATH"
 require_current_branch >/dev/null
 
 [[ -d "$PLAN_DIR" ]] || { echo "Error: directory not found: $PLAN_DIR" >&2; exit 1; }
 
-git add "$PLAN_DIR"
+SPECS_PREFIX="docs/agents/specs/"
+for extra in ${EXTRA_PATHS[@]+"${EXTRA_PATHS[@]}"}; do
+  if [[ "$extra" == /* ]]; then
+    echo "Error: --extra-path must be repo-relative, not absolute: $extra" >&2; exit 1
+  fi
+  if [[ "$extra" == ".." || "$extra" == ../* || "$extra" == */.. || "$extra" == */../* ]]; then
+    echo "Error: --extra-path must not contain '..': $extra" >&2; exit 1
+  fi
+  if [[ "$extra" != "$SPECS_PREFIX"* ]]; then
+    echo "Error: --extra-path must be under ${SPECS_PREFIX}: $extra" >&2; exit 1
+  fi
+  [[ -e "$extra" ]] || { echo "Error: --extra-path not found: $extra" >&2; exit 1; }
+done
+
+git add "$PLAN_DIR" ${EXTRA_PATHS[@]+"${EXTRA_PATHS[@]}"}
 
 TRAILERS="$(coauthor_trailers "architect" "$MODEL_NAME" "$MODEL_EMAIL")"
 

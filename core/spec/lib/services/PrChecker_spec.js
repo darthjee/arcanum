@@ -5,7 +5,12 @@ const PR_NUMBER = 7;
 const SHA = 'abc123';
 
 describe('PrChecker', () => {
-  function newChecker({ headSha = SHA, checkRuns = [], safeFetcher = new SafeFetcher() } = {}) {
+  const NOW = Date.parse('2026-01-01T12:00:00Z');
+  const TIMING = { capMs: 3600000, nowFn: () => NOW };
+  const OLD = '2026-01-01T10:59:59Z';
+  const AT_CAP = '2026-01-01T11:00:00Z';
+
+  function newChecker({ headSha = SHA, checkRuns = [], commitDate = AT_CAP, safeFetcher = new SafeFetcher() } = {}) {
     const prOperations = {
       headSha: jasmine.createSpy().and.callFake(async () => {
         if (headSha instanceof Error) {
@@ -20,6 +25,13 @@ describe('PrChecker', () => {
         }
 
         return checkRuns;
+      }),
+      commitDate: jasmine.createSpy().and.callFake(async () => {
+        if (commitDate instanceof Error) {
+          throw commitDate;
+        }
+
+        return commitDate;
       })
     };
     const prChecker = new PrChecker({ prOperations, safeFetcher });
@@ -100,6 +112,65 @@ describe('PrChecker', () => {
       const { prChecker } = newChecker({ checkRuns });
 
       await expectAsync(prChecker.pollOnce(PR_NUMBER, ['('])).toBeResolvedTo(null);
+    });
+
+    it('treats neutral and skipped conclusions as passing', async () => {
+      const checkRuns = [
+        { name: 'build', status: 'completed', conclusion: 'neutral' },
+        { name: 'test', status: 'completed', conclusion: 'skipped' }
+      ];
+      const { prChecker } = newChecker({ checkRuns });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('passed\n');
+    });
+
+    it('returns "stuck\\n<names>\\n" for action_required/stale runs, even with others still pending', async () => {
+      const checkRuns = [
+        { name: 'codacy', status: 'completed', conclusion: 'action_required' },
+        { name: 'test', status: 'in_progress', conclusion: null },
+        { name: 'old', status: 'completed', conclusion: 'stale' }
+      ];
+      const { prChecker } = newChecker({ checkRuns });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('stuck\ncodacy\nold\n');
+    });
+
+    it('does not time out when the wait is exactly the cap', async () => {
+      const checkRuns = [{ name: 'test', status: 'in_progress', conclusion: null, started_at: AT_CAP }];
+      const { prChecker, prOperations } = newChecker({ checkRuns, commitDate: OLD });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo(null);
+      expect(prOperations.commitDate).not.toHaveBeenCalled();
+    });
+
+    it('returns "timeout\\n<names>\\n" once the earliest start is older than the cap', async () => {
+      const checkRuns = [
+        { name: 'test', status: 'in_progress', conclusion: null, started_at: AT_CAP },
+        { name: 'build', status: 'completed', conclusion: 'success', started_at: OLD }
+      ];
+      const { prChecker } = newChecker({ checkRuns });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('timeout\ntest\n');
+    });
+
+    it('returns a bare "timeout\\n" when no uncompleted run is left to name', async () => {
+      const checkRuns = [{ name: 'odd', status: 'completed', conclusion: 'startup_failure', started_at: OLD }];
+      const { prChecker } = newChecker({ checkRuns });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('timeout\n');
+    });
+
+    it('returns "timeout\\n" for an empty set on a head commit older than the cap', async () => {
+      const { prChecker, prOperations } = newChecker({ commitDate: OLD });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('timeout\n');
+      expect(prOperations.commitDate).toHaveBeenCalledWith(SHA);
+    });
+
+    it('returns null for an empty set when the commit-date lookup throws', async () => {
+      const { prChecker } = newChecker({ commitDate: new Error('boom') });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo(null);
     });
   });
 });

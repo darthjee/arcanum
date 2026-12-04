@@ -42,6 +42,24 @@ class IssueClient {
   }
 
   /**
+   * Read-only: the issues that block issue `id` (GitHub "blocked by"
+   * dependencies). Fetches a single page of up to 100 blockers
+   * (`per_page=100`); further pages are not followed.
+   * @param {string} id - the issue id.
+   * @returns {Promise<object[]>} the parsed blockers array, in GitHub's
+   *   order (each with `number`, `state`, `state_reason` and
+   *   `repository.full_name`).
+   * @throws {Error} `Error: could not fetch blockers of #<id> from
+   *   <repo>` on a failed request.
+   */
+  async getBlockedBy(id) {
+    return this._transport.repoRequestJson(
+      ({ repo }) => `/repos/${repo}/issues/${id}/dependencies/blocked_by?per_page=100`,
+      { message: ({ repo }) => `Error: could not fetch blockers of #${id} from ${repo}` }
+    );
+  }
+
+  /**
    * Open issues (never pull requests) of the bound repo updated after
    * `since`, optionally restricted to `author` — the native equivalent
    * of `gh issue list -R <repo> [--author <user>] --state open --json
@@ -137,10 +155,12 @@ class IssueClient {
   /**
    * Replaces issue `id`'s title and body (PATCH), mirroring
    * `github_issue_shell.sh`'s `cmd_update` — the response body is
-   * discarded.
+   * discarded. A `title` left `undefined` is omitted from the payload, so
+   * the issue's title is not touched.
    * @param {string} id - the issue id.
    * @param {object} fields - the new issue fields.
-   * @param {string} fields.title - the new issue title.
+   * @param {string} [fields.title] - the new issue title; omitted to keep
+   *   the current one.
    * @param {string} fields.body - the new issue body.
    * @returns {Promise<void>} resolves once updated.
    * @throws {Error} `Error: could not update issue #<id> on <repo>` on a
@@ -149,7 +169,7 @@ class IssueClient {
   async updateIssue(id, { title, body }) {
     await this._transport.repoRequest(({ repo }) => `/repos/${repo}/issues/${id}`, {
       method: 'PATCH',
-      body: { title, body },
+      body: title === undefined ? { body } : { title, body },
       message: ({ repo }) => `Error: could not update issue #${id} on ${repo}`
     });
   }

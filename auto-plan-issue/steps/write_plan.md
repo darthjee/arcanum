@@ -2,6 +2,16 @@
 
 Write all plan content in English, regardless of the language used in the issue. Save everything inside `PLAN_DIR` (resolved in Step 1). Never ask for confirmation — this skill is fully autonomous.
 
+## Record the spec
+
+Applies to every case below, and only when [run.md](run.md)'s "Resolve the spec" sub-step read a spec (`STATE=ready`). The plan must carry the spec, because `auto-fix-issue` does not call the resolver.
+
+- In `## Context` of the file that holds it (and in `## Overview` of `plan.md` for a split plan or a Case A2 pointer), add a line `Spec: [<hub title>](<repo-relative path to the hub>)` linking the hub, followed by one line: "The spec wins on technical detail; the issue on scope."
+- For each step (inline under `## Implementation Steps`, or in its step file), name the hub or part sections it relies on, for example "Relies on: [dialogue.md](../../specs/<slug>/dialogue.md#precedence-rule)". Use paths relative to the file that holds the line.
+- In `## Notes`, add every `WARNING=` line the resolver printed. When the run was planned under `SPEC_PROCEED=true`, add the line "planned without the declared spec at `<path>` by user choice in discuss-issue" instead of a `Spec:` line.
+
+With no spec (`STATE=none`) add nothing. The templates below show these lines as `<Spec lines, only when a spec was read>`.
+
 ## Splitting into step files (applies to every case below)
 
 **Step file naming**: `<agent-name>/<NN>-<slug>.md` — a two-digit zero-padded step number plus a short descriptive slug (e.g. `backend/01-add-users-endpoint.md`). Case A1 (no owner) uses `plan/<NN>-<slug>.md` instead, rooted at `plan.md` in the same way.
@@ -31,6 +41,7 @@ Each step file, `<agent-name>/<NN>-<slug>.md` (or `plan/<NN>-<slug>.md` for Case
 ```markdown
 # <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ## Files to Change
 - `path/to/file.ext` — <what changes and why>
@@ -56,11 +67,13 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Context
 <Relevant background from the issue description>
+<Spec lines, only when a spec was read>
 
 ## Implementation Steps
 
 ### Step 1 — <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ### Step 2 — <Name>
 <Description of what to do and why>
@@ -74,6 +87,7 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 When it has more than 2 steps, apply the "Splitting into step files" rules above, rooted at `plan.md` and `plan/<NN>-<slug>.md`:
@@ -88,6 +102,7 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Context
 <Relevant background from the issue description>
+<Spec lines, only when a spec was read>
 
 ## Steps
 
@@ -101,6 +116,7 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 Each `plan/<NN>-<slug>.md` follows the step-file shape above (`# <Name>` + description + scoped `## Files to Change`).
@@ -118,6 +134,7 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Overview
 <Brief description of what this plan covers>
+<Spec lines, only when a spec was read>
 
 See [<agent-name>.md](<agent-name>.md) for the full plan.
 ```
@@ -137,6 +154,7 @@ Issue: [<id>_<slug>.md](../issues/<id>_<slug>.md)
 
 ## Overview
 <approach: what will be built and why, in 2-4 sentences>
+<Spec lines, only when a spec was read>
 
 ## Agents involved
 
@@ -161,10 +179,13 @@ Main plan: [plan.md](plan.md)
 <copy only the part of Step 3's contracts relevant to this agent — what it must
 produce and/or what it can rely on other agents producing.>
 
+<Spec lines, only when a spec was read>
+
 ## Implementation Steps
 
 ### Step 1 — <Name>
 <Description of what to do and why, scoped to this agent>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ### Step 2 — <Name>
 <Description of what to do and why, scoped to this agent>
@@ -178,6 +199,7 @@ produce and/or what it can rely on other agents producing.>
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns scoped to this agent>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 ### `<agent-name>.md` — one per involved agent, more than 2 steps
@@ -194,6 +216,8 @@ Main plan: [plan.md](plan.md)
 <copy only the part of Step 3's contracts relevant to this agent — what it must
 produce and/or what it can rely on other agents producing.>
 
+<Spec lines, only when a spec was read>
+
 ## Steps
 
 - [01 — Add endpoint](<agent-name>/01-add-endpoint.md)
@@ -206,6 +230,7 @@ produce and/or what it can rely on other agents producing.>
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns scoped to this agent>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 Each `<agent-name>/<NN>-<slug>.md` follows the step-file shape above (`# <Name>` + description scoped to this agent + scoped `## Files to Change`), discoverable via `list_plan_steps.sh <plan_dir> <agent-name>` (`auto-fix-issue/scripts/list_plan_steps.sh`).

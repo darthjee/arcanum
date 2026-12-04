@@ -21,10 +21,22 @@ OUTCOME=blocked AGENT=<agent-name> ACTION=<description>
 or
 
 ```text
+OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"
+```
+
+or
+
+```text
 OUTCOME=pending PR_NUMBER=<n>
 ```
 
-You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
+or
+
+```text
+OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<comma-separated names>"
+```
+
+You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, passing a spec failure on without asking anything, asking the user what to do about stuck or timed-out CI, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
 
 Your invocation prompt also carries `REPO_PATH` (the target project's root, resolved once by the coordinator before spawning you) — thread it through explicitly as the leading argument to every script call below that resolves the GitHub repo, and pass it along unchanged into every nested `steps/run.md` you read directly (never re-resolve it from `pwd`).
 
@@ -57,7 +69,10 @@ scripts/github.sh add-tag "$REPO_PATH" <id> fetched
 
 Read [../../auto-plan-issue/steps/run.md](../../auto-plan-issue/steps/run.md) and follow all its steps for `<id>`, carrying `REPO_PATH` forward unchanged, **with `NESTED=true`**. Its final step commits the plan files — do not commit them again here. The nested run ends by returning a `FINISH_*` block instead of a report; do not relay or merge it, since the per-issue pipeline keeps its own `OUTCOME=...` protocol (see "Nested runs" in [Skill Finish](../../docs/agents/architecture/skill-finish.md#nested-runs)). You're already running as the architect; do not spawn another `Agent(architect)` for this — just follow the steps directly.
 
-If the block has `FINISH_STATUS=failed`, the plan step failed: stop processing this issue immediately and report `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` at the top level, the same way a blocked step is reported elsewhere in this file — do not swap the tags below and do not continue to Step 4.
+If the block has `FINISH_STATUS=failed`, the plan step failed: stop processing this issue immediately and do not swap the tags below and do not continue to Step 4. Report it at the top level, the same way a blocked step is reported elsewhere in this file:
+
+- If `FINISH_SUMMARY` starts with `spec not ready:` or `spec scope divergence:` (the declared spec is not ready, or the spec and the issue diverge in scope), report `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"`. This is a spec failure, not a blocked dispatch: the coordinator passes it on without asking anything. Leave the issue's tags as they are (the `fetched`/`working` swap has not happened).
+- Any other failure keeps `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"`.
 
 Otherwise, once that finishes, swap the `fetched` tag for `working` on the live GitHub issue, to signal implementation is starting:
 
@@ -152,9 +167,13 @@ Reached only from "Monitor the PR" → `approved` — a human approved the PR vi
 
    > Resolve `scripts/wait_ci.sh` relative to the `auto-fix-all` skill folder.
    >
-   > **NEVER use `ScheduleWakeup`, a self-waking loop, or any other polling mechanism to wait for CI.** Always call `scripts/wait_ci.sh` directly and let it block. When invoking it via the Bash tool, set `timeout: 600000` (10 minutes — the tool's maximum) so the call cannot time out before CI finishes.
+   > **NEVER use `ScheduleWakeup` or a self-waking loop to wait for CI.** Polling is the script's job: call `scripts/wait_ci.sh` directly and let it block. Each call returns within about 9 minutes, so when invoking it via the Bash tool, set `timeout: 600000` (10 minutes — the tool's maximum). On `pending`, call the same script again immediately, inline.
 
-   This blocks until every check-run registered on the PR's head commit completes, regardless of which CI provider runs them. The first output line is `passed` or `failed`; on `failed`, subsequent lines are the names of the failed check-runs.
+   Each call judges the check-runs registered on the PR's head commit, regardless of which CI provider runs them. The first output line is `passed`, `failed`, `stuck`, `pending`, or `timeout`; on `failed`, `stuck` and `timeout`, subsequent lines are check-run names (a `timeout` may have none).
+
+#### If CI `pending`
+
+CI is not decided yet. Run step 2 above (`wait_ci.sh`) again immediately, with the same arguments. There is no limit on these re-calls: the script itself reports `timeout` once CI has been pending too long.
 
 #### If CI `passed`
 
@@ -180,7 +199,21 @@ Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(
 
 If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level.
 
-After all agents commit, go back to step 3 above (`wait_ci.sh`) to re-check.
+After all agents commit, go back to step 2 above (`wait_ci.sh`) to re-check.
+
+#### If CI `stuck` or `timeout`
+
+Reached from either CI wait: `wait_ci.sh` here, or `wait_ci_and_merge.sh` in "If pre-approved via shipit" below. `stuck` means a check-run needs action outside this pipeline; `timeout` means CI stayed undecided past the overall cap. Do not dispatch any agent, do not merge, and leave the PR open.
+
+Resolve `<pr_number>` first:
+
+```bash
+scripts/github.sh pr-number "$REPO_PATH"
+```
+
+> Resolve `scripts/github.sh` relative to the `auto-fix-all` skill folder.
+
+Stop processing this issue immediately and report `OUTCOME=ci-stuck PR_NUMBER=<pr_number> REASON=<stuck|timeout> CHECKS="<names>"` at the top level, where `REASON` is the script's first output line and `CHECKS` is the check-run names from the second line onwards, comma-separated (`CHECKS=""` if there are none).
 
 ### If pre-approved via shipit
 
@@ -201,7 +234,9 @@ Reached only from "Check for pre-approval" above, when `has-shipit-label` exits 
    scripts/wait_ci_and_merge.sh "$REPO_PATH" "<your AI model noreply email>"
    ```
 
-   > Resolve `scripts/wait_ci_and_merge.sh` relative to the `auto-fix-all` skill folder. Same **NEVER poll** rule as `wait_ci.sh` above — call it directly and let it block, with `timeout: 600000` when invoking it via the Bash tool. The trailing `<your AI model noreply email>` argument is optional and passed straight through to `github.sh pr-merge` — see the note on that call above.
+   > Resolve `scripts/wait_ci_and_merge.sh` relative to the `auto-fix-all` skill folder. Same **NEVER use `ScheduleWakeup` or a self-waking loop** rule as `wait_ci.sh` above — call it directly and let it block, with `timeout: 600000` when invoking it via the Bash tool, and call it again inline on `pending`. The trailing `<your AI model noreply email>` argument is optional and passed straight through to `github.sh pr-merge` — see the note on that call above.
+
+   The first output line is `passed`, `failed`, `stuck`, `pending`, or `timeout`. Only `passed` merges.
 
    First output line `passed`: the merge already happened internally (second line is the merged PR's URL) — nothing left to call. Run cleanup (the script infers the branch name from the issue ID):
 
@@ -214,6 +249,10 @@ Reached only from "Check for pre-approval" above, when `has-shipit-label` exits 
    Report `OUTCOME=merged`. Done — stop here.
 
    First output line `failed`: subsequent lines are the failed check-run names, CI never reached a merge attempt. Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names: dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder). If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level. After all agents commit, go back to step 2 above (`wait_ci_and_merge.sh`, not `wait_ci.sh`) to re-check.
+
+   First output line `pending`: CI is not decided yet and nothing was merged. Run step 2 above (`wait_ci_and_merge.sh`) again immediately, with the same arguments.
+
+   First output line `stuck` or `timeout`: nothing was merged. Follow "If CI `stuck` or `timeout`" above and report that outcome.
 
 ### If `commented`
 

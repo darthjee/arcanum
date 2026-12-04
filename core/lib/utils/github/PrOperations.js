@@ -160,6 +160,15 @@ class PrOperations {
   async checkRuns(sha) {
     return this._github.getCheckRuns(sha);
   }
+
+  /**
+   * Orchestrates `GitHubClient#getCommitDate` — thin delegation.
+   * @param {string} sha - the commit sha to look up.
+   * @returns {Promise<string>} the commit's committer date (ISO 8601).
+   */
+  async commitDate(sha) {
+    return this._github.getCommitDate(sha);
+  }
 }
 
 export default PrOperations;

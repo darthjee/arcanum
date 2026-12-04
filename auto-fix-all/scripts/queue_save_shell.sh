@@ -2,7 +2,12 @@
 # Shell implementation of the "auto-fix-all-queue-save" migrated
 # entrypoint — invoked by queue.sh's engine_dispatch shim. Overwrites the
 # queue with the given IDs, then best-effort tags the affected issues as
-# enqueued.
+# enqueued. Before writing, each id's GitHub "blocked by" dependencies are
+# fetched (issue_blockers.sh) and the auto-fix-all.queue.blocked_policy
+# (refuse|warn) decides which ids are written — see
+# _fetch_blockers/_filter_blocked in queue_common.sh. Only the written ids
+# are listed in `Queue saved:` and tagged as enqueued; when none is written
+# the queue file is left untouched.
 # Usage: queue_save_shell.sh <repo_path> <id...>
 set -euo pipefail
 
@@ -18,6 +23,12 @@ if [[ $# -eq 0 ]]; then
   exit 1
 fi
 SAVE_IDS=("$@")
-printf '%s\n' "${SAVE_IDS[@]}" | jq -R '{id: .}' | jq -s '.' > "$QUEUE_FILE"
-echo "Queue saved: ${SAVE_IDS[*]}"
-_mark_enqueued "$REPO_PATH" "${SAVE_IDS[@]}"
+_fetch_blockers "$REPO_PATH" "${SAVE_IDS[@]}"
+_filter_blocked "$REPO_PATH" save "${SAVE_IDS[@]}"
+if [[ ${#ACCEPTED_IDS[@]} -gt 0 ]]; then
+  printf '%s\n' "${ACCEPTED_IDS[@]}" | jq -R '{id: .}' | jq -s '.' > "$QUEUE_FILE"
+fi
+echo "Queue saved: ${ACCEPTED_IDS[*]:-}"
+if [[ ${#ACCEPTED_IDS[@]} -gt 0 ]]; then
+  _mark_enqueued "$REPO_PATH" "${ACCEPTED_IDS[@]}"
+fi

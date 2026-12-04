@@ -97,6 +97,20 @@ describe('LabelApplicator', () => {
       });
     });
 
+    describe('spec type labels', () => {
+      it('strips type labels (any casing) and pipeline tags, keeping Feature and Spawned', async () => {
+        const execFileAsync = await runApply({
+          parentLabels: ['Spec Split', 'spec fold', 'Planning', 'Feature']
+        });
+
+        const editCall = execFileAsync.calls.all().find((call) => call.args[1][1] === 'edit');
+
+        expect(editCall.args[1]).toEqual([
+          'issue', 'edit', '42', '-R', REPO_REF, '--add-label', 'Feature', '--add-label', 'Spawned'
+        ]);
+      });
+    });
+
     describe('edit failure', () => {
       it('warns to stderr and does not throw', async () => {
         await runApply({ editFail: true });

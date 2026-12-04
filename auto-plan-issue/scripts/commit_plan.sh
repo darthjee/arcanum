@@ -29,7 +29,13 @@
 # docs/agents/architecture/docker-engine.md#fallback-rules and
 # docs/agents/architecture/docker-engine.md#environment.
 #
-# Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email>
+# Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]...
+#
+# --extra-path (optional, repeatable, after the five positionals) also
+# stages a docs/agents/specs/ path into the same plan commit — see
+# commit_plan_shell.sh's header. Extra paths are repo-relative and live
+# inside the repo mount, so no extra docker mount is needed; they are
+# forwarded untouched via "$@".
 #
 # Output and exit code: unchanged from before this migration — see
 # commit_plan_shell.sh's own header for the full behavior contract.
@@ -43,7 +49,7 @@ MODEL_NAME="${4:-}"
 MODEL_EMAIL="${5:-}"
 
 [[ -n "$REPO_PATH" && -n "$PLAN_DIR" && -n "$ID" && -n "$MODEL_NAME" && -n "$MODEL_EMAIL" ]] || {
-  echo "Usage: $0 <repo_path> <plan_dir> <id> <model_name> <model_email>" >&2
+  echo "Usage: $0 <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]..." >&2
   exit 1
 }
 

@@ -61,6 +61,39 @@ describe('IssueClient', () => {
     });
   });
 
+  describe('#getBlockedBy', () => {
+    it('GETs the blocked_by dependencies with the auth header, and never writes', async () => {
+      const blockers = [{ number: 3, state: 'open', state_reason: null }];
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true, json: async () => blockers });
+      const client = newClient(fetchFn);
+
+      const result = await client.getBlockedBy('10');
+
+      expect(fetchFn).toHaveBeenCalledOnceWith(
+        `https://api.github.com/repos/${REPO}/issues/10/dependencies/blocked_by?per_page=100`,
+        jasmine.objectContaining({ headers: { Authorization: `Bearer ${TOKEN}` } })
+      );
+      expect(fetchFn.calls.argsFor(0)[1].method).toBeUndefined();
+      expect(result).toEqual(blockers);
+    });
+
+    it('throws a descriptive error when the response is not ok', async () => {
+      const client = newClient(jasmine.createSpy().and.resolveTo({ ok: false }));
+
+      await expectAsync(client.getBlockedBy('10')).toBeRejectedWithError(
+        `Error: could not fetch blockers of #10 from ${REPO}`
+      );
+    });
+
+    it('throws a descriptive error when fetch itself rejects', async () => {
+      const client = newClient(jasmine.createSpy().and.rejectWith(new Error('timeout')));
+
+      await expectAsync(client.getBlockedBy('10')).toBeRejectedWithError(
+        `Error: could not fetch blockers of #10 from ${REPO}`
+      );
+    });
+  });
+
   describe('#searchOpenIssuesUpdatedSince', () => {
     const SINCE = '2026-01-01T00:00:00Z';
 
@@ -241,6 +274,17 @@ describe('IssueClient', () => {
         body: JSON.stringify({ title: 'New title', body: 'New body' }),
         signal: jasmine.anything()
       });
+    });
+  });
+
+  describe('#updateIssue without a title', () => {
+    it('omits the title from the PATCH payload', async () => {
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true });
+      const client = newClient(fetchFn);
+
+      await client.updateIssue('10', { body: 'New body' });
+
+      expect(fetchFn.calls.mostRecent().args[1].body).toEqual(JSON.stringify({ body: 'New body' }));
     });
   });
 

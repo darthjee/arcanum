@@ -50,6 +50,7 @@ export function fakeGithubClient({
     getCurrentUser: jasmine.createSpy().and.resolveTo(user),
     getPrHeadSha: jasmine.createSpy().and.resolveTo('abc123'),
     getCheckRuns: jasmine.createSpy().and.resolveTo([]),
+    getCommitDate: jasmine.createSpy().and.resolveTo('2026-01-01T12:00:00Z'),
     mergePr: jasmine.createSpy().and.callFake(async () => {
       if (!mergeOk) {
         throw new Error(`could not merge PR #${pull.number} on ${REPO}`);

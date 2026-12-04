@@ -61,7 +61,7 @@ The issue and plan files may only exist on the `issue-<id>` branch (e.g. after `
 It prints `BRANCH=<branch>`, then either `STATUS=ok` or `STATUS=conflict` followed by the conflicted paths. All subsequent work happens on that branch.
 
 - **`STATUS=ok`**: continue below.
-- **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [../../auto-resolve-issue/steps/handle_comment.md](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction.
+- **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [../../auto-resolve-issue/steps/handle_comment.md](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction. This merge commit made by hand is not pushed by itself: it reaches the remote with the first `scripts/commit_change.sh` call that follows.
 
 If `checkout_from_main.sh` exits non-zero, or the conflict cannot be resolved, **fail with** `checkout_from_main.sh`, with `--issue <id>`, naming the conflicted paths in the summary when there are any (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
@@ -115,7 +115,7 @@ Once the above completes successfully, record the step:
 scripts/issue_state.sh "$REPO_PATH" set <id> step agents_listed
 ```
 
-- **No output (empty)** — the plan was not split across agents. Treat `PLAN_FILE` itself as the only unit of work and implement it yourself, following the same development cycle described in [dispatch_agents.md](dispatch_agents.md) (implement, run `scripts/run_checks.sh architect`, commit via `scripts/commit_change.sh`). Skip straight to Step 5 once done.
+- **No output (empty)** — the plan was not split across agents. Treat `PLAN_FILE` itself as the only unit of work and implement it yourself, following the same development cycle described in [dispatch_agents.md](dispatch_agents.md) (implement, run `scripts/run_checks.sh architect`, commit and push via `scripts/commit_change.sh`). Skip straight to Step 5 once done.
 - **One or more lines** — proceed to Step 4 with this list of agent names.
 
 ## Step 4 — Dispatch specialist agents in parallel
@@ -144,7 +144,7 @@ scripts/issue_state.sh "$REPO_PATH" set <id> step reviewed
 
 ## Step 6 — Publish the PR
 
-Once every agent has committed correct, complete work, read [open_pr.md](open_pr.md) and follow the instructions there (carrying `REPO_PATH` forward unchanged) to push the branch and open or mark ready the pull request.
+Once every agent has committed correct, complete work, read [open_pr.md](open_pr.md) and follow the instructions there (carrying `REPO_PATH` forward unchanged) to open or mark ready the pull request. The branch is already on the remote, because every `scripts/commit_change.sh` call pushes; [open_pr.md](open_pr.md) only opens the PR or marks it ready.
 
 If any step inside [open_pr.md](open_pr.md) fails (e.g. a `gh` error from `scripts/github.sh`), **fail with** `open PR`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 

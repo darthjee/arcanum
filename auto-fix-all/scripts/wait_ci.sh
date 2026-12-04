@@ -2,10 +2,11 @@
 # Thin engine_dispatch shim for the "auto-fix-all-wait-ci" migrated
 # entrypoint — see docs/agents/architecture/script-engine.md and
 # docs/agents/plans/262-migrate-auto-fix-all-wait-ci-entrypoint-to-native-node-js/plan.md
-# for the full design/shared contracts. Blocks until all CI check-runs on
-# the current branch's PR head commit complete, via either the shell
-# implementation (wait_ci_shell.sh) or the native one (core/bin/arcanum),
-# per engine.mode / arcanum/_lib/migration-status.json.
+# for the full design/shared contracts. Waits, bounded by a per-call
+# deadline, on the CI check-runs of the current branch's PR head commit,
+# via either the shell implementation (wait_ci_shell.sh) or the native
+# one (core/bin/arcanum), per engine.mode /
+# arcanum/_lib/migration-status.json.
 #
 # `HOME` is forwarded to the native path's explicit env-var allowlist —
 # the native implementation resolves credentials via `gh auth token`
@@ -21,14 +22,18 @@
 # on the host is forwarded by name only as `-e GH_TOKEN` (`-e
 # GH_HOST`/`-e GH_ENTERPRISE_TOKEN` on a GitHub Enterprise host), never
 # as a value in argv. HOME stays in the allowlist for the native path.
+# ARCANUM_WAIT_CI_DEADLINE_SECONDS (the per-call wait deadline, see
+# wait_ci_shell.sh) is in the allowlist too, so native and docker runs
+# see it.
 # If docker is unavailable, engine_dispatch falls back to native on the
 # host with a warning — see docs/agents/architecture/docker-engine.md#fallback-rules and
 # docs/agents/architecture/docker-engine.md#environment.
 #
 # Usage: wait_ci.sh <repo_path>
 #
-# Output and exit code: unchanged from before this migration — see
-# wait_ci_shell.sh's own header for the full behavior contract.
+# Output: first line is "passed", "failed", "stuck", "pending" or
+# "timeout"; exit code 0 for all of them — see wait_ci_shell.sh's own
+# header for the full behavior contract.
 
 set -euo pipefail
 
@@ -38,4 +43,4 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # shellcheck source=../../arcanum/_lib/engine_dispatch.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/engine_dispatch.sh"
-engine_dispatch "$REPO_PATH" auto-fix-all-wait-ci "${SCRIPT_DIR}/wait_ci_shell.sh" --needs=global-config,gitconfig,gh HOME -- "$@"
+engine_dispatch "$REPO_PATH" auto-fix-all-wait-ci "${SCRIPT_DIR}/wait_ci_shell.sh" --needs=global-config,gitconfig,gh HOME ARCANUM_WAIT_CI_DEADLINE_SECONDS -- "$@"

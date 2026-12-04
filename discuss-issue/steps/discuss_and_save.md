@@ -8,9 +8,24 @@ This skill only handles issues that come **pre-populated from GitHub** — there
 
 By the time this step runs, [extract_id_and_name.md](extract_id_and_name.md) has already resolved the id and guaranteed `FILE` exists with content. Read it as the starting material.
 
+### Resolve the spec
+
+Right after reading `FILE` and before the evaluation below, follow [spec_dialogue.md](spec_dialogue.md) with `--context discuss`. That step owns the options and the menu; this skill only acts on what it hands back:
+
+- **`ready`** (directly, or after `restore`, `fix`, `repoint` or `add_pointer`): read the `HUB=` file, then each `PART=` file in order, before evaluating. Relay any `WARNING=` lines. The spec wins on technical detail silently; a **scope** divergence between spec and issue (the spec requires work the issue excludes, or the issue asks for something the spec rules out) is raised as a clarifying question in step 4.
+- **`none`**: continue unchanged.
+- **`CHOICE=proceed`**: continue without the spec, and remember for this session that the user chose it (`SPEC_PROCEED`, see the plan-it path in step 8). Nothing is persisted.
+- **`CHOICE=abort`** (including a dismissal, exit `130`): take the [declined exit](#abandoning-the-refinement-declined) below, with a summary naming the spec path.
+- **`CHOICE=write`**: take the same declined exit, with a summary giving the exact `PATH=` the dialogue handed back and asking the user to write and commit the spec there, then re-run `/discuss-issue <id>`. This skill never writes the spec.
+- **Exit `1`**: **fail with** `spec dialogue` (see [Failed exits](#failed-exits)).
+
+Remember every `RESTORED=<path>` line the dialogue printed (`RESTORED_PATHS`): those files are written but **uncommitted**, and the planning handoff in step 8 carries them.
+
 ## 2. Initial evaluation
 
 Based on the fetched/existing content, draft the section bodies (Description, Problem, Expected Behavior, Solution, Benefits — only the ones that are relevant) and render them to `FILE` by following [issue_template.md](issue_template.md). **Always write the file content in English**, translating if the fetched content was in another language.
+
+If the fetched content has a `**Spec hub:**` line, keep it verbatim as the first line of the `<description_section>` argument, before `## Description`, so it lands on the first line after the H1. The push guard in "Push to GitHub" re-inserts a dropped pointer, but keeping it is expected.
 
 ## 3. Spawn specialist agents as needed
 
@@ -81,6 +96,8 @@ Then print the `declined` report (see [Closing report](#closing-report)) and end
   --summary "Refinement of issue #<id> abandoned by the user; nothing was pushed."
 ```
 
+When the exit comes from the spec dialogue (`abort`, a dismissal or `write`), use a summary that names the spec path instead, for example `"Refinement of issue #<id> stopped: the declared spec at <path> is not ready; nothing was pushed."`, or, for `write`, one that gives the exact `PATH=` and asks the user to write and commit the spec there and re-run. Any `RESTORED=` files stay on disk uncommitted.
+
 ## Closing report
 
 Every exit of this skill from here on — and the early exits above — ends with exactly one report printed by the shared script:
@@ -116,16 +133,16 @@ Whenever a step below says "**fail with** `<step>`", stop the skill right there:
 Run:
 
 ```bash
-../scripts/github.sh update "$REPO_PATH" <id> "<Title>" <issue_file_path>
+../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> <issue_file_path> --title "<Title>"
 ```
 
-If `update` exits non-zero, **fail with** `Push to GitHub (update)` — no label change happened. Otherwise run:
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `Push to GitHub (update)` — nothing was pushed and no label change happened. Relay any `WARNING=` lines it printed to the user. Otherwise run:
 
 ```bash
 ../scripts/github.sh mark-refined "$REPO_PATH" <id>
 ```
 
-> Resolve `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the script resolves the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. The body is read directly from file via `--body-file`/`cat`, avoiding quoting issues with multi-line content. `mark-refined` adds the `Refined` label and removes `Created`/`Idea`/`Writting`, if present — best-effort, it never blocks this step and is never a failure.
+> Resolve `../../arcanum/_lib/issue_body_push.sh` and `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the scripts resolve the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. `issue_body_push.sh` reads the body directly from the file, avoiding quoting issues with multi-line content, and guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one. `mark-refined` adds the `Refined` label and removes `Created`/`Idea`/`Writting`, if present — best-effort, it never blocks this step and is never a failure.
 
 Derive the **refine change** from `mark-refined`'s output:
 
@@ -148,7 +165,7 @@ On **exit 4** (`FALLBACK=chat`, no TTY), ask once with `AskUserQuestion` before 
 
 On **`CHOICE=yes` with `AUTO=true`** (`next_step.auto.discuss-issue` is `true`), relay the `auto-continuing: ...` stderr notice line to the user, then take the plan-it path exactly as on `CHOICE=yes`.
 
-On **`CHOICE=yes` with `AUTO=true` and `CLEAR=true`** (`next_step.clear.discuss-issue` is also `true`), relay the notice the same way, then take the [hand-off path](#choiceyes-with-cleartrue--hand-off-planning) below instead of the plan-it path.
+On **`CHOICE=yes` with `AUTO=true` and `CLEAR=true`** (`next_step.clear.discuss-issue` is also `true`), relay the notice the same way, then take the [hand-off path](#choiceyes-with-cleartrue--hand-off-planning) below instead of the plan-it path. **Exception**: when the user chose `proceed` in [Resolve the spec](#resolve-the-spec), or the dialogue restored files (`RESTORED_PATHS` is not empty), take the plan-it path instead and say in one line that "proceed without the spec" (or the restored, uncommitted spec files) cannot survive a context clear.
 
 ### `CHOICE=no`, `CHOICE=chat` (exit 3, or mapped from exit 4), or exit 1 — push only
 
@@ -166,6 +183,8 @@ The issue is already pushed; no branch or plan is created.
    ../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill discuss-issue --status success --issue <id> \
      --summary "Issue #<id> refined and pushed to GitHub." --label-change <refine change>
    ```
+
+   If `RESTORED_PATHS` is not empty, the summary also says that those restored spec files are uncommitted and must be committed by the user.
 
 3. Then, depending on the prompt result:
    - **`CHOICE=no`**: end.
@@ -201,7 +220,7 @@ The top-level `auto-plan-issue` now owns the plan push, the `Refined` to `Ready`
    - **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [`auto-resolve-issue/steps/handle_comment.md`](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction. If the conflict cannot be resolved, **fail with** `checkout_from_main.sh (merge conflict)`.
    - **`STATUS=ok`**: continue directly.
 2. Run `../../auto-new-issue/scripts/commit_issue.sh "$REPO_PATH" <issue_file_path> <id> "<your AI model name>" "<your AI model noreply email>"` — a cross-skill reference to the same script `auto-new-issue` uses (resolved relative to this file's directory: `../../auto-new-issue/scripts/commit_issue.sh`). This commits the already-drafted issue file into the branch and pushes it. If it fails, **fail with** `commit_issue.sh`.
-3. As the architect, read [../../auto-plan-issue/steps/run.md](../../auto-plan-issue/steps/run.md) and follow all its steps for `<id>` directly, carrying `REPO_PATH` forward unchanged, with `NESTED=true` — do not spawn a separate `Agent(architect)` for this, per this repo's convention for nested skill invocation (see [Agent Roster and Architect Delegation](../../docs/agents/architecture/agent-roster-and-delegation.md)). Its own Step 5 commits the plan locally but does not push.
+3. As the architect, read [../../auto-plan-issue/steps/run.md](../../auto-plan-issue/steps/run.md) and follow all its steps for `<id>` directly, carrying `REPO_PATH` forward unchanged, with `NESTED=true` — and with `SPEC_PROCEED=true` when the user chose `proceed` in [Resolve the spec](#resolve-the-spec), and with `RESTORED_PATHS` set to the remembered `RESTORED=` paths when files were restored (its Step 5 passes each one to `commit_plan.sh` as `--extra-path`, so they land in the plan commit) — do not spawn a separate `Agent(architect)` for this, per this repo's convention for nested skill invocation (see [Agent Roster and Architect Delegation](../../docs/agents/architecture/agent-roster-and-delegation.md)). Its own Step 5 commits the plan locally but does not push.
    - If the nested run hands back a `FINISH_*` block, keep it verbatim as `<plan block>` for the merge below. If it hands back none, there is nothing to merge.
    - If the nested run fails — or its block has `FINISH_STATUS=failed` (or `declined`) — **fail with** `auto-plan-issue`, reporting the failure as this skill's own `failed` status. Never merge a failed block into a `success` report.
 4. Run `git -C "$REPO_PATH" push` to push the plan commit too — never a bare `git push`, for the same ambient-cwd reason as above. If it fails, **fail with** `plan push`.

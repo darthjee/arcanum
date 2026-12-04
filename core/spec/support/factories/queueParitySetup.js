@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createFakeGhBin } from '../utils/fakeGhBin.js';
 import { createGitFixtureRepo } from '../utils/gitFixtureRepo.js';
@@ -71,17 +71,56 @@ export async function seedQueue(repoPath, ids) {
  */
 export async function runPair(subcommand, shellRepo, nativeRepo, rest, { env = {}, fakeFetch = false } = {}) {
   const baseEnv = { ...process.env, ...env };
+  const nodeDir = fakeFetch ? await createTempDir('arcanum-core-afaq-parity-node-') : null;
 
-  const shell = await runCommand([SHELL_SCRIPTS[subcommand], shellRepo, ...rest], shellRepo, baseEnv);
+  try {
+    const shellEnv = fakeFetch ? await withFakeNode(baseEnv, nodeDir) : baseEnv;
+    const shell = await runCommand([SHELL_SCRIPTS[subcommand], shellRepo, ...rest], shellRepo, shellEnv);
 
-  const nativeArgs = fakeFetch
-    ? [process.execPath, '--import', FAKE_FETCH_PRELOAD, NATIVE_BIN, NATIVE_COMMANDS[subcommand], nativeRepo, ...rest]
-    : [process.execPath, NATIVE_BIN, NATIVE_COMMANDS[subcommand], nativeRepo, ...rest];
-  const nativeEnv = fakeFetch ? { ...baseEnv, ARCANUM_TEST_FAKE_FETCH: 'queue' } : baseEnv;
+    const nativeArgs = fakeFetch
+      ? [process.execPath, '--import', FAKE_FETCH_PRELOAD, NATIVE_BIN, NATIVE_COMMANDS[subcommand], nativeRepo, ...rest]
+      : [process.execPath, NATIVE_BIN, NATIVE_COMMANDS[subcommand], nativeRepo, ...rest];
+    const nativeEnv = fakeFetch ? { ...baseEnv, ARCANUM_TEST_FAKE_FETCH: 'queue' } : baseEnv;
 
-  const native = await runCommand(nativeArgs, nativeRepo, nativeEnv);
+    const native = await runCommand(nativeArgs, nativeRepo, nativeEnv);
 
-  return { shell, native };
+    return { shell, native };
+  } finally {
+    if (nodeDir) {
+      await removeTempDir(nodeDir);
+    }
+  }
+}
+
+/**
+ * The shell side of `save`/`push` reads each id's "blocked by"
+ * dependencies through `arcanum/_lib/issue_blockers.sh`, which runs
+ * `core/bin/arcanum` under `env -i` (so no preload or `ARCANUM_TEST_*` /
+ * `FAKE_FETCH_*` variable survives). A `node` stand-in placed first on
+ * `PATH` re-establishes them: it bakes the case's `FAKE_FETCH_*`
+ * variables and the `queue` fake-fetch mode, then runs the real node
+ * with the fake-fetch preload — so both sides answer the same fixtures.
+ * @param {object} baseEnv - the case's env.
+ * @param {string} nodeDir - an empty directory for the stand-in.
+ * @returns {Promise<object>} the shell side's env, with `PATH` prefixed.
+ */
+async function withFakeNode(baseEnv, nodeDir) {
+  const quote = (value) => `'${String(value).replaceAll('\'', '\'\\\'\'')}'`;
+  const exports = Object.entries(baseEnv)
+    .filter(([key]) => key.startsWith('FAKE_FETCH_'))
+    .map(([key, value]) => `export ${key}=${quote(value)}`);
+  const fakeNode = path.join(nodeDir, 'node');
+
+  await writeFile(fakeNode, [
+    '#!/usr/bin/env bash',
+    'export ARCANUM_TEST_FAKE_FETCH=queue',
+    ...exports,
+    `exec ${quote(process.execPath)} --import ${quote(FAKE_FETCH_PRELOAD)} "$@"`,
+    ''
+  ].join('\n'));
+  await chmod(fakeNode, 0o755);
+
+  return { ...baseEnv, PATH: `${nodeDir}${path.delimiter}${baseEnv.PATH}` };
 }
 
 /**

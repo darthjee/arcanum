@@ -22,6 +22,7 @@ describe('GitHubClient (delegating facade)', () => {
     [GitHubPullRequestFeedbackClient, 'addReaction', ['node', 'EYES']],
     [GitHubPullRequestFeedbackClient, 'removeReaction', ['node', 'EYES']],
     [GitHubChecksClient, 'getCheckRuns', ['abc123']],
+    [GitHubChecksClient, 'getCommitDate', ['abc123']],
     [GitHubUserClient, 'getCurrentUser', []],
     [GitHubLabelClient, 'listLabelNames', []],
     [GitHubLabelClient, 'createLabel', ['Bug', 'b60205']],

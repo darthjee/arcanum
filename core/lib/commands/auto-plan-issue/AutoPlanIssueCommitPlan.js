@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises';
+import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import AgentEmail from '../../../../shared/lib/config/AgentEmail.js';
@@ -7,8 +8,11 @@ import CoauthorTrailers from '../../utils/git/CoauthorTrailers.js';
 import GitClient from '../../utils/git/GitClient.js';
 
 const promisifiedExecFile = promisify(execFile);
-const USAGE = 'Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email>';
+const USAGE =
+  'Usage: commit_plan.sh <repo_path> <plan_dir> <id> <model_name> <model_email> [--extra-path <path>]...';
 const AGENT = 'architect';
+const EXTRA_PATH_FLAG = '--extra-path';
+const EXTRA_PATH_PREFIX = 'docs/agents/specs/';
 
 /**
  * `execFile`-compatible helper that additionally supports an
@@ -126,18 +130,25 @@ class AutoPlanIssueCommitPlan {
    * @param {string} modelEmail - the acting model's email, used in the
    *   model's own `Co-Authored-By` trailer and as the `"architect"`
    *   agent email fallback.
+   * @param {...string} rest - optional, repeatable `--extra-path <path>`
+   *   pairs (after the four positionals). Each path is repo-relative,
+   *   must start with `docs/agents/specs/`, contain no `..` segment, not
+   *   be absolute and exist in the working tree; all are validated
+   *   before any git call, and staged together with `planDir`.
    * @returns {Promise<string>} `git commit`'s own stdout (its `[branch
    *   hash] subject` summary block) followed by `git push -u`'s own
    *   stdout — the shell counterpart never redirects either call's
    *   stdout, so the native side relays both verbatim, in order, for
    *   byte-identical parity.
    */
-  async run(planDir, id, modelName, modelEmail) {
+  async run(planDir, id, modelName, modelEmail, ...rest) {
     const repoPath = this._repoContext.repoPath;
 
     if (!repoPath || !planDir || !id || !modelName || !modelEmail) {
       throw new Error(USAGE);
     }
+
+    const extraPaths = await this._parseExtraPaths(repoPath, rest);
 
     await this._gitClient.requireCurrentBranch();
 
@@ -145,7 +156,7 @@ class AutoPlanIssueCommitPlan {
       throw new Error(`Error: directory not found: ${planDir}`);
     }
 
-    await this._execFileAsync('git', ['add', planDir], { cwd: repoPath });
+    await this._execFileAsync('git', ['add', planDir, ...extraPaths], { cwd: repoPath });
 
     const message = await this._buildMessage(repoPath, id, modelName, modelEmail);
 
@@ -153,6 +164,56 @@ class AutoPlanIssueCommitPlan {
     const pushStdout = await this._gitClient.pushCurrentBranch();
 
     return commitStdout + pushStdout;
+  }
+
+  /**
+   * Parse and validate the trailing `--extra-path <path>` pairs.
+   * @param {string} repoPath - the target repo's local checkout path.
+   * @param {string[]} rest - the arguments after the four positionals.
+   * @returns {Promise<string[]>} the validated extra paths, in order.
+   * @throws {Error} the usage message on an unknown argument or a flag
+   *   without a value; or on a path that is absolute, has a `..` segment, lies outside
+   *   `docs/agents/specs/` or does not exist.
+   */
+  async _parseExtraPaths(repoPath, rest) {
+    const extraPaths = [];
+
+    for (let index = 0; index < rest.length; index += 2) {
+      if (rest[index] !== EXTRA_PATH_FLAG || !rest[index + 1]) {
+        throw new Error(USAGE);
+      }
+
+      extraPaths.push(rest[index + 1]);
+    }
+
+    for (const extraPath of extraPaths) {
+      await this._validateExtraPath(repoPath, extraPath);
+    }
+
+    return extraPaths;
+  }
+
+  /**
+   * @param {string} repoPath - the target repo's local checkout path.
+   * @param {string} extraPath - one `--extra-path` value.
+   * @returns {Promise<void>} resolves when valid.
+   * @throws {Error} when the path is not an existing, repo-relative path
+   *   under `docs/agents/specs/`.
+   */
+  async _validateExtraPath(repoPath, extraPath) {
+    if (path.isAbsolute(extraPath) || extraPath.split('/').includes('..')) {
+      throw new Error(`Error: invalid extra path: ${extraPath}`);
+    }
+
+    if (!extraPath.startsWith(EXTRA_PATH_PREFIX)) {
+      throw new Error(`Error: extra path must be under ${EXTRA_PATH_PREFIX}: ${extraPath}`);
+    }
+
+    try {
+      await stat(path.join(repoPath, extraPath));
+    } catch {
+      throw new Error(`Error: extra path not found: ${extraPath}`);
+    }
   }
 
   /**

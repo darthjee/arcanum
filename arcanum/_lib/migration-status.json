@@ -85,5 +85,9 @@
   "init-claude-set-next-step-clear": "docker",
   "init-claude-ensure-coauthor-policy": "docker",
   "next-step-prompt": "host-only",
-  "auto-plan-issue-auto-next": "host-only"
+  "auto-plan-issue-auto-next": "host-only",
+  "spec-resolve": "native",
+  "issue-blockers": "native",
+  "issue-body-push": "native",
+  "spec-dialogue": "host-only"
 }

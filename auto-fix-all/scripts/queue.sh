@@ -45,6 +45,10 @@
 #   empty <repo_path>         — exit 0 if queue is empty, exit 1 if it has items
 #   list <repo_path>          — print all remaining IDs
 #
+# `save`/`push` also read the GitHub "blocked by" dependencies of every given
+# id (arcanum/_lib/issue_blockers.sh) and apply auto-fix-all.queue.blocked_policy
+# (refuse|warn, default refuse) before writing; `pop` does not read the policy.
+#
 # Only `save`/`push` forward HOME to a native invocation — their best-effort
 # GitHub label mutation shells to `gh auth token`/`gh` label mutation, same
 # reasoning as wait_ci.sh's/reply_comment.sh's HOME forwarding.

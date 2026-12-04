@@ -62,4 +62,14 @@ describe('PrOperations (query methods)', () => {
       expect(githubClient.getCheckRuns).toHaveBeenCalledWith('abc123');
     });
   });
+
+  describe('#commitDate', () => {
+    it('delegates to githubClient.getCommitDate() and returns its result', async () => {
+      const { prOperations, githubClient } = newPrOperations({});
+
+      await expectAsync(prOperations.commitDate('abc123')).toBeResolvedTo('2026-01-01T12:00:00Z');
+
+      expect(githubClient.getCommitDate).toHaveBeenCalledWith('abc123');
+    });
+  });
 });

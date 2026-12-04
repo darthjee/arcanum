@@ -1,9 +1,9 @@
 ---
 name: auto-fix-all
-description: Autonomously runs the full pipeline (new issue → plan → fix → monitor) for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — with no user interaction except when a PR is closed without merging or a specialist dispatch is blocked. Usage: /auto-fix-all <id1> <id2> ...
+description: Autonomously runs the full pipeline (new issue → plan → fix → monitor) for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — with no user interaction except when a PR is closed without merging, a specialist dispatch is blocked, or CI is stuck or times out. Usage: /auto-fix-all <id1> <id2> ...
 ---
 
-You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch) — everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent, one per issue. Follow the steps below precisely and in order.
+You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI) — everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent, one per issue. Follow the steps below precisely and in order.
 
 The per-issue pipeline lives in `auto-resolve-issue` ([process_one_issue.md](../auto-resolve-issue/steps/process_one_issue.md)), and `auto-fix-all` is the queue wrapper around it. `/auto-resolve-issue <id>` runs the same pipeline for a single issue without the queue.
 
@@ -20,6 +20,8 @@ If skill arguments were provided (space-separated IDs), run:
 ```bash
 scripts/queue.sh save "$REPO_PATH" <id1> <id2> ...
 ```
+
+`save` also checks each id's GitHub "blocked by" dependencies at entry, per `auto-fix-all.queue.blocked_policy` (`refuse` by default, or `warn`), exactly as `push` does (see `push-issue-to-queue`). Relay its output as printed: the lines before `Queue saved:` name the ids that were refused (or warned about) and why, and `Queue saved:` lists only the ids actually written. Exit stays 0 when ids are refused. If no id was written, the queue is empty, so Step 2 waits for ids pushed later (or Step 3's finish check applies).
 
 If no arguments were given, this is a re-invocation (a `clear_context` handoff, a `clear_context` wakeup restart, or the `pending` wakeup) — the queue already contains the remaining issues. Skip this step and go directly to Step 2.
 
@@ -54,9 +56,43 @@ scripts/github.sh has-label "$REPO_PATH" <id> Epic
 
 This check runs before every spawn, so re-invocations (`clear_context`, `pending`) also re-check the id at the front of the queue. That is intended.
 
+Then run the blockers check, still before spawning anything.
+
+**Blockers check.** An issue whose GitHub "blocked by" dependencies are not all closed as completed must not start. This is a fail-closed gate, and it is not governed by `auto-fix-all.queue.blocked_policy` (that key only affects queue entry).
+
+- **Skip the check** when the issue already has an open PR: the current branch is `issue-<id>` and both of these succeed (the `pr-number` / `pr-state` contract reads the PR of the current branch, so on any other branch there is nothing to skip):
+
+  ```bash
+  scripts/github.sh pr-number "$REPO_PATH"
+  scripts/github.sh pr-state "$REPO_PATH"
+  ```
+
+  `pr-number` prints a number and `pr-state` prints `STATE=OPEN`. An already-started issue resumes (a `pending` or `clear_context` re-entry) and is never failed by a blocker that appeared after it started.
+- **Otherwise**, run:
+
+  ```bash
+  ../arcanum/_lib/issue_blockers.sh "$REPO_PATH" <id>
+  ```
+
+  Parse only its output:
+
+  - exit 1, or `STATUS=failed`: print `Failed #<id>: could not verify blockers of #<id>`.
+  - any `BLOCKER=<b> ... SATISFIED=no` line: print `Failed #<id>: blocked by #<b>`, with `<b>` taken from the first such line as printed (a bare number, or `owner/repo#n` for a cross-repo blocker).
+  - otherwise (`STATUS=ok` with no `SATISFIED=no` line, including no blocker lines at all): continue with the spawn below.
+
+  `../arcanum/_lib/issue_blockers.sh` is the shared script `arcanum/_lib/issue_blockers.sh`, resolved relative to this skill folder.
+
+In both failure cases, pop the id and go back to the start of Step 2, with no question, no label change, no retry, no requeue and no cascade (issues that depend on the failed one are not touched; each is gated on its own when it reaches the front):
+
+```bash
+scripts/queue.sh pop "$REPO_PATH"
+```
+
+Then run the same finish check as the `merged` branch in Step 3 (`scripts/queue.sh empty "$REPO_PATH" && scripts/config.sh is-enabled "$REPO_PATH" finish_on_empty_queue`): if it exits 0, go to Step 4, otherwise go back to the start of Step 2. Do not hand off or schedule a `clear_context` restart. Step 4's summary lists the id as `failed (blocked by #<b>)` or `failed (could not verify blockers)`, with no PR URL.
+
 Spawn:
 
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, or OUTCOME=pending PR_NUMBER=`<n>`.")
+> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report, and proceed to Step 3.
 
@@ -93,7 +129,7 @@ scripts/config.sh is-enabled "$REPO_PATH" clear_context
 
 ### `OUTCOME=closed PR_NUMBER=<n>`
 
-This is one of the two points in the whole pipeline where you ask the user something — the spawned architect agent cannot, so it stopped and handed this back to you.
+This is one of the three points in the whole pipeline where you ask the user something — the spawned architect agent cannot, so it stopped and handed this back to you.
 
 > PR #`<n>` for issue `<id>` was closed without merging. What would you like to do?
 >
@@ -111,7 +147,7 @@ This is one of the two points in the whole pipeline where you ask the user somet
 
 ### `OUTCOME=blocked AGENT=<agent> ACTION=<description>`
 
-This is the other point in the pipeline where you ask the user something — a specialist dispatch was denied by Claude Code's own permission classifier, so the spawned architect agent stopped instead of silently doing the work itself.
+This is another point in the pipeline where you ask the user something — a specialist dispatch was denied by Claude Code's own permission classifier, so the spawned architect agent stopped instead of silently doing the work itself.
 
 > A specialist dispatch to `<agent>` was blocked while processing issue `<id>` (action: `<description>`). What would you like to do?
 >
@@ -123,12 +159,34 @@ This is the other point in the pipeline where you ask the user something — a s
 
 Deliberately no "do it yourself" option here — that would recreate the exact behavior this outcome exists to prevent. If it's ever wanted, it should be a separate, explicit decision made in the open by a human, not a default silently offered right back on every block.
 
+### `OUTCOME=spec-blocked REASON="<reason>"`
+
+The plan step failed because the declared spec is not ready (`spec not ready: <reason> at <path>`) or diverges from the issue in scope (`spec scope divergence: <description>`). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
+
+```bash
+scripts/queue.sh pop "$REPO_PATH"
+```
+
+and go back to Step 2. In Step 4's summary, list the id as `skipped (spec blocked)` with the reason and no PR URL.
+
+### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
+
+This is the third point in the pipeline where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open.
+
+> CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`, or "none reported" if `CHECKS` is empty). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
+>
+> 1. Retry (after ignoring or resolving the check)
+> 2. Skip this issue and move on to the next one
+
+- **Retry** — go back to Step 2 and re-spawn a fresh `architect` agent for the same `<id>`, which resumes on the existing `issue-<id>` branch/PR.
+- **Skip** — `scripts/queue.sh pop "$REPO_PATH"`, then go back to Step 2, same as the `blocked` branch's skip option above.
+
 ### `OUTCOME=pending PR_NUMBER=<n>`
 
 The PR isn't at a terminal state yet — nothing to do until it is. Do **not** pop the queue (the id stays at the front, still in progress). Call `ScheduleWakeup(delaySeconds=300, prompt="/auto-fix-all", reason="waiting for PR #<n> to reach a terminal state")` and stop. (Requires `auto-fix-all` to have been invoked via `/loop /auto-fix-all <ids>`, the same `/loop` requirement as the `clear_context` fallback restart — flag this clearly instead of silently doing nothing if it wasn't.) The next wakeup re-invokes `/auto-fix-all` fresh with no arguments, which re-reads the queue (Step 1's "no arguments" branch) and spawns a brand-new `architect` agent for the same id at Step 2 — `process_one_issue.md`'s existing idempotent guards (branch reuse in `checkout_from_main.sh`, "plan already exists" skip, PR already exists) let it fast-forward straight back to "Monitor the PR" with no wasted rework, then perform one more one-shot check.
 
 ## Step 4 — Done
 
-This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
+This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL; ids passed over for a spec failure are listed as `skipped (spec blocked)` with the reason and no PR URL; ids stopped by the blockers check in Step 2 are listed as `failed (blocked by #<b>)` or `failed (could not verify blockers)` with no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
 
-Do not ask for confirmation at any point except the two explicit questions above, for the `closed` and `blocked` outcomes.
+Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes. The `spec-blocked` outcome never asks anything.

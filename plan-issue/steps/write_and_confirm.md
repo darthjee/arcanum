@@ -33,7 +33,9 @@ Whenever a step below says "**fail with** `<step>`", stop the skill right there:
 
 ## Discuss the issue with the user
 
-Based solely on the issue description (do **not** look at the code yet), write a draft plan and present it to the user.
+Based solely on the issue description and, when [file_definition.md](file_definition.md#resolve-the-spec) read one, the spec (do **not** look at the code yet), write a draft plan and present it to the user.
+
+When a spec was read, it wins on technical detail: follow it silently where it differs from the issue on detail. A **scope** divergence is different: if the spec requires work the issue excludes, or the issue asks for something the spec rules out, raise it as a question to the user before writing the plan.
 
 Write the plan file(s) in English, regardless of the language used in the issue or by the user.
 
@@ -47,11 +49,13 @@ Model `plan.md` after this structure (adapt sections as needed):
 
 ## Context
 <Relevant background from the issue description>
+<Spec lines, only when a spec was read>
 
 ## Implementation Steps
 
 ### Step 1 — <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ### Step 2 — <Name>
 <Description of what to do and why>
@@ -61,9 +65,14 @@ Model `plan.md` after this structure (adapt sections as needed):
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 If splitting into multiple files, `plan.md` should serve as the index with links to the other files. This is the same judgment call `auto-plan-issue` makes for a genuinely large plan, and is independent of the step split below.
+
+### Record the spec in the plan
+
+When a spec was read, record it in the plan so the implementer knows to read it: the shared rule, with the exact lines (`Spec:` link, "The spec wins on technical detail; the issue on scope.", per-step "Relies on:"), is in [`auto-plan-issue/steps/write_plan.md`](../../auto-plan-issue/steps/write_plan.md#record-the-spec), and the `<Spec lines>` placeholders in the template above and in the per-step file shape follow it. Carry any `WARNING=` lines, and a "planned without the declared spec" note after `proceed`, into `## Notes`.
 
 ### Splitting steps into their own files
 
@@ -91,6 +100,7 @@ Each step file, `plan/<NN>-<slug>.md` (or `<agent-name>/<NN>-<slug>.md` when the
 ```markdown
 # <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ## Files to Change
 - `path/to/file.ext` — <what changes and why>
@@ -192,8 +202,8 @@ Reached once the user confirms the plan — the same way for a freshly written p
    The plan files in `PLAN_DIR` (and `ISSUE_FILE`, if it was untracked) were written to the working tree before this checkout and carry over onto `issue-<id>` as untracked files.
 2. **Commit the issue file if needed.** Run `git -C "$REPO_PATH" ls-files --error-unmatch <ISSUE_FILE>`. If it exits non-zero (the issue file is not tracked on the branch), run `../../auto-new-issue/scripts/commit_issue.sh "$REPO_PATH" <ISSUE_FILE> <id> "<your AI model name>" "<your AI model noreply email>"` — a cross-skill reference to the same script `auto-new-issue` uses (resolved relative to this file's directory). It commits the issue file and pushes it. If it fails, **fail with** `commit_issue.sh`.
 3. **Commit the plan.** Run `git -C "$REPO_PATH" status --porcelain -- <PLAN_DIR>`:
-   - **Output is empty** (the plan was already committed, e.g. by an earlier `auto-plan-issue` run): skip the commit and go on to the push.
-   - **Otherwise**: run `../../auto-plan-issue/scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>"` — a cross-skill reference to the same script `auto-plan-issue` uses (resolved relative to this file's directory). It stages `PLAN_DIR`, commits and pushes. Never commit the plan by hand. If it fails, **fail with** `commit_plan.sh`.
+   - **Output is empty and no `RESTORED=<path>` was remembered** (the plan was already committed, e.g. by an earlier `auto-plan-issue` run): skip the commit and go on to the push.
+   - **Otherwise** (the plan is untracked or modified, or restored spec files are waiting, even when `PLAN_DIR` is clean): run `../../auto-plan-issue/scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>" [--extra-path <path>]...` — a cross-skill reference to the same script `auto-plan-issue` uses (resolved relative to this file's directory). Pass one `--extra-path <path>` for every remembered `RESTORED=<path>` (repo-relative, under `docs/agents/specs/`), so the restored spec files go into the same commit instead of being dropped. It stages `PLAN_DIR` and those paths, commits and pushes. Never commit the plan or the restored files by hand. If it fails, **fail with** `commit_plan.sh`.
 4. **Push.** Run `git -C "$REPO_PATH" push`, so any already-committed but unpushed issue or plan commit on `issue-<id>` is published too. If it fails, **fail with** `plan push`.
 5. **Swap labels.** Run `../../discuss-issue/scripts/github.sh mark-ready "$REPO_PATH" <id>` (resolved relative to this file's directory) to swap the `Refined` label for `Ready`, now that the issue and plan are committed and pushed. Best-effort: a failure here is not a skill failure — omit `--label-change refined:ready` from the report in that case.
 6. **Release the working tree** back to the configured safe branch, handing `issue-<id>` back for other agents sharing the same `.git`:

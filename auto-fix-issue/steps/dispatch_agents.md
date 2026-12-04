@@ -8,9 +8,11 @@ Launch one Agent per plan file found in Step 3 of `SKILL.md`, all at the same ti
 
 `scripts/list_plan_agents.sh` printing no output means **no specialist agent owns any of the work** — not merely "the plan wasn't split." A single-owner unsplit plan (`determine_agents.md`'s "exactly one candidate has work" branch) now surfaces as its own `<agent-name>.md` file (see `auto-plan-issue/steps/write_plan.md`'s Case A2) and is dispatched above like any other entry, exactly as if it had been part of a multi-agent split. No output is only possible for genuinely unowned, cross-cutting work — e.g. `docs/agents/**`, root files, or decisions spanning multiple agents — never for work that belongs to a specific specialist.
 
-When that happens (handled directly in Step 3 of `SKILL.md` instead of this step), follow the same development cycle yourself, scoped to the whole `PLAN_FILE`, using your own agent name (`architect`) when calling `scripts/commit_change.sh`, and `"$REPO_PATH"` since you already have it as a real shell variable.
+When that happens (handled directly in Step 3 of `SKILL.md` instead of this step), follow the same development cycle yourself, scoped to the whole `PLAN_FILE`, using your own agent name (`architect`) when calling `scripts/commit_change.sh`, and `"$REPO_PATH"` since you already have it as a real shell variable. Your own `scripts/commit_change.sh` calls push too: it always pushes the current branch after committing.
 
 ## Instruction to each specialist agent
+
+Never add instructions that ask a specialist for behaviour a pipeline script does not support, e.g. "do not push" or "commit without pushing": `scripts/commit_change.sh` always commits and pushes. To look at changes before going further, use the Step 5 review in `run.md`, which runs over the already-pushed commits; any fix goes out as a new commit, and pushed history is never amended or force-pushed.
 
 Before drafting the instruction, determine whether this agent's plan is split into per-step files: run `scripts/list_plan_steps.sh <plan_dir> <agent_name>` (resolved relative to the `auto-fix-issue` skill folder's `scripts/` folder), where `<plan_dir>` is `PLAN_DIR` and `<agent_name>` is this agent's name.
 
@@ -32,12 +34,13 @@ Before drafting the instruction, determine whether this agent's plan is split in
 >
 >    (resolved relative to the `auto-fix-issue` skill folder, where `<agent-name>` is your own agent name). This runs `.claude/scripts/check_<agent-name>.sh` if the target project defines one, or reports cleanly that no checks are configured. Use the plan's `## CI Checks` section, when present, as context for investigating any failure it reports. If it exits non-zero, fix the issue and re-run before continuing.
 > 3. Analyze whether refactoring is needed — if so, refactor and repeat from step 2.
-> 4. When clean: `git add` your changes, then commit them by running the helper script — never write the commit message or run `git commit` by hand:
+> 4. When clean: `git add` your changes, then commit **and push** them by running the helper script — never write the commit message or run `git commit` by hand:
 >
 >    ```bash
 >    scripts/commit_change.sh <repo_path> <type> <scope> <id> "<subject>" <agent> "<AI model name>" "<AI model email>" "<optional body>" "<optional comment_url>"
 >    ```
 >
+>    - `commit_change.sh` always pushes the current branch after committing, so every commit lands on the remote immediately. A later fix is a new commit, never an amend or a force-push.
 >    - `<repo_path>`: the target project's root, already substituted with its literal value in this instruction (see the top of this prompt) — use it verbatim, do not treat it as a shell variable.
 >    - `<type>`: `feat`, `fix`, `refactor`, `docs`, `test`, or `chore` — whichever best matches this commit.
 >    - `<scope>`: your layer/area (e.g. `backend`, `frontend`, `infra` — match your own agent name unless the plan's `## Files to Change` clearly points to a different scope).
@@ -47,6 +50,8 @@ Before drafting the instruction, determine whether this agent's plan is split in
 >    - `<optional comment_url>`: only pass this when the commit addresses a specific PR comment carried over from `auto-resolve-issue/steps/handle_comment.md` (its `url`); omit it for the initial implementation commits, same as the optional `<body>`.
 >    - Resolve `scripts/commit_change.sh` relative to the `auto-fix-issue` skill folder.
 >    - You may split your work into multiple atomic commits, each through this script, if the plan has multiple independent steps.
+>
+> Never shadow, wrap or patch `git` or any pipeline script (`scripts/commit_change.sh`, `scripts/run_checks.sh`, and every other one), and never override `PATH`, environment variables or git config, to change what a script does. If your instructions conflict with what a script does (e.g. you were told not to push, but `commit_change.sh` always pushes), stop and report the conflict back to the architect instead of working around it. If `commit_change.sh` fails on push after committing, report the error verbatim and never retry with a raw `git push`.
 >
 > Do not ask for confirmation. Report back with: what you implemented, what files you changed, whether all tests and lint checks passed, and the commit hash(es) you produced.
 
@@ -58,7 +63,7 @@ Before drafting the instruction, determine whether this agent's plan is split in
 > 2. Then, for each step file listed below, in the exact order given — **do not read ahead into a later step's file before finishing the current one**:
 >    - Read only that step file.
 >    - Implement it.
->    - `git add` your changes for this step, then commit them immediately, before moving to the next step, by running the helper script — never write the commit message or run `git commit` by hand:
+>    - `git add` your changes for this step, then commit **and push** them immediately, before moving to the next step, by running the helper script — never write the commit message or run `git commit` by hand:
 >
 >      ```bash
 >      scripts/commit_change.sh <repo_path> <type> <scope> <id> "<subject>" <agent> "<AI model name>" "<AI model email>" "<optional body>" "<optional comment_url>"
@@ -79,7 +84,7 @@ Before drafting the instruction, determine whether this agent's plan is split in
 >
 >    (resolved relative to the `auto-fix-issue` skill folder, where `<agent-name>` is your own agent name). This runs `.claude/scripts/check_<agent-name>.sh` if the target project defines one, or reports cleanly that no checks are configured. Use the index file's `## CI Checks` section, when present, as context for investigating any failure it reports.
 > 4. If checks fail: fix the issue, then commit the fix(es) as additional commits via `scripts/commit_change.sh` — never amend the per-step commits from step 2. Repeat from step 3 until clean.
-> 5. `scripts/commit_change.sh` argument meanings:
+> 5. `scripts/commit_change.sh` commits **and pushes**: it always pushes the current branch after committing, so every commit lands on the remote immediately, and a later fix is a new commit, never an amend or a force-push. Argument meanings:
 >    - `<repo_path>`: the target project's root, already substituted with its literal value in this instruction (see the top of this prompt) — use it verbatim, do not treat it as a shell variable.
 >    - `<type>`: `feat`, `fix`, `refactor`, `docs`, `test`, or `chore` — whichever best matches this commit.
 >    - `<scope>`: your layer/area (e.g. `backend`, `frontend`, `infra` — match your own agent name unless the step's `## Files to Change` clearly points to a different scope).
@@ -88,5 +93,7 @@ Before drafting the instruction, determine whether this agent's plan is split in
 >    - `<AI model name>` and `<AI model email>`: the model you are running on and its canonical noreply email (e.g. `Claude Sonnet 4.6` / `noreply@anthropic.com`).
 >    - `<optional comment_url>`: only pass this when the commit addresses a specific PR comment carried over from `auto-resolve-issue/steps/handle_comment.md` (its `url`); omit it otherwise, same as the optional `<body>`.
 >    - Resolve `scripts/commit_change.sh` relative to the `auto-fix-issue` skill folder.
+>
+> Never shadow, wrap or patch `git` or any pipeline script (`scripts/commit_change.sh`, `scripts/run_checks.sh`, and every other one), and never override `PATH`, environment variables or git config, to change what a script does. If your instructions conflict with what a script does (e.g. you were told not to push, but `commit_change.sh` always pushes), stop and report the conflict back to the architect instead of working around it. If `commit_change.sh` fails on push after committing, report the error verbatim and never retry with a raw `git push`.
 >
 > Do not ask for confirmation. Report back with: what you implemented (per step), what files you changed, whether all tests and lint checks passed, and the commit hash(es) you produced (one per step, plus any fix-up commits).

@@ -191,7 +191,10 @@ describe('auto-fix-all engine_dispatch routing (via the real shims)', () => {
       const expectQueue = async () => {
         expect(await readQueueIds(repoPath)).toEqual(ids);
       };
-      const nativeResult = { stdout: line, stderr: '', code: 1 };
+      // `authTokenAlwaysFails` also fails the blockers fetch, which the
+      // entry check accepts with this note ahead of the summary line.
+      const noBlockers = 'could not fetch blockers of #7; pop time will check\n';
+      const nativeResult = { stdout: `${noBlockers}${line}`, stderr: '', code: 1 };
 
       itRoutesGhEngineDispatch(
         sub,
@@ -213,7 +216,7 @@ describe('auto-fix-all engine_dispatch routing (via the real shims)', () => {
         {
           shell: async (result) => {
             expect(result).toEqual({
-              stdout: `${line}Added tag 'enqueued' to issue #7 on ${REPO_REF}\n` +
+              stdout: `${noBlockers}${line}Added tag 'enqueued' to issue #7 on ${REPO_REF}\n` +
                 'Tag \'ready_for_work\' not present on issue #7 — nothing to do.\n' +
                 'Tag \'created\' not present on issue #7 — nothing to do.\n',
               stderr: '',

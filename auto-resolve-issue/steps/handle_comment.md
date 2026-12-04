@@ -45,7 +45,7 @@ Launch the responsible agent(s) in parallel (single message, multiple Agent tool
 - `subagent_type`: the agent's own name as reported by `list_agents.sh`.
 - The full comment body (or failed check-run name plus instruction to inspect the CI logs for it) as the task.
 - The relevant plan file path(s) under `docs/agents/plans/<issue_dir>/` for context.
-- The instruction to implement the feedback (or fix the failure), run the full local dev/test/lint cycle, and commit via:
+- The instruction to implement the feedback (or fix the failure), run the full local dev/test/lint cycle, and commit **and push** via:
 
   ```bash
   ../../auto-fix-issue/scripts/commit_change.sh "$REPO_PATH" <type> <scope> <id> "<subject>" <agent> "<AI model name>" "<AI model email>" "<optional body>" "<comment_url>"
@@ -53,7 +53,14 @@ Launch the responsible agent(s) in parallel (single message, multiple Agent tool
 
   (resolved relative to the `auto-fix-issue` skill folder, same script and conventions used during the original implementation step). Pass the comment's `url` (from its header line) as `<comment_url>` when this dispatch is for a specific PR comment; omit it entirely (no trailing argument) when handling a failed check-run, since that isn't tied to any one comment.
 
-If you (architect) are handling a comment/failure yourself, follow the same cycle and commit through the same script with `<agent>` set to `architect`.
+  `commit_change.sh` always pushes the current branch after committing, and the PR monitor and CI re-check rely on that push. A later fix is a new commit, never an amend or a force-push.
+- The following rule, passed on verbatim:
+
+  > Never shadow, wrap or patch `git` or any pipeline script (`scripts/commit_change.sh`, `scripts/run_checks.sh`, and every other one), and never override `PATH`, environment variables or git config, to change what a script does. If your instructions conflict with what a script does (e.g. you were told not to push, but `commit_change.sh` always pushes), stop and report the conflict back to the architect instead of working around it. If `commit_change.sh` fails on push after committing, report the error verbatim and never retry with a raw `git push`.
+
+Never instruct an agent to skip the push, or otherwise ask for behaviour a pipeline script does not support.
+
+If you (architect) are handling a comment/failure yourself, follow the same cycle and commit through the same script with `<agent>` set to `architect`; it pushes too, and the rule above applies to you as well.
 
 ### If a dispatch is blocked
 

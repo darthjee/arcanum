@@ -20,9 +20,21 @@ Every exit of this skill ends with exactly one report printed by the shared scri
 
 When your invocation carried `NESTED=true` (see [run.md](run.md)), make every `finish_report.sh` call in this file and in [run.md](run.md) with the same flags **minus `--next`**, **plus `--nested`**. The script then prints a `FINISH_*` result block instead of a report. End by relaying that block verbatim to your caller, with no report and no `Next:` line.
 
+### Releasing the branch
+
+On a top-level run (no `NESTED=true`), every exit reached after `checkout_from_main.sh` checked out `issue-<ID>` (see [Bootstrap the branch](run.md#bootstrap-the-branch)) releases the working tree to the safe branch right before its closing report: the success report, the `STATUS=existing` exit, and every failed exit from that point on, including an unresolved merge conflict. Run:
+
+```bash
+../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
+```
+
+> Resolve `../arcanum/_lib/checkout_safe_branch.sh` relative to the `auto-new-issue` skill folder.
+
+If the release exits non-zero (e.g. uncommitted changes to tracked files), do not force it; say in the report summary that the release was refused. Skip the release on exits where nothing was checked out: no checkout was reached yet, or `checkout_from_main.sh` failed without checking out. A nested run (`NESTED=true`) never releases: its caller owns the branch.
+
 ### Failed exits
 
-Whenever a step below (or in [run.md](run.md)) says "**fail with** `<step>`", stop the skill right there. Leave any files already written on disk, and do not retry. Print the `failed` report, with a summary naming the failed step:
+Whenever a step below (or in [run.md](run.md)) says "**fail with** `<step>`", stop the skill right there. Leave any files already written on disk, and do not retry. First apply [Releasing the branch](#releasing-the-branch), then print the `failed` report, with a summary naming the failed step:
 
 ```bash
 ../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill auto-new-issue --status failed [--issue <ID>] \
@@ -43,7 +55,13 @@ If it exits non-zero, **fail with** `github.sh create`. No id exists yet, so omi
 
 On success, parse the returned `ID` and `FILE` — these replace the placeholder values from Step 1 and are used for the rest of this step. The script already wrote the body to the canonical `FILE`, so skip "Sync to GitHub" below entirely once this runs.
 
-Otherwise (the ID was already known from Step 1, e.g. an explicit numeric id or a successful fetch), skip this sub-step and proceed directly to "Commit" with the `ID`/`FILE` already known.
+Otherwise (the ID was already known from Step 1, e.g. an explicit numeric id or a successful fetch), skip this sub-step and the next one, and proceed directly to "Commit" with the `ID`/`FILE` already known.
+
+## Check out the minted issue's branch
+
+Only when "Mint the GitHub issue if needed" just ran: the branch can only be named now. **Before committing**, [bootstrap the branch](run.md#bootstrap-the-branch) with the newly minted `ID`, including its `STATUS=conflict` handling. The new `FILE` is untracked, so it survives the checkout.
+
+If this fails (either **fail with** case there, with `--issue <ID>`), say in the report summary that nothing is lost: GitHub issue #`<ID>` already holds the canonical body, and the local `FILE` stays on disk.
 
 ## Commit
 
@@ -64,16 +82,18 @@ Skip this step if "Mint the GitHub issue if needed" above already ran — the bo
 Otherwise, run:
 
 ```bash
-scripts/github.sh update "$REPO_PATH" <ID> "<Title>" <FILE>
+../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <ID> <FILE> --title "<Title>"
 ```
 
-`$REPO_PATH` is the target project's root, threaded through from Step 1 of [run.md](run.md) — the script requires it explicitly rather than resolving the GitHub domain/repository from ambient `git remote get-url origin`. The body is read directly from the saved issue file via `--body-file`.
+> Resolve `../arcanum/_lib/issue_body_push.sh` relative to the `auto-new-issue` skill folder.
 
-If it exits non-zero, **fail with** `github.sh update` (with `--issue <ID>`).
+`$REPO_PATH` is the target project's root, threaded through from Step 1 of [run.md](run.md) — the script requires it explicitly rather than resolving the GitHub domain/repository from ambient `git remote get-url origin`. The body is read directly from the saved issue file. The script also guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one.
+
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `issue_body_push.sh` (with `--issue <ID>`). Log any `WARNING=` lines it printed.
 
 ## Success report
 
-Once the sync command returns, or is skipped because the issue was just minted, the issue creation is complete. Print the `success` report and relay it verbatim (see [Closing report](#closing-report)):
+Once the sync command returns, or is skipped because the issue was just minted, the issue creation is complete. On a top-level run, first apply [Releasing the branch](#releasing-the-branch). Then print the `success` report and relay it verbatim (see [Closing report](#closing-report)):
 
 ```bash
 ../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill auto-new-issue --status success --issue <ID> \

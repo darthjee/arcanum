@@ -6,9 +6,33 @@ The issues folder is always `docs/agents/issues` and the plans folder is always 
 
 The invocation prompt may also carry `NESTED=true`, set by a nested caller such as `auto-fix-all` or `discuss-issue`. Its absence means this is a top-level run. When present, pass `NESTED=true` on to any run this skill nests in turn (currently none). It changes how every exit ends: see [Closing report](#closing-report) below, which defines the report for every exit path.
 
-## Step 1 — Resolve the issue ID and plan paths
+The invocation prompt may also carry `SPEC_PROCEED=true`, passed alongside `NESTED=true` only by `discuss-issue`. It means the user chose "proceed without the spec" in this session, and it is never persisted. It only matters in [Resolve the spec](#resolve-the-spec) below.
 
-Parse the issue ID from the skill argument (accept `99` or `#99` — strip the `#`).
+It may also carry `RESTORED_PATHS`, a list of repo-relative spec file paths (each under `docs/agents/specs/`) that a nested `discuss-issue` restored and left uncommitted. It is optional, and used only by Step 5.
+
+## Step 1 — Resolve the issue ID, bootstrap the branch, and resolve plan paths
+
+Parse the issue ID from the skill argument (accept `99` or `#99` — strip the `#`). If no numeric id can be parsed, there is nothing to check out: **fail with** `resolve_plan_paths.sh`, without `--issue` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+### Bootstrap the branch
+
+The issue file usually exists only on `issue-<id>` (where `discuss-issue` committed it), and the plan is committed there, so check that branch out **before** looking for any file. Run:
+
+```bash
+../auto-fix-all/scripts/checkout_from_main.sh "$REPO_PATH" <id>
+```
+
+> Resolve `../auto-fix-all/scripts/checkout_from_main.sh` relative to the `auto-plan-issue` skill folder. This is the same bootstrap script `auto-fix-all` uses. It fetches `origin`, reuses branch `issue-<id>` merged up to date with `origin/main` if it already exists locally or remotely, or creates it fresh from `origin/main` otherwise.
+
+Run it on every run, nested or not, with no attempt to detect whether the run is standalone. It is idempotent (when a nested caller has just run it, the merge is a no-op), it mirrors `auto-fix-issue` Step 1, and it covers the `discuss-issue` clearing handoff, which runs a top-level `/auto-plan-issue` while already on `issue-<id>`.
+
+It prints `BRANCH=<branch>`, then either `STATUS=ok` or `STATUS=conflict` followed by the conflicted paths (a conflict also exits `2`).
+
+- **`STATUS=ok`**: continue below.
+- **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [`auto-resolve-issue/steps/handle_comment.md`](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction. If the conflict cannot be resolved, **fail with** `checkout_from_main.sh (merge conflict)`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+- **Any other non-zero exit** (no `STATUS=conflict`; e.g. a dirty working tree blocking the checkout): **fail with** `checkout_from_main.sh`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+### Resolve the plan paths
 
 Run:
 
@@ -18,7 +42,7 @@ scripts/resolve_plan_paths.sh "$REPO_PATH" docs/agents/issues docs/agents/plans 
 
 > Resolve `scripts/resolve_plan_paths.sh` relative to the `auto-plan-issue` skill folder.
 
-If no numeric id can be parsed, or the script exits non-zero (e.g. no issue file found for `<id>`), **fail with** `resolve_plan_paths.sh` (see [Failed exits](#failed-exits)) — there is nothing to plan. Pass `--issue <id>` only if a numeric id was parsed; otherwise omit it. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+If the script exits non-zero (e.g. no issue file found for `<id>`), **fail with** `resolve_plan_paths.sh`, with `--issue <id>` (see [Failed exits](#failed-exits)) — there is nothing to plan. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
 Otherwise, parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`, and `PLAN_EXISTS`.
 
@@ -32,9 +56,32 @@ Otherwise, parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_
 
   > With `NESTED=true`, skip [Auto-next](#auto-next), drop `--next` and add `--nested`, then relay the `FINISH_*` block to your caller (see [Nested runs](#nested-runs)).
 
+### Resolve the spec
+
+Reached only when `PLAN_EXISTS=false` (the "plan already exists" exit above plans nothing and does not resolve a spec). Run:
+
+```bash
+../arcanum/_lib/spec_resolve.sh "$REPO_PATH" <id>
+```
+
+> Resolve `../arcanum/_lib/spec_resolve.sh` relative to the `auto-plan-issue` skill folder. It prints `KEY=value` lines and exits `0` for every state, `1` on error. Never call `spec_dialogue.sh` here: its no-TTY fallback asks the user, and this skill never asks anything. A restored spec file therefore never occurs in this skill.
+
+- **Exit `1`**: **fail with** `resolve spec` and the error, with `--issue <id>` (see [Failed exits](#failed-exits)). The summary carries **neither** `spec not ready:` nor `spec scope divergence:`. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+- **`STATE=none`**: continue silently, exactly as before.
+- **`STATE=ready`**: read the `HUB=` file, then every `PART=` file in the order given, before Step 2's exploration. Keep the hub path and the sections you rely on for the plan (see [write_plan.md](write_plan.md)). Keep every `WARNING=` line for the plan's `## Notes`.
+- **`STATE=not_ready`**:
+  - With `SPEC_PROCEED=true` in the invocation: continue without the spec, and keep this line for the plan's `## Notes`: "planned without the declared spec at `<path>` by user choice in discuss-issue".
+  - Otherwise **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec not ready: <REASON> at <path>; <MESSAGE>`. Take `<path>` from the link in `SOURCE_LINE=`, `<REASON>` from `REASON=`, and `<MESSAGE>` from `MESSAGE=` (it already says "generation has not run yet" or names the deleting commit). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+For both spec failures (`spec not ready:` and `spec scope divergence:`), pass the quoted summary to `finish_report.sh --summary` **exactly as written**, as the whole summary: do not wrap it in the usual `<step> failed: <short reason>.` form, because `auto-resolve-issue` recognises these failures by the prefix the summary starts with.
+
+### The spec wins on detail
+
+When a spec was read, it is the source of technical detail for Steps 2 to 4. Where the spec and the issue differ on **detail**, follow the spec silently: never fail and never ask. Only a **scope** divergence fails the run: the spec requires work the issue excludes, or the issue asks for something the spec rules out. Then **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec scope divergence: <one line describing the divergence>`. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
 ## Step 2 — Identify the project folder and explore the codebase
 
-Read [explore_codebase.md](explore_codebase.md) and follow the instructions there. Unlike the interactive `plan-issue` skill, you explore the codebase freely and without asking permission.
+Read [explore_codebase.md](explore_codebase.md) and follow the instructions there. Unlike the interactive `plan-issue` skill, you explore the codebase freely and without asking permission. If [Resolve the spec](#resolve-the-spec) read a spec, exploration starts from it, and a scope divergence found along the way fails the run as described in [The spec wins on detail](#the-spec-wins-on-detail).
 
 If exploring the codebase cannot complete, **fail with** `explore codebase`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
@@ -46,7 +93,7 @@ If determining the agent split cannot complete, **fail with** `determine agents`
 
 ## Step 4 — Write the plan file(s)
 
-Read [write_plan.md](write_plan.md) and follow the instructions there to write `plan.md` and, if applicable, one file per involved agent inside `PLAN_DIR`.
+Read [write_plan.md](write_plan.md) and follow the instructions there to write `plan.md` and, if applicable, one file per involved agent inside `PLAN_DIR`. Where a spec was read, the plan follows it on technical detail (see [The spec wins on detail](#the-spec-wins-on-detail)).
 
 If writing the plan cannot complete, **fail with** `write plan`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
@@ -55,12 +102,12 @@ If writing the plan cannot complete, **fail with** `write plan`, with `--issue <
 Run:
 
 ```bash
-scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>"
+scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>" [--extra-path <path>]...
 ```
 
 > Resolve `scripts/commit_plan.sh` relative to the `auto-plan-issue` skill folder.
 
-This stages every file under `PLAN_DIR` and commits them using the repo's commit message template, with `type=docs`, `scope=plan`, subject `"add implementation plan"`, and the agent fixed to `architect`. Never commit by hand — always go through this script.
+Add one `--extra-path <path>` per entry of `RESTORED_PATHS` when the invocation carried it, so the restored spec files go into the same commit; without `RESTORED_PATHS`, call it exactly as before. This stages every file under `PLAN_DIR` (and each extra path) and commits them using the repo's commit message template, with `type=docs`, `scope=plan`, subject `"add implementation plan"`, and the agent fixed to `architect`. Never commit by hand — always go through this script.
 
 If it exits non-zero, **fail with** `commit_plan.sh`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
@@ -127,7 +174,19 @@ When your invocation carried `NESTED=true`, make every `finish_report.sh` call i
 
 ### Failed exits
 
-Whenever a step above says "**fail with** `<step>`", stop the skill right there. Leave any files already written on disk, and do not retry. Print the `failed` report, with a summary naming the failed step:
+Whenever a step above says "**fail with** `<step>`", stop the skill right there. Leave any files already written on disk, and do not retry.
+
+On a top-level run, if `checkout_from_main.sh` already checked out `issue-<id>` (that is, the failure is an unresolved merge conflict or happens anywhere after the bootstrap in Step 1), release the working tree to the safe branch first:
+
+```bash
+../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
+```
+
+> Resolve `../arcanum/_lib/checkout_safe_branch.sh` relative to the `auto-plan-issue` skill folder.
+
+If the release itself exits non-zero (e.g. uncommitted changes to tracked files), do not force it; say in the report summary that the release was refused. Skip the release when no numeric id was parsed or `checkout_from_main.sh` failed without checking out. A nested run (`NESTED=true`) never releases: its caller owns the branch. The success exits need no release here, since [Auto-next](#auto-next) handles it.
+
+Then print the `failed` report, with a summary naming the failed step:
 
 ```bash
 ../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill auto-plan-issue --status failed [--issue <id>] \
