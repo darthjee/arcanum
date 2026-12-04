@@ -82,7 +82,9 @@ _cleanup_blockers() {
 #   issue_blockers.sh once per id and stashes the stdout under BLOCKERS_DIR
 #   (<id>.out). A fetch failure (exit != 0, or no STATUS=ok line) is stashed
 #   as <id>.failed instead — "no blockers" is never assumed for an unknown
-#   state. The reason issue_blockers.sh gives on stderr is passed through.
+#   state. The reason issue_blockers.sh gives on stderr is discarded, so the
+#   output stays byte-identical to the native entry check, which reports a
+#   failed fetch only through the `could not fetch blockers` line.
 _fetch_blockers() {
   local repo_path="$1"
   shift
@@ -91,7 +93,7 @@ _fetch_blockers() {
 
   local id out
   for id in "$@"; do
-    if out=$("$ISSUE_BLOCKERS_SH" "$repo_path" "$id") \
+    if out=$("$ISSUE_BLOCKERS_SH" "$repo_path" "$id" 2>/dev/null) \
         && grep -qx 'STATUS=ok' <<<"$out"; then
       printf '%s\n' "$out" > "${BLOCKERS_DIR}/${id}.out"
     else
