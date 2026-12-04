@@ -54,6 +54,40 @@ scripts/github.sh has-label "$REPO_PATH" <id> Epic
 
 This check runs before every spawn, so re-invocations (`clear_context`, `pending`) also re-check the id at the front of the queue. That is intended.
 
+Then run the blockers check, still before spawning anything.
+
+**Blockers check.** An issue whose GitHub "blocked by" dependencies are not all closed as completed must not start. This is a fail-closed gate, and it is not governed by `auto-fix-all.queue.blocked_policy` (that key only affects queue entry).
+
+- **Skip the check** when the issue already has an open PR: the current branch is `issue-<id>` and both of these succeed (the `pr-number` / `pr-state` contract reads the PR of the current branch, so on any other branch there is nothing to skip):
+
+  ```bash
+  scripts/github.sh pr-number "$REPO_PATH"
+  scripts/github.sh pr-state "$REPO_PATH"
+  ```
+
+  `pr-number` prints a number and `pr-state` prints `STATE=OPEN`. An already-started issue resumes (a `pending` or `clear_context` re-entry) and is never failed by a blocker that appeared after it started.
+- **Otherwise**, run:
+
+  ```bash
+  ../arcanum/_lib/issue_blockers.sh "$REPO_PATH" <id>
+  ```
+
+  Parse only its output:
+
+  - exit 1, or `STATUS=failed`: print `Failed #<id>: could not verify blockers of #<id>`.
+  - any `BLOCKER=<b> ... SATISFIED=no` line: print `Failed #<id>: blocked by #<b>`, with `<b>` taken from the first such line as printed (a bare number, or `owner/repo#n` for a cross-repo blocker).
+  - otherwise (`STATUS=ok` with no `SATISFIED=no` line, including no blocker lines at all): continue with the spawn below.
+
+  `../arcanum/_lib/issue_blockers.sh` is the shared script `arcanum/_lib/issue_blockers.sh`, resolved relative to this skill folder.
+
+In both failure cases, pop the id and go back to the start of Step 2, with no question, no label change, no retry, no requeue and no cascade (issues that depend on the failed one are not touched; each is gated on its own when it reaches the front):
+
+```bash
+scripts/queue.sh pop "$REPO_PATH"
+```
+
+Then run the same finish check as the `merged` branch in Step 3 (`scripts/queue.sh empty "$REPO_PATH" && scripts/config.sh is-enabled "$REPO_PATH" finish_on_empty_queue`): if it exits 0, go to Step 4, otherwise go back to the start of Step 2. Do not hand off or schedule a `clear_context` restart. Step 4's summary lists the id as `failed (blocked by #<b>)` or `failed (could not verify blockers)`, with no PR URL.
+
 Spawn:
 
 > Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
@@ -151,6 +185,6 @@ The PR isn't at a terminal state yet — nothing to do until it is. Do **not** p
 
 ## Step 4 — Done
 
-This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL; ids passed over for a spec failure are listed as `skipped (spec blocked)` with the reason and no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
+This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL; ids passed over for a spec failure are listed as `skipped (spec blocked)` with the reason and no PR URL; ids stopped by the blockers check in Step 2 are listed as `failed (blocked by #<b>)` or `failed (could not verify blockers)` with no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
 
 Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes. The `spec-blocked` outcome never asks anything.
