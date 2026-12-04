@@ -131,7 +131,7 @@ _filter_blocked() {
   fi
 
   local line_re='^BLOCKER=([^ ]*) STATE=([^ ]*) REASON=([^ ]*) SATISFIED=(yes|no)$'
-  local id line b state reason msg violations n i
+  local id line b ref state reason msg violations n i
   ACCEPTED_IDS=()
 
   for id in "$@"; do
@@ -154,18 +154,17 @@ _filter_blocked() {
         continue
       fi
 
+      # A same-repo blocker is a bare number (shown as #n); a cross-repo one
+      # already reads owner/repo#n.
+      ref="$b"
+      [[ "$b" == *"#"* ]] || ref="#${b}"
+
       if [[ "$state" == "open" && "$b" == *"#"* ]]; then
-        msg="#${id} is blocked by ${b}, which is outside this queue"
-      elif [[ "$state" == "closed" && -n "$reason" ]]; then
-        if [[ "$b" == *"#"* ]]; then
-          msg="#${id} is blocked by ${b}, closed as ${reason//_/ }"
-        else
-          msg="#${id} is blocked by #${b}, closed as ${reason//_/ }"
-        fi
-      elif [[ "$b" == *"#"* ]]; then
-        msg="#${id} is blocked by ${b} — queue ${b} first"
+        msg="#${id} is blocked by ${ref}, which is outside this queue"
+      elif [[ "$state" == "closed" ]]; then
+        msg="#${id} is blocked by ${ref}, closed as ${reason//_/ }"
       else
-        msg="#${id} is blocked by #${b} — queue #${b} first"
+        msg="#${id} is blocked by ${ref} — queue ${ref} first"
       fi
       violations[${#violations[@]}]="$msg"
     done < "${BLOCKERS_DIR}/${id}.out"
