@@ -8,6 +8,8 @@ The invocation prompt may also carry `NESTED=true`, set by a nested caller such 
 
 The invocation prompt may also carry `SPEC_PROCEED=true`, passed alongside `NESTED=true` only by `discuss-issue`. It means the user chose "proceed without the spec" in this session, and it is never persisted. It only matters in [Resolve the spec](#resolve-the-spec) below.
 
+It may also carry `RESTORED_PATHS`, a list of repo-relative spec file paths (each under `docs/agents/specs/`) that a nested `discuss-issue` restored and left uncommitted. It is optional, and used only by Step 5.
+
 ## Step 1 — Resolve the issue ID, bootstrap the branch, and resolve plan paths
 
 Parse the issue ID from the skill argument (accept `99` or `#99` — strip the `#`). If no numeric id can be parsed, there is nothing to check out: **fail with** `resolve_plan_paths.sh`, without `--issue` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
@@ -98,12 +100,12 @@ If writing the plan cannot complete, **fail with** `write plan`, with `--issue <
 Run:
 
 ```bash
-scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>"
+scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>" [--extra-path <path>]...
 ```
 
 > Resolve `scripts/commit_plan.sh` relative to the `auto-plan-issue` skill folder.
 
-This stages every file under `PLAN_DIR` and commits them using the repo's commit message template, with `type=docs`, `scope=plan`, subject `"add implementation plan"`, and the agent fixed to `architect`. Never commit by hand — always go through this script.
+Add one `--extra-path <path>` per entry of `RESTORED_PATHS` when the invocation carried it, so the restored spec files go into the same commit; without `RESTORED_PATHS`, call it exactly as before. This stages every file under `PLAN_DIR` (and each extra path) and commits them using the repo's commit message template, with `type=docs`, `scope=plan`, subject `"add implementation plan"`, and the agent fixed to `architect`. Never commit by hand — always go through this script.
 
 If it exits non-zero, **fail with** `commit_plan.sh`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
