@@ -6,6 +6,8 @@ The issues folder is always `docs/agents/issues` and the plans folder is always 
 
 The invocation prompt may also carry `NESTED=true`, set by a nested caller such as `auto-fix-all` or `discuss-issue`. Its absence means this is a top-level run. When present, pass `NESTED=true` on to any run this skill nests in turn (currently none). It changes how every exit ends: see [Closing report](#closing-report) below, which defines the report for every exit path.
 
+The invocation prompt may also carry `SPEC_PROCEED=true`, passed alongside `NESTED=true` only by `discuss-issue`. It means the user chose "proceed without the spec" in this session, and it is never persisted. It only matters in [Resolve the spec](#resolve-the-spec) below.
+
 ## Step 1 — Resolve the issue ID, bootstrap the branch, and resolve plan paths
 
 Parse the issue ID from the skill argument (accept `99` or `#99` — strip the `#`). If no numeric id can be parsed, there is nothing to check out: **fail with** `resolve_plan_paths.sh`, without `--issue` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
@@ -52,9 +54,30 @@ Otherwise, parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_
 
   > With `NESTED=true`, skip [Auto-next](#auto-next), drop `--next` and add `--nested`, then relay the `FINISH_*` block to your caller (see [Nested runs](#nested-runs)).
 
+### Resolve the spec
+
+Reached only when `PLAN_EXISTS=false` (the "plan already exists" exit above plans nothing and does not resolve a spec). Run:
+
+```bash
+../arcanum/_lib/spec_resolve.sh "$REPO_PATH" <id>
+```
+
+> Resolve `../arcanum/_lib/spec_resolve.sh` relative to the `auto-plan-issue` skill folder. It prints `KEY=value` lines and exits `0` for every state, `1` on error. Never call `spec_dialogue.sh` here: its no-TTY fallback asks the user, and this skill never asks anything. A restored spec file therefore never occurs in this skill.
+
+- **Exit `1`**: **fail with** `resolve spec` and the error, with `--issue <id>` (see [Failed exits](#failed-exits)). The summary carries **neither** `spec not ready:` nor `spec scope divergence:`. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+- **`STATE=none`**: continue silently, exactly as before.
+- **`STATE=ready`**: read the `HUB=` file, then every `PART=` file in the order given, before Step 2's exploration. Keep the hub path and the sections you rely on for the plan (see [write_plan.md](write_plan.md)). Keep every `WARNING=` line for the plan's `## Notes`.
+- **`STATE=not_ready`**:
+  - With `SPEC_PROCEED=true` in the invocation: continue without the spec, and keep this line for the plan's `## Notes`: "planned without the declared spec at `<path>` by user choice in discuss-issue".
+  - Otherwise **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec not ready: <REASON> at <path>; <MESSAGE>`. Take `<path>` from the link in `SOURCE_LINE=`, `<REASON>` from `REASON=`, and `<MESSAGE>` from `MESSAGE=` (it already says "generation has not run yet" or names the deleting commit). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+### The spec wins on detail
+
+When a spec was read, it is the source of technical detail for Steps 2 to 4. Where the spec and the issue differ on **detail**, follow the spec silently: never fail and never ask. Only a **scope** divergence fails the run: the spec requires work the issue excludes, or the issue asks for something the spec rules out. Then **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec scope divergence: <one line describing the divergence>`. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
 ## Step 2 — Identify the project folder and explore the codebase
 
-Read [explore_codebase.md](explore_codebase.md) and follow the instructions there. Unlike the interactive `plan-issue` skill, you explore the codebase freely and without asking permission.
+Read [explore_codebase.md](explore_codebase.md) and follow the instructions there. Unlike the interactive `plan-issue` skill, you explore the codebase freely and without asking permission. If [Resolve the spec](#resolve-the-spec) read a spec, exploration starts from it, and a scope divergence found along the way fails the run as described in [The spec wins on detail](#the-spec-wins-on-detail).
 
 If exploring the codebase cannot complete, **fail with** `explore codebase`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
@@ -66,7 +89,7 @@ If determining the agent split cannot complete, **fail with** `determine agents`
 
 ## Step 4 — Write the plan file(s)
 
-Read [write_plan.md](write_plan.md) and follow the instructions there to write `plan.md` and, if applicable, one file per involved agent inside `PLAN_DIR`.
+Read [write_plan.md](write_plan.md) and follow the instructions there to write `plan.md` and, if applicable, one file per involved agent inside `PLAN_DIR`. Where a spec was read, the plan follows it on technical detail (see [The spec wins on detail](#the-spec-wins-on-detail)).
 
 If writing the plan cannot complete, **fail with** `write plan`, with `--issue <id>` (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
