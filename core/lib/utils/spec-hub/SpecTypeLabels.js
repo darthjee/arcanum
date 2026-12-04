@@ -2,7 +2,7 @@
  * The five permanent spec-type labels, in canonical order. Each entry is
  * frozen. The bash twin is `arcanum/_lib/spec_type_labels.sh`; a parity
  * spec keeps the two in step.
- * @type {ReadonlyArray<Readonly<{type: string, name: string, color: string}>>}
+ * @type {Array<{type: string, name: string, color: string}>}
  */
 const TYPES = Object.freeze([
   Object.freeze({ type: 'generation', name: 'Spec Generation', color: '055961' }),
@@ -14,7 +14,7 @@ const TYPES = Object.freeze([
 
 /**
  * Normalize a label name for comparison: trim and lowercase.
- * @param {*} name - the candidate name.
+ * @param {(string|number|null|undefined)} name - the candidate name.
  * @returns {(string|null)} the normalized name, or null for a non-string.
  */
 const normalize = (name) => (typeof name === 'string' ? name.trim().toLowerCase() : null);
@@ -28,7 +28,7 @@ const normalize = (name) => (typeof name === 'string' ? name.trim().toLowerCase(
 class SpecTypeLabels {
   /**
    * The canonical table, frozen, in order.
-   * @type {ReadonlyArray<Readonly<{type: string, name: string, color: string}>>}
+   * @type {Array<{type: string, name: string, color: string}>}
    */
   static TYPES = TYPES;
 
@@ -55,7 +55,7 @@ class SpecTypeLabels {
   /**
    * Whether a name is one of the five type labels. Ignores case and
    * surrounding whitespace.
-   * @param {*} name - the candidate label name.
+   * @param {(string|number|null|undefined)} name - the candidate label name.
    * @returns {boolean} true for a type label; false otherwise, including
    *   non-string input.
    */
