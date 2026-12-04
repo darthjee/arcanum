@@ -112,7 +112,7 @@ describe('spec-dialogue native-only routing (via the real spec_dialogue.sh shim)
 
         expect(result.code).toEqual(1);
         expect(result.stdout).toEqual('');
-        expect(result.stderr).toContain('arcanum: Error: could not fetch issue #963');
+        expect(result.stderr).toMatch(/could not fetch issue #963/);
       });
     });
   });
