@@ -21,6 +21,8 @@ If skill arguments were provided (space-separated IDs), run:
 scripts/queue.sh save "$REPO_PATH" <id1> <id2> ...
 ```
 
+`save` also checks each id's GitHub "blocked by" dependencies at entry, per `auto-fix-all.queue.blocked_policy` (`refuse` by default, or `warn`), exactly as `push` does (see `push-issue-to-queue`). Relay its output as printed: the lines before `Queue saved:` name the ids that were refused (or warned about) and why, and `Queue saved:` lists only the ids actually written. Exit stays 0 when ids are refused. If no id was written, the queue is empty, so Step 2 waits for ids pushed later (or Step 3's finish check applies).
+
 If no arguments were given, this is a re-invocation (a `clear_context` handoff, a `clear_context` wakeup restart, or the `pending` wakeup) — the queue already contains the remaining issues. Skip this step and go directly to Step 2.
 
 ## Step 2 — Process the next issue
