@@ -91,7 +91,28 @@ if (mode === 'success') {
   const viewFail = process.env.FAKE_FETCH_ISSUE_VIEW_FAIL === '1';
   const editFail = process.env.FAKE_FETCH_ISSUE_EDIT_FAIL === '1';
 
+  // `FAKE_FETCH_BLOCKED_BY` is a JSON object mapping an issue id to the
+  // array of `GET .../issues/<id>/dependencies/blocked_by` issue objects
+  // (`{ number, state, state_reason, repository: { full_name } }`);
+  // ids it omits have no blockers. `FAKE_FETCH_BLOCKED_BY_FAIL=1` makes
+  // that call answer HTTP 500 (a failed fetch). Both sides of a queue
+  // parity case read the same variables: the shell side reaches this
+  // preload through a `node` stand-in (see queueParitySetup.js).
+  const blockedBy = JSON.parse(process.env.FAKE_FETCH_BLOCKED_BY || '{}');
+  const blockedByFail = process.env.FAKE_FETCH_BLOCKED_BY_FAIL === '1';
+  const BLOCKED_BY_URL = /\/issues\/(\d+)\/dependencies\/blocked_by/;
+
   globalThis.fetch = async (url, options = {}) => {
+    const blockedByMatch = typeof url === 'string' ? url.match(BLOCKED_BY_URL) : null;
+
+    if (blockedByMatch) {
+      if (blockedByFail) {
+        return new Response(JSON.stringify({ message: 'server error' }), { status: 500 });
+      }
+
+      return new Response(JSON.stringify(blockedBy[blockedByMatch[1]] ?? []), { status: 200 });
+    }
+
     if (options.method === undefined) {
       if (viewFail) {
         return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });

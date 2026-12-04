@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { runPair, seedQueue, setupParityTest, setupTempDirPair } from '../factories/queueParitySetup.js';
 import { expectParity } from '../utils/runCommand.js';
 
@@ -6,6 +8,20 @@ import { expectParity } from '../utils/runCommand.js';
  * anything other than `0` (rather than one exact value).
  */
 export const NON_ZERO = Symbol('NON_ZERO');
+
+/**
+ * Seeds `.claude/state/arcanum-config.json` (the local config tier) of a
+ * fixture directory — used to set `auto-fix-all.queue.blocked_policy`.
+ * @param {string} repoPath - the fixture directory's path.
+ * @param {object} config - the config object to write.
+ * @returns {Promise<void>} resolves once written.
+ */
+async function seedLocalConfig(repoPath, config) {
+  const file = path.join(repoPath, '.claude', 'state', 'arcanum-config.json');
+
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(config));
+}
 
 /**
  * Builds the fixtures for one queue parity case, normalized to
@@ -56,6 +72,9 @@ async function buildFixtures(github, env) {
  *   is prepended automatically.
  * @param {boolean} [options.fakeFetch] - whether to preload the
  *   fake-fetch module on the native side (see runPair).
+ * @param {object} [options.localConfig] - a local-tier config object
+ *   (`.claude/state/arcanum-config.json`) seeded on both sides, e.g. to
+ *   set `auto-fix-all.queue.blocked_policy`.
  * @param {number|symbol} options.expectedCode - the shell side's
  *   expected exit code, or `NON_ZERO` to only assert it isn't `0`.
  * @param {string} options.expectedStdout - the shell side's expected
@@ -73,6 +92,7 @@ export function itMatchesShellForQueueOp(description, {
   github = false,
   env = {},
   fakeFetch = false,
+  localConfig,
   expectedCode,
   expectedStdout,
   followUp
@@ -82,6 +102,10 @@ export function itMatchesShellForQueueOp(description, {
     const { shellRepoPath, nativeRepoPath } = fixtures;
 
     try {
+      if (localConfig) {
+        await Promise.all([seedLocalConfig(shellRepoPath, localConfig), seedLocalConfig(nativeRepoPath, localConfig)]);
+      }
+
       if (seed) {
         await Promise.all([seedQueue(shellRepoPath, seed), seedQueue(nativeRepoPath, seed)]);
       }
