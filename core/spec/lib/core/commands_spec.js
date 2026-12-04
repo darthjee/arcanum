@@ -61,6 +61,7 @@ const REPO_CONTEXT_COMMANDS = [
   'init-claude-write-label-config-add',
   'init-claude-write-label-config-remove',
   'init-claude-write-label-config-replace',
+  'issue-body-push',
   'issue-state',
   'list-agents',
   'monitor-issues-github-remove-tag',
