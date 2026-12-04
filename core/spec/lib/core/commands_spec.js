@@ -71,6 +71,7 @@ const REPO_CONTEXT_COMMANDS = [
   'resolve-and-fetch',
   'resolve-id-and-file',
   'resolve-plan-paths',
+  'issue-blockers',
   'spawn-issue',
   'spec-dialogue',
   'spec-resolve'
