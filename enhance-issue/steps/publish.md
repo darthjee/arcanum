@@ -39,16 +39,16 @@ Whenever a step below says "**fail with** `<step>`", stop the skill right there:
 ## 1. Update the issue and swap tags
 
 ```bash
-../scripts/github.sh update "$REPO_PATH" <id> "<Title>" <issue_file_path>
+../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> <issue_file_path> --title "<Title>"
 ```
 
-If `update` exits non-zero, **fail with** `Publish (update)` — no further label change happened. Otherwise run:
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `Publish (update)` — nothing was pushed and no further label change happened. Relay any `WARNING=` lines it printed to the user. Otherwise run:
 
 ```bash
 ../scripts/github.sh mark-created "$REPO_PATH" <id>
 ```
 
-> Resolve `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the script resolves the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. `mark-created` adds the `Created` label and removes `Idea`/`Writting`/`Enhancing`, if present — best-effort, it never blocks this step and is never a failure.
+> Resolve `../../arcanum/_lib/issue_body_push.sh` and `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the scripts resolve the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. `issue_body_push.sh` guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one. `mark-created` adds the `Created` label and removes `Idea`/`Writting`/`Enhancing`, if present — best-effort, it never blocks this step and is never a failure.
 
 Derive the **created change** from `mark-created`'s output:
 

@@ -397,6 +397,29 @@ if (mode === 'success') {
   globalThis.fetch = async (rawUrl) => (String(rawUrl).endsWith(`/issues/${id}`)
     ? new Response(JSON.stringify({ body }), { status: 200 })
     : new Response(JSON.stringify({ message: 'not found' }), { status: 404 }));
+} else if (mode === 'issue-body-push') {
+  // Drives `IssueBodyPush.js` (issue #964): `GET .../issues/<id>` for issue
+  // `FAKE_FETCH_ISSUE_ID` answers with body `FAKE_FETCH_ISSUE_BODY` (every
+  // other GET is a 404), and `PATCH .../issues/<id>` answers 200 after
+  // writing its JSON payload to `FAKE_FETCH_PATCH_FILE`, so a spec can
+  // assert exactly what was pushed (or that nothing was).
+  const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
+  const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
+  const patchFile = process.env.FAKE_FETCH_PATCH_FILE;
+
+  globalThis.fetch = async (rawUrl, options = {}) => {
+    if (!String(rawUrl).endsWith(`/issues/${id}`)) {
+      return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
+    }
+
+    if (options.method === 'PATCH') {
+      writeFileSync(patchFile, options.body);
+
+      return new Response('{}', { status: 200 });
+    }
+
+    return new Response(JSON.stringify({ body }), { status: 200 });
+  };
 } else if (mode === 'monitor-pr') {
   // Drives every REST/GraphQL call `PrMonitor.js`/`AutoMonitorPrMonitorPr.js`
   // make (issue #436): `GET /repos/{repo}/pulls/{prNumber}` (`getPrState`,

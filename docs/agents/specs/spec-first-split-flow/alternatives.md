@@ -30,7 +30,7 @@ Owning part: [guard.md](guard.md).
 
 | Option | Why it was rejected |
 | --- | --- |
-| Per-skill prompt instructions ("keep the pointer") | A rewrite that rebuilds the body drops the pointer silently, with zero errors. An instruction in a prompt cannot be tested and each of the four skills could drift. One parser shared with the resolver cannot drift. |
+| Per-skill prompt instructions ("keep the pointer") | A rewrite that rebuilds the body drops the pointer silently, with zero errors. An instruction in a prompt cannot be tested and each of the five covered body-push paths could drift. One parser shared with the resolver cannot drift. |
 
 **Policy.** Chosen: re-insert a dropped pointer, and refuse a changed one unless `--allow-pointer-change` is passed.
 

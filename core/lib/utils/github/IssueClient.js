@@ -137,10 +137,12 @@ class IssueClient {
   /**
    * Replaces issue `id`'s title and body (PATCH), mirroring
    * `github_issue_shell.sh`'s `cmd_update` — the response body is
-   * discarded.
+   * discarded. A `title` left `undefined` is omitted from the payload, so
+   * the issue's title is not touched.
    * @param {string} id - the issue id.
    * @param {object} fields - the new issue fields.
-   * @param {string} fields.title - the new issue title.
+   * @param {string} [fields.title] - the new issue title; omitted to keep
+   *   the current one.
    * @param {string} fields.body - the new issue body.
    * @returns {Promise<void>} resolves once updated.
    * @throws {Error} `Error: could not update issue #<id> on <repo>` on a
@@ -149,7 +151,7 @@ class IssueClient {
   async updateIssue(id, { title, body }) {
     await this._transport.repoRequest(({ repo }) => `/repos/${repo}/issues/${id}`, {
       method: 'PATCH',
-      body: { title, body },
+      body: title === undefined ? { body } : { title, body },
       message: ({ repo }) => `Error: could not update issue #${id} on ${repo}`
     });
   }

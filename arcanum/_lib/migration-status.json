@@ -86,5 +86,6 @@
   "init-claude-ensure-coauthor-policy": "docker",
   "next-step-prompt": "host-only",
   "auto-plan-issue-auto-next": "host-only",
-  "spec-resolve": "native"
+  "spec-resolve": "native",
+  "issue-body-push": "native"
 }
