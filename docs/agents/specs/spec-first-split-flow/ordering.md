@@ -28,11 +28,20 @@ Hub: [specs.md](specs.md)
 
 ## Queue entry
 
-`push-issue-to-queue` applies this rule:
+Queue entry is enforced by `queue.sh push` (reached through `push-issue-to-queue`) and by `queue.sh save` (reached through `/auto-fix-all <ids>`); both are entry paths. The skill keeps its Epic filter and a single queue call; the check lives where the lock and the queue write already are. For `save`, which overwrites the queue, "ahead" means earlier in the same `save`.
+
+The `auto-fix-all.queue.blocked_policy` key (`refuse` | `warn`, default `refuse`, tiers global and local) chooses what an unsatisfied blocker does at entry:
+
+- `refuse`: the id is not written, with the messages below.
+- `warn`: the id is written, and the same messages are printed prefixed with `warning: `.
+
+The key applies to queue entry only. The start gate (see [Pop time](#pop-time)) is not configurable and always fails closed.
+
+The rule:
 
 - A blocker is satisfied only when it is closed as `completed`.
 - An issue is accepted when every *open* blocker is already queued ahead of it, or comes earlier in the same push.
-- Otherwise the push is refused with `#<id> is blocked by #<b> — queue #<b> first`, the same way Epics are refused.
+- Otherwise the id is refused (under `refuse`) with `#<id> is blocked by #<b> — queue #<b> first`, the same way Epics are refused.
 - A blocker closed as not planned or as a duplicate still blocks. The id is refused with `#<id> is blocked by #<b>, closed as not planned`.
 - **Rationale:** this is stricter than GitHub's UI on purpose. An abandoned spec issue must not let implementation through.
 - A whole split can still be queued in order with one command.
@@ -51,7 +60,9 @@ Hub: [specs.md](specs.md)
 
 ## Pop time
 
-This applies to `auto-fix-all` at pop and to `auto-resolve-issue` on start:
+This applies to `auto-fix-all` before it spawns the per-issue pipeline and to `auto-resolve-issue` on start. `queue.sh pop` itself is outside `auto-fix-all.queue.blocked_policy` and is not changed: the gate is skill prose that calls `arcanum/_lib/issue_blockers.sh`.
+
+- **Open-PR skip:** the gate is skipped when the issue already has an open PR (a `pending` wakeup or a retry), so a blocker added mid-flight never kills in-progress work.
 
 - The same `completed`-only rule applies: a blocker that is open, or closed any other way, is unsatisfied.
 - If any blocker is unsatisfied (for example, the spec issue's PR was closed without merging, or the blocker was reopened), the item fails explicitly with `blocked by #<b>`. It leaves the queue, with no requeue and no retry.
