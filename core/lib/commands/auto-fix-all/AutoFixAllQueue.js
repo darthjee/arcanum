@@ -1,3 +1,5 @@
+import BlockedEntryCheck from '../../utils/queue/BlockedEntryCheck.js';
+import BlockerReport from '../../utils/issue/BlockerReport.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import IssueTagger from '../../utils/issue/IssueTagger.js';
 import Lock from '../../../../shared/lib/file/Lock.js';
@@ -62,6 +64,15 @@ class AutoFixAllQueue {
    *   `#_issueTagger`. A factory, not a pre-built instance, since the
    *   context-bound `IssueTagger` is rebuilt per call. Defaults to an
    *   `IssueTagger` built from the bundle's `context` and `issueClient`.
+   * @param {Function} [deps.blockerReaderFactory] - builds, from a
+   *   per-call `RepoContext` bundle, the object whose `read(id)` yields
+   *   `{ ok: true, blockers }` (the `BlockerReport.fromApi` entries of
+   *   the id's GitHub "blocked by" dependencies) or `{ ok: false }` on a
+   *   failed fetch. Defaults to one built on the bundle's `issueClient`.
+   * @param {Function} [deps.policyReader] - yields the
+   *   `auto-fix-all.queue.blocked_policy` value (`'refuse'` | `'warn'`,
+   *   defaulting to `'refuse'`). Defaults to a read through the
+   *   injected `RepoContext`'s config chain.
    * @param {number} [deps.pollIntervalMs] - `waitNext`'s poll interval,
    *   overridable for tests (defaults to the shell script's real 5s
    *   `sleep 5`).
@@ -77,6 +88,8 @@ class AutoFixAllQueue {
       context: bundle.context,
       issueClient: bundle.issueClient
     }),
+    blockerReaderFactory = AutoFixAllQueue.#defaultBlockerReader,
+    policyReader = () => AutoFixAllQueue.#readPolicy(repoContext),
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     sleepFn = defaultSleep
   } = {}) {
@@ -85,6 +98,8 @@ class AutoFixAllQueue {
     this._queueStore = queueStore ?? new QueueStore(this._repoContext);
     this._repoContextFactory = repoContextFactory;
     this._issueTaggerFactory = issueTaggerFactory;
+    this._blockerReaderFactory = blockerReaderFactory;
+    this._policyReader = policyReader;
     this._pollIntervalMs = pollIntervalMs;
     this._sleep = sleepFn;
   }
@@ -115,11 +130,109 @@ class AutoFixAllQueue {
       throw new Error('Error: save requires at least one ID');
     }
 
-    await this._queueStore.write(ids.map((id) => ({ id })));
+    const { policy, fetched } = await this._prefetch(ids);
+    const check = BlockedEntryCheck.evaluate({ ids, fetched, queued: [], policy });
 
-    process.stdout.write(`Queue saved: ${ids.join(' ')}\n`);
+    if (check.accepted.length > 0) {
+      await this._queueStore.write(check.accepted.map((id) => ({ id })));
+    }
 
-    await this._issueTagger().markEnqueued(ids);
+    this._report(check, 'Queue saved');
+
+    await this._markEnqueued(check.accepted);
+  }
+
+  /**
+   * Reads the policy and fetches every id's blockers — done before any
+   * lock is taken, so a slow GitHub call never holds the queue lock.
+   * @param {string[]} ids - the ids being entered, in order.
+   * @returns {Promise<{policy: string, fetched: Map<string, object>}>}
+   *   the policy and each id's fetch result.
+   */
+  async _prefetch(ids) {
+    const policy = await this._policyReader();
+    const fetched = await this._fetchBlockers(ids);
+
+    return { policy, fetched };
+  }
+
+  /**
+   * @param {string[]} ids - the ids to fetch blockers of.
+   * @returns {Promise<Map<string, {ok: boolean, blockers?: object[]}>>}
+   *   each id's blockers, or a failed fetch.
+   */
+  async _fetchBlockers(ids) {
+    const reader = this._blockerReaderFactory(
+      this._repoContextFactory.buildFromContext(this._repoContext)
+    );
+    const fetched = new Map();
+
+    for (const id of ids) {
+      fetched.set(id, await reader.read(id));
+    }
+
+    return fetched;
+  }
+
+  /**
+   * Prints the entry check's messages, then its summary line.
+   * @param {{accepted: string[], messages: string[]}} check - the
+   *   entry check's outcome.
+   * @param {string} label - `Pushed` or `Queue saved`.
+   */
+  _report({ accepted, messages }, label) {
+    for (const message of messages) {
+      process.stdout.write(`${message}\n`);
+    }
+
+    process.stdout.write(`${label}: ${accepted.join(' ')}\n`);
+  }
+
+  /**
+   * Best-effort tags the written ids as enqueued; a no-op when none were
+   * written.
+   * @param {string[]} accepted - the ids actually written.
+   * @returns {Promise<void>} resolves once tagged.
+   */
+  async _markEnqueued(accepted) {
+    if (accepted.length > 0) {
+      await this._issueTagger().markEnqueued(accepted);
+    }
+  }
+
+  /**
+   * @param {{issueClient: object, context: object}} bundle - the
+   *   per-call `RepoContext` bundle.
+   * @returns {{read: Function}} the default blocker reader.
+   */
+  static #defaultBlockerReader(bundle) {
+    return {
+      async read(id) {
+        try {
+          const { repo } = await bundle.context.resolveWithRef();
+          const blockers = await bundle.issueClient.getBlockedBy(id);
+
+          if (!Array.isArray(blockers)) {
+            return { ok: false };
+          }
+
+          return { ok: true, blockers: BlockerReport.fromApi(blockers, repo) };
+        } catch {
+          return { ok: false };
+        }
+      }
+    };
+  }
+
+  /**
+   * @param {object} repoContext - the target repo's context.
+   * @returns {Promise<string>} `warn` only when configured so; every
+   *   other value, or none, is `refuse`.
+   */
+  static async #readPolicy(repoContext) {
+    const value = await repoContext.readConfig('auto-fix-all', 'queue.blocked_policy');
+
+    return value === 'warn' ? 'warn' : 'refuse';
   }
 
   /**
@@ -188,23 +301,29 @@ class AutoFixAllQueue {
       throw new Error('Error: push requires at least one ID');
     }
 
+    const { policy, fetched } = await this._prefetch(ids);
     const lockFile = this._queueStore.lockFile();
+    let check;
 
     await this._lock.acquire(lockFile);
 
     try {
       const queue = await this._queueStore.read();
 
-      await this._queueStore.write(
-        [...queue, ...ids.map((id) => ({ id }))]
-      );
+      check = BlockedEntryCheck.evaluate({
+        ids, fetched, queued: queue.map((entry) => entry.id), policy
+      });
+
+      if (check.accepted.length > 0) {
+        await this._queueStore.write([...queue, ...check.accepted.map((id) => ({ id }))]);
+      }
     } finally {
       await this._lock.release(lockFile);
     }
 
-    process.stdout.write(`Pushed: ${ids.join(' ')}\n`);
+    this._report(check, 'Pushed');
 
-    await this._issueTagger().markEnqueued(ids);
+    await this._markEnqueued(check.accepted);
   }
 
   /**
