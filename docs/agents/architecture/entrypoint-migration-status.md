@@ -96,4 +96,5 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `resolve-id-and-file` | `docker` | #227 |
 | `resolve-plan-paths` | `docker` | #230 |
 | `spawn-issue` | `docker` | #230 |
+| `spec-dialogue` | `host-only` | #962 |
 | `spec-resolve` | `native` | #961 |
