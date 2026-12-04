@@ -79,6 +79,7 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `init-claude-write-label-config-add` | `docker` | #594 |
 | `init-claude-write-label-config-remove` | `docker` | #594 |
 | `init-claude-write-label-config-replace` | `docker` | #594 |
+| `issue-body-push` | `native` | #964 |
 | `issue-state` | `docker` | #230 |
 | `list-agents` | `docker` | #230 |
 | `monitor-issues-config-get` | `docker` | #586 |
