@@ -268,6 +268,130 @@ describe('auto-plan-issue-commit-plan parity (shell vs. native)', () => {
     });
   });
 
+  describe('--extra-path', () => {
+    const SPEC_A = 'docs/agents/specs/my-spec/specs.md';
+    const SPEC_B = 'docs/agents/specs/my-spec/dialogue.md';
+
+    /**
+     * Seed the two spec files an `--extra-path` invocation may stage.
+     * @param {string} repoPath - the fixture repo's local checkout path.
+     * @returns {Promise<void>} resolves once written.
+     */
+    const seedSpecs = async (repoPath) => {
+      await mkdir(path.join(repoPath, 'docs', 'agents', 'specs', 'my-spec'), { recursive: true });
+      await writeFile(path.join(repoPath, SPEC_A), '# Spec\n');
+      await writeFile(path.join(repoPath, SPEC_B), '# Dialogue\n');
+    };
+
+    /**
+     * @param {string} repoPath - the fixture repo's local checkout path.
+     * @returns {Promise<string>} the sorted file names of `HEAD`'s commit.
+     */
+    const committedFiles = async (repoPath) => (
+      await git(['show', '--name-only', '--format=', 'HEAD'], repoPath)
+    ).stdout;
+
+    /**
+     * Run shell and native against equivalent fixture repos.
+     * @param {string[]} extraArgs - the `--extra-path` arguments to append.
+     * @param {Function} check - `({ shell, native, shellRepo, nativeRepo, shellHead, nativeHead })` assertions.
+     * @returns {Promise<void>} resolves once the checks ran and the repos were cleaned.
+     */
+    const withBothSides = async (extraArgs, check) => {
+      const shellRepo = await createGitFixtureRepo();
+      const nativeRepo = await createGitFixtureRepo();
+
+      try {
+        await Promise.all([configureIdentity(shellRepo.repoPath), configureIdentity(nativeRepo.repoPath)]);
+        const [shellPlanDir, nativePlanDir] = await Promise.all([
+          createPlanDir(shellRepo.repoPath),
+          createPlanDir(nativeRepo.repoPath)
+        ]);
+        await Promise.all([seedSpecs(shellRepo.repoPath), seedSpecs(nativeRepo.repoPath)]);
+        const [shellHead, nativeHead] = await Promise.all([
+          git(['rev-parse', 'HEAD'], shellRepo.repoPath),
+          git(['rev-parse', 'HEAD'], nativeRepo.repoPath)
+        ]);
+
+        const shell = await runCommand(
+          [SHELL_SCRIPT, shellRepo.repoPath, shellPlanDir, ID, MODEL_NAME, MODEL_EMAIL, ...extraArgs],
+          shellRepo.repoPath
+        );
+        const native = await runCommand(
+          [
+            process.execPath, NATIVE_BIN, 'auto-plan-issue-commit-plan',
+            nativeRepo.repoPath, nativePlanDir, ID, MODEL_NAME, MODEL_EMAIL, ...extraArgs
+          ],
+          nativeRepo.repoPath
+        );
+
+        await check({
+          shell,
+          native,
+          shellRepo,
+          nativeRepo,
+          shellHead: shellHead.stdout,
+          nativeHead: nativeHead.stdout
+        });
+      } finally {
+        await Promise.all([shellRepo.cleanup(), nativeRepo.cleanup()]);
+      }
+    };
+
+    [
+      { title: 'one extra path', extraArgs: ['--extra-path', SPEC_A], files: [SPEC_A] },
+      {
+        title: 'two extra paths',
+        extraArgs: ['--extra-path', SPEC_A, '--extra-path', SPEC_B],
+        files: [SPEC_A, SPEC_B]
+      }
+    ].forEach(({ title, extraArgs, files }) => {
+      it(`commits ${title} together with the plan, identically on both sides`, async () => {
+        await withBothSides(extraArgs, async ({ shell, native, shellRepo, nativeRepo }) => {
+          expect(normalizeCommitHash(native.stdout)).toEqual(normalizeCommitHash(shell.stdout));
+          expect(native.code).toEqual(shell.code);
+          expect(shell.code).toEqual(0);
+
+          const [shellLog, nativeLog, shellFiles, nativeFiles] = await Promise.all([
+            git(['log', '-1', '--format=%s%n%n%b'], shellRepo.repoPath),
+            git(['log', '-1', '--format=%s%n%n%b'], nativeRepo.repoPath),
+            committedFiles(shellRepo.repoPath),
+            committedFiles(nativeRepo.repoPath)
+          ]);
+
+          expect(nativeLog.stdout).toEqual(shellLog.stdout);
+          expect(nativeFiles).toEqual(shellFiles);
+          expect(shellFiles).toContain('docs/agents/plans/999-some-plan/plan.md');
+          files.forEach((file) => expect(shellFiles).toContain(file));
+        });
+      });
+    });
+
+    [
+      { title: 'is outside docs/agents/specs/', extraArgs: ['--extra-path', 'docs/agents/plans/999-some-plan/plan.md'] },
+      { title: 'has a ".." segment', extraArgs: ['--extra-path', 'docs/agents/specs/../plans/999-some-plan/plan.md'] },
+      { title: 'is absolute', extraArgs: ['--extra-path', '/etc/hosts'] },
+      { title: 'does not exist', extraArgs: ['--extra-path', 'docs/agents/specs/my-spec/missing.md'] },
+      { title: 'is valid but follows an invalid one', extraArgs: ['--extra-path', '/etc/hosts', '--extra-path', SPEC_A] },
+      { title: 'is a flag without a value', extraArgs: ['--extra-path'] },
+      { title: 'is an unknown trailing argument', extraArgs: ['--bogus', 'x'] }
+    ].forEach(({ title, extraArgs }) => {
+      it(`rejects an extra argument that ${title} identically, staging and committing nothing`, async () => {
+        await withBothSides(extraArgs, async ({ shell, native, shellRepo, nativeRepo, shellHead, nativeHead }) => {
+          expect(native.stdout).toEqual(shell.stdout);
+          expect(native.code).toEqual(shell.code);
+          expect(shell.code).toEqual(1);
+          expect(shell.stdout).toEqual('');
+
+          for (const [repo, head] of [[shellRepo, shellHead], [nativeRepo, nativeHead]]) {
+            expect((await git(['rev-parse', 'HEAD'], repo.repoPath)).stdout).toEqual(head);
+            expect((await git(['diff', '--cached', '--name-only'], repo.repoPath)).stdout).toEqual('');
+          }
+        });
+      });
+    });
+  });
+
   describe('on a detached HEAD (refusal, issue #947)', () => {
     it('refuses identically on both sides, leaving HEAD, the index, the working tree and the remote untouched', async () => {
       const shellRepo = await createGitFixtureRepo();

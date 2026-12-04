@@ -2,6 +2,10 @@
 
 The goal is to understand the current state of the project well enough to write a complete, actionable plan — before deciding on the agent split or writing any plan file.
 
+## Start from the spec, when there is one
+
+If the "Resolve the spec" sub-step of [run.md](run.md) read a spec (hub and parts), begin the exploration from it: its parts name the modules, files and contracts involved, and it wins on technical detail. Only explore beyond it to confirm those references against the code and to fill what the spec leaves open. With no spec, skip this section.
+
 ## Read the architecture docs
 
 Look for architecture or structure documentation in the project. Common locations:

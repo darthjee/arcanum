@@ -23,4 +23,24 @@ Parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`, and 
 
      > Resolve both `../../arcanum/_lib/` scripts relative to this file's directory.
 - Read `ISSUE_FILE` to understand the issue.
-- If `PLAN_EXISTS=true`, read the existing plan file(s) in `PLAN_DIR` and skip directly to the "Present an overview" section in [write_and_confirm.md](write_and_confirm.md).
+- Run [Resolve the spec](#resolve-the-spec) below, on both the new-plan and the `PLAN_EXISTS=true` paths, before anything else.
+- If `PLAN_EXISTS=true`, read the existing plan file(s) in `PLAN_DIR` and skip directly to the "Present an overview" section in [write_and_confirm.md](write_and_confirm.md) (after [Resolve the spec](#resolve-the-spec)).
+
+## Resolve the spec
+
+Right after reading `ISSUE_FILE`, and before [identify_project_folder.md](identify_project_folder.md) or any question to the user, read [`../../discuss-issue/steps/spec_dialogue.md`](../../discuss-issue/steps/spec_dialogue.md) and follow it with `--context plan`. That step owns the options and the menu; this skill only acts on what it hands back:
+
+- **`ready`** (directly, or after `restore`, `fix`, `repoint` or `add_pointer`): read the `HUB=` file, then each `PART=` file in order, before identifying folders or asking anything. Relay any `WARNING=` lines to the user. Keep the hub path and the sections the plan relies on (see [Record the spec in the plan](write_and_confirm.md#record-the-spec-in-the-plan)).
+- **`none`**: continue unchanged.
+- **`CHOICE=proceed`**: continue without the spec. Write nothing anywhere.
+- **`CHOICE=abort`** (including a dismissal, exit `130`): take the declined exit. Release the working tree: `../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"`, then print the `declined` report (see [Closing report](write_and_confirm.md#closing-report)), naming the spec path in the summary, and relay it verbatim. No next-step offer:
+
+  ```bash
+  ../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill plan-issue --status declined --issue <id> \
+    --summary "Planning for issue #<id> stopped: the declared spec at <path> is not ready."
+  ```
+
+- **`CHOICE=write`**: take the declined exit the same way, but the summary gives the exact `PATH=` the dialogue handed back and tells the user to write and commit the spec there and re-run `/plan-issue <id>`. This skill never writes the spec.
+- **Exit `1`**: **fail with** `spec dialogue` (see [Failed exits](write_and_confirm.md#failed-exits)).
+
+**Restored files.** Remember every `RESTORED=<path>` line the dialogue printed: they are written but uncommitted, and [Commit and publish the plan](write_and_confirm.md#commit-and-publish-the-plan) commits them with the plan.
