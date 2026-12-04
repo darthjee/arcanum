@@ -1,6 +1,6 @@
 import GithubIssueService from '../../services/GithubIssueService.js';
+import GuardedIssueBodyPush from '../../services/GuardedIssueBodyPush.js';
 import Origin from '../../utils/git/Origin.js';
-import SpecPushGuard from '../../utils/spec-hub/SpecPushGuard.js';
 
 const USAGE = 'Usage: issue-body-push <repo_path> <issue_id> <body_file> '
   + '[--title <title>] [--allow-pointer-change]';
@@ -26,14 +26,17 @@ class IssueBodyPush {
    * @param {Origin} [deps.origin] - git-origin resolver.
    * @param {GithubIssueService} [deps.githubIssueService] - the issue
    *   client provider and body reader.
+   * @param {GuardedIssueBodyPush} [deps.guardedPush] - the fetch, guard
+   *   and PATCH service.
    */
   constructor(repoContext, {
     origin = new Origin(),
-    githubIssueService = new GithubIssueService({ origin })
+    githubIssueService = new GithubIssueService({ origin }),
+    guardedPush = new GuardedIssueBodyPush({ origin, githubIssueService })
   } = {}) {
     this._repoContext = repoContext;
-    this._origin = origin;
     this._githubIssueService = githubIssueService;
+    this._guardedPush = guardedPush;
   }
 
   /**
@@ -52,16 +55,9 @@ class IssueBodyPush {
     const options = IssueBodyPush.#parse(id, file, flags);
     const { repoPath } = this._repoContext;
     const newBody = await this._githubIssueService.readBody(file);
-    const client = this._githubIssueService.issueClient(repoPath);
-    const current = await client.getIssue(id);
-    const { body, status, warnings } = SpecPushGuard.check(
-      typeof current.body === 'string' ? current.body : '',
-      newBody,
-      { allowChange: options.allowChange }
+    const { repo, status, warnings } = await this._guardedPush.push(
+      repoPath, id, newBody, { allowChange: options.allowChange, title: options.title }
     );
-    const { repo } = await this._origin.resolve(repoPath);
-
-    await client.updateIssue(id, { title: options.title, body });
 
     const lines = [`Updated issue #${id} on ${repo}`, `POINTER=${status}`]
       .concat(warnings.map((warning) => `WARNING=${warning.replace(/[\r\n]/g, ' ')}`));

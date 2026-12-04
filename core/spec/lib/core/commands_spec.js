@@ -72,6 +72,7 @@ const REPO_CONTEXT_COMMANDS = [
   'resolve-id-and-file',
   'resolve-plan-paths',
   'spawn-issue',
+  'spec-dialogue',
   'spec-resolve'
 ];
 
