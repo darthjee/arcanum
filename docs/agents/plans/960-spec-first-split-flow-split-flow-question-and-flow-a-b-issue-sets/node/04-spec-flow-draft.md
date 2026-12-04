@@ -20,7 +20,7 @@ Spec:
 - `hub` accepting both hub shapes and rejecting `..`, an absolute path, a non-hub part and a non-canonical path;
 - `type` stamping, idempotence and a conflicting pointer;
 - a type that is wrong for the flow;
-- `check` passing and failing for Flow A and Flow B: an untyped draft, the wrong order, Flow B with no implementation issue, and Flow A with two implementation-split issues;
+- `check` passing and failing for Flow A and Flow B: an untyped draft, the wrong order, Flow B with no implementation issue, and Flow A with two `implementation_split` issues;
 - `check` returning ok for flow `none`.
 
 ## Files to Change

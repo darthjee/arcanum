@@ -4,7 +4,7 @@ In "1. Generate one local file per sub-issue":
 
 - **Flow A and Flow B:**
   - Generate the sub-issues in dependency order: generation, enhancements, then implementation-split (Flow A) or the implementations (Flow B), then fold. The count order then matches the dependency order.
-  - Write each body from the matching `../templates/<type>.tmpl.md`.
+  - Write each body from the matching `../templates/<type>.tmpl.md`. Types are the `SpecTypeLabels` keys: `generation`, `enhancement`, `implementation_split`, `implementation`, `fold`.
   - After each `create_sub_issue_file.sh` call, run `../scripts/spec_flow_draft.sh "$REPO_PATH" <id> type <FILE> <type>`. This records the type and stamps the pointer.
   - On exit `2`, report the reason and fix the draft or its type before going on.
 - **Flow C:** unchanged. No templates, no `type` calls.

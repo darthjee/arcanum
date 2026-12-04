@@ -14,8 +14,8 @@ You own the native side of every contract in [plan.md → Shared contracts](plan
 What you rely on:
 
 - the shims and `migration-status.json` entries from `scripter`;
-- the type-to-label map from #965;
-- the "blocked by" helper from #966.
+- `SpecTypeLabels` and `SpecTypeLabelApplier` from #965 (merged);
+- `IssueClient#getBlockedBy` from #966 (merged). You add `IssueClient#addBlockedBy` yourself, because #966 shipped no write.
 
 ## Steps
 
@@ -33,7 +33,7 @@ What you rely on:
 ## Notes
 
 - Step 01 must be its own first commit, made **before** any split code changes (`testing.md`, acceptance mapping #1).
-- Step 05 cannot be finished until #965 and #966 are merged. Write it against their real exports and do not stub label names.
+- #965 and #966 are merged. Write step 05 against their real exports and do not stub label names.
 - Reuse `SplitFlowConfig.js` (#959) for config resolution and its warnings. Do not re-implement them.
 - Reuse `SpecHubPointer.js` (#958) for every pointer operation (`format`, `insert`, `parse`, hub-shape validation).
-- Put the `OPTION=` equality check in a new shared example (for example `core/spec/support/sharedExamples/ttyFallbackOptions.js`), so the resolver dialogue (#962) can reuse it for the other half of spec #10.
+- Reuse the `OPTION=` equality check #962 already wrote: `core/spec/support/sharedExamples/noTtyOptionParity.js` (`registerNoTtyOptionParity`, `ttyChoices`, `fallbackOptions`). It was written to be reused by `spec_flow_prompt`. Extend its `LABEL_CHOICES` with the flow menu's labels, and do not create a second shared example.
