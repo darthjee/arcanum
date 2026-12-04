@@ -30,7 +30,7 @@ If no id was given, end with the closing report (Step 6) using `--status failed 
 
 ## Step 4 — Spawn the architect
 
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
+> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report and proceed to Step 5.
 
@@ -86,6 +86,10 @@ This is another point where you ask the user something. A specialist dispatch wa
 
 Deliberately no "do it yourself" option, same as `auto-fix-all`: that would recreate the exact behavior this outcome exists to prevent.
 
+### `OUTCOME=spec-blocked REASON="<reason>"`
+
+The plan step failed because the declared spec is not ready (`spec not ready: <reason> at <path>`) or diverges from the issue in scope (`spec scope divergence: <description>`). Ask the user nothing, do not retry and do not change any label. End with the closing report (Step 6) using `--status failed --summary "<reason>" --issue <id>`, so the reason, with the spec path, reaches the user.
+
 ### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
 
 This is the third point where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open. Ask with `AskUserQuestion`:
@@ -110,4 +114,4 @@ Relay its stdout to the user verbatim, as the last thing you print. Do not summa
 
 The `pending` reschedule in Step 5 is not an exit and prints no report.
 
-Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes.
+Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes. The `spec-blocked` outcome never asks anything.

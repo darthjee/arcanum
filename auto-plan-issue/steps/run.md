@@ -73,6 +73,8 @@ Reached only when `PLAN_EXISTS=false` (the "plan already exists" exit above plan
   - With `SPEC_PROCEED=true` in the invocation: continue without the spec, and keep this line for the plan's `## Notes`: "planned without the declared spec at `<path>` by user choice in discuss-issue".
   - Otherwise **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec not ready: <REASON> at <path>; <MESSAGE>`. Take `<path>` from the link in `SOURCE_LINE=`, `<REASON>` from `REASON=`, and `<MESSAGE>` from `MESSAGE=` (it already says "generation has not run yet" or names the deleting commit). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
+For both spec failures (`spec not ready:` and `spec scope divergence:`), pass the quoted summary to `finish_report.sh --summary` **exactly as written**, as the whole summary: do not wrap it in the usual `<step> failed: <short reason>.` form, because `auto-resolve-issue` recognises these failures by the prefix the summary starts with.
+
 ### The spec wins on detail
 
 When a spec was read, it is the source of technical detail for Steps 2 to 4. Where the spec and the issue differ on **detail**, follow the spec silently: never fail and never ask. Only a **scope** divergence fails the run: the spec requires work the issue excludes, or the issue asks for something the spec rules out. Then **fail with** `resolve spec`, with `--issue <id>` (see [Failed exits](#failed-exits)) and the summary `spec scope divergence: <one line describing the divergence>`. With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).

@@ -56,7 +56,7 @@ This check runs before every spawn, so re-invocations (`clear_context`, `pending
 
 Spawn:
 
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
+> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report, and proceed to Step 3.
 
@@ -123,6 +123,16 @@ This is another point in the pipeline where you ask the user something — a spe
 
 Deliberately no "do it yourself" option here — that would recreate the exact behavior this outcome exists to prevent. If it's ever wanted, it should be a separate, explicit decision made in the open by a human, not a default silently offered right back on every block.
 
+### `OUTCOME=spec-blocked REASON="<reason>"`
+
+The plan step failed because the declared spec is not ready (`spec not ready: <reason> at <path>`) or diverges from the issue in scope (`spec scope divergence: <description>`). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
+
+```bash
+scripts/queue.sh pop "$REPO_PATH"
+```
+
+and go back to Step 2. In Step 4's summary, list the id as `skipped (spec blocked)` with the reason and no PR URL.
+
 ### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
 
 This is the third point in the pipeline where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open.
@@ -141,6 +151,6 @@ The PR isn't at a terminal state yet — nothing to do until it is. Do **not** p
 
 ## Step 4 — Done
 
-This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
+This skill runs forever by design — Step 2 blocks and waits whenever the queue is empty instead of stopping, so issues pushed onto the queue later are still picked up. This step is reached either when the run is stopped externally (e.g. the user interrupts it) or when the queue emptied with `finish_on_empty_queue` on (Step 3 above): report a summary at that point, for each ID processed so far, of the final PR URL and outcome (merged/skipped). Ids skipped as Epics in Step 2 are listed as `skipped (Epic)` and have no PR URL; ids passed over for a spec failure are listed as `skipped (spec blocked)` with the reason and no PR URL. No separate message distinguishes the `finish_on_empty_queue` case from an externally-interrupted run.
 
-Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes.
+Do not ask for confirmation at any point except the three explicit questions above, for the `closed`, `blocked` and `ci-stuck` outcomes. The `spec-blocked` outcome never asks anything.

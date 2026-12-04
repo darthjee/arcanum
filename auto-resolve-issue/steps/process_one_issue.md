@@ -21,6 +21,12 @@ OUTCOME=blocked AGENT=<agent-name> ACTION=<description>
 or
 
 ```text
+OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"
+```
+
+or
+
+```text
 OUTCOME=pending PR_NUMBER=<n>
 ```
 
@@ -30,7 +36,7 @@ or
 OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<comma-separated names>"
 ```
 
-You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
+You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, passing a spec failure on without asking anything, asking the user what to do about stuck or timed-out CI, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
 
 Your invocation prompt also carries `REPO_PATH` (the target project's root, resolved once by the coordinator before spawning you) — thread it through explicitly as the leading argument to every script call below that resolves the GitHub repo, and pass it along unchanged into every nested `steps/run.md` you read directly (never re-resolve it from `pwd`).
 
@@ -63,7 +69,10 @@ scripts/github.sh add-tag "$REPO_PATH" <id> fetched
 
 Read [../../auto-plan-issue/steps/run.md](../../auto-plan-issue/steps/run.md) and follow all its steps for `<id>`, carrying `REPO_PATH` forward unchanged, **with `NESTED=true`**. Its final step commits the plan files — do not commit them again here. The nested run ends by returning a `FINISH_*` block instead of a report; do not relay or merge it, since the per-issue pipeline keeps its own `OUTCOME=...` protocol (see "Nested runs" in [Skill Finish](../../docs/agents/architecture/skill-finish.md#nested-runs)). You're already running as the architect; do not spawn another `Agent(architect)` for this — just follow the steps directly.
 
-If the block has `FINISH_STATUS=failed`, the plan step failed: stop processing this issue immediately and report `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` at the top level, the same way a blocked step is reported elsewhere in this file — do not swap the tags below and do not continue to Step 4.
+If the block has `FINISH_STATUS=failed`, the plan step failed: stop processing this issue immediately and do not swap the tags below and do not continue to Step 4. Report it at the top level, the same way a blocked step is reported elsewhere in this file:
+
+- If `FINISH_SUMMARY` starts with `spec not ready:` or `spec scope divergence:` (the declared spec is not ready, or the spec and the issue diverge in scope), report `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"`. This is a spec failure, not a blocked dispatch: the coordinator passes it on without asking anything. Leave the issue's tags as they are (the `fetched`/`working` swap has not happened).
+- Any other failure keeps `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"`.
 
 Otherwise, once that finishes, swap the `fetched` tag for `working` on the live GitHub issue, to signal implementation is starting:
 
