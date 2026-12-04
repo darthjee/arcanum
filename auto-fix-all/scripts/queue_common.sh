@@ -25,6 +25,13 @@ source "${QUEUE_COMMON_DIR}/../../arcanum/_lib/origin.sh"
 source "${QUEUE_COMMON_DIR}/../../arcanum/_lib/tags.sh"
 # shellcheck source=../../arcanum/_lib/tag_mutate.sh
 source "${QUEUE_COMMON_DIR}/../../arcanum/_lib/tag_mutate.sh"
+# shellcheck source=../../arcanum/_lib/config_chain.sh
+source "${QUEUE_COMMON_DIR}/../../arcanum/_lib/config_chain.sh"
+
+# issue_blockers.sh shim (native-only "issue-blockers" command): the single
+# place the "blocked by" satisfaction rule lives. The entry check below only
+# consumes its SATISFIED= verdicts.
+ISSUE_BLOCKERS_SH="${QUEUE_COMMON_DIR}/../../arcanum/_lib/issue_blockers.sh"
 
 # Reads the queue array from QUEUE_FILE, or "[]" if absent/empty.
 _read_queue() {
@@ -54,5 +61,128 @@ _mark_enqueued() {
       || echo "Warning: could not remove 'ready_for_work' tag from issue #$id on $repo_ref" >&2
     tag_mutate_remove_label "$id" "$repo_ref" created \
       || echo "Warning: could not remove 'created' tag from issue #$id on $repo_ref" >&2
+  done
+}
+
+# BLOCKERS_DIR / ACCEPTED_IDS are the state handed between _fetch_blockers and
+# _filter_blocked (and on to the push/save scripts).
+BLOCKERS_DIR=""
+ACCEPTED_IDS=()
+
+# _cleanup_blockers
+#   Removes the per-id blocker output _fetch_blockers stashed.
+_cleanup_blockers() {
+  [[ -n "$BLOCKERS_DIR" ]] && rm -rf "$BLOCKERS_DIR"
+  BLOCKERS_DIR=""
+  return 0
+}
+
+# _fetch_blockers <repo_path> <id...>
+#   Queue-entry check, step 1 (call it BEFORE _acquire_lock): runs
+#   issue_blockers.sh once per id and stashes the stdout under BLOCKERS_DIR
+#   (<id>.out). A fetch failure (exit != 0, or no STATUS=ok line) is stashed
+#   as <id>.failed instead — "no blockers" is never assumed for an unknown
+#   state. The reason issue_blockers.sh gives on stderr is passed through.
+_fetch_blockers() {
+  local repo_path="$1"
+  shift
+  BLOCKERS_DIR=$(mktemp -d)
+  trap _cleanup_blockers EXIT
+
+  local id out
+  for id in "$@"; do
+    if out=$("$ISSUE_BLOCKERS_SH" "$repo_path" "$id") \
+        && grep -qx 'STATUS=ok' <<<"$out"; then
+      printf '%s\n' "$out" > "${BLOCKERS_DIR}/${id}.out"
+    else
+      : > "${BLOCKERS_DIR}/${id}.failed"
+    fi
+  done
+}
+
+# _filter_blocked <repo_path> <push|save> <id...>
+#   Queue-entry check, step 2 (call it UNDER the lock for push): applies the
+#   auto-fix-all.queue.blocked_policy (refuse|warn, default refuse) to the
+#   blockers _fetch_blockers stashed, in the given id order, and sets
+#   ACCEPTED_IDS to the ids to write. Violation messages (prefixed with
+#   "warning: " under warn) and fetch-failure notes are printed to stdout.
+#
+#   An unsatisfied blocker is still fine for entry when it is open, same-repo
+#   and already ahead: in the queue (push only) or written earlier in this
+#   same call. The satisfaction rule itself is NOT re-implemented here — it
+#   comes from the SATISFIED= field of issue_blockers.sh.
+#
+#   Output must stay byte-identical to the native AutoFixAllQueue entry check.
+_filter_blocked() {
+  local repo_path="$1" mode="$2"
+  shift 2
+
+  local policy
+  policy=$(config_chain_read "$repo_path" auto-fix-all queue.blocked_policy)
+  policy="${policy//\"/}"
+  [[ "$policy" == "warn" ]] || policy="refuse"
+
+  # Space-delimited, so membership is a plain substring test on " <id> ".
+  local ahead=" "
+  if [[ "$mode" == "push" ]]; then
+    local queued
+    queued=$(_read_queue | jq -r '.[].id')
+    ahead=" $(printf '%s' "$queued" | tr '\n' ' ') "
+  fi
+
+  local line_re='^BLOCKER=([^ ]*) STATE=([^ ]*) REASON=([^ ]*) SATISFIED=(yes|no)$'
+  local id line b state reason msg violations n i
+  ACCEPTED_IDS=()
+
+  for id in "$@"; do
+    if [[ -f "${BLOCKERS_DIR}/${id}.failed" || ! -f "${BLOCKERS_DIR}/${id}.out" ]]; then
+      echo "could not fetch blockers of #${id}; pop time will check"
+      ACCEPTED_IDS[${#ACCEPTED_IDS[@]}]="$id"
+      ahead="${ahead}${id} "
+      continue
+    fi
+
+    violations=()
+    while IFS= read -r line; do
+      [[ "$line" =~ $line_re ]] || continue
+      [[ "${BASH_REMATCH[4]}" == "no" ]] || continue
+      b="${BASH_REMATCH[1]}"
+      state="${BASH_REMATCH[2]}"
+      reason="${BASH_REMATCH[3]}"
+
+      if [[ "$state" == "open" && "$b" != *"#"* && "$ahead" == *" ${b} "* ]]; then
+        continue
+      fi
+
+      if [[ "$state" == "open" && "$b" == *"#"* ]]; then
+        msg="#${id} is blocked by ${b}, which is outside this queue"
+      elif [[ "$state" == "closed" && -n "$reason" ]]; then
+        if [[ "$b" == *"#"* ]]; then
+          msg="#${id} is blocked by ${b}, closed as ${reason//_/ }"
+        else
+          msg="#${id} is blocked by #${b}, closed as ${reason//_/ }"
+        fi
+      elif [[ "$b" == *"#"* ]]; then
+        msg="#${id} is blocked by ${b} — queue ${b} first"
+      else
+        msg="#${id} is blocked by #${b} — queue #${b} first"
+      fi
+      violations[${#violations[@]}]="$msg"
+    done < "${BLOCKERS_DIR}/${id}.out"
+
+    n=${#violations[@]}
+    if [[ "$policy" == "warn" ]]; then
+      for ((i = 0; i < n; i++)); do
+        echo "warning: ${violations[i]}"
+      done
+    elif (( n > 0 )); then
+      for ((i = 0; i < n; i++)); do
+        echo "${violations[i]}"
+      done
+      continue
+    fi
+
+    ACCEPTED_IDS[${#ACCEPTED_IDS[@]}]="$id"
+    ahead="${ahead}${id} "
   done
 }
