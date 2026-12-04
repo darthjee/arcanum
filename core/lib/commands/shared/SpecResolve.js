@@ -1,18 +1,12 @@
 import GithubIssueService from '../../services/GithubIssueService.js';
-import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
+import SpecVerdict from '../../utils/spec-hub/SpecVerdict.js';
 
 const USAGE = 'Usage: spec-resolve <repo_path> <issue_id> [--json]';
 
 const ID_PATTERN = /^[0-9]+$/;
 
 const JSON_FLAG = '--json';
-
-/** How many characters of a commit sha the verdict shows. */
-const SHORT_SHA_LENGTH = 7;
-
-/** Separates the verdicts of several missing parts on the one `MESSAGE=` line. */
-const VERDICT_SEPARATOR = ' | ';
 
 /**
  * Native-only `spec-resolve` entrypoint: fetches an issue's live body from
@@ -86,91 +80,11 @@ class SpecResolve {
         ['REASON', result.reason],
         ['SOURCE_LINE', result.source_line],
         ...result.missing_parts.map((path) => ['MISSING_PART', path]),
-        ['MESSAGE', SpecResolve.#message(result, invalidDetail)]
+        ['MESSAGE', SpecVerdict.message(result, invalidDetail)]
       );
     }
 
     return lines.concat(result.warnings.map((warning) => ['WARNING', warning]));
-  }
-
-  /**
-   * The one-line verdict of a `not_ready` result.
-   * @param {object} result - the resolver's result.
-   * @param {(string|null)} invalidDetail - what made the pointer invalid.
-   * @returns {string} the verdict.
-   */
-  static #message(result, invalidDetail) {
-    if (result.reason === 'invalid') {
-      const path = result.hub ?? SpecResolve.#declaredValue(result.source_line);
-
-      return `${SpecResolve.#claim(path)} it is invalid: ${invalidDetail}`;
-    }
-
-    return result.missing_parts
-      .map((path) => `${SpecResolve.#claim(path)} ${SpecResolve.#verdict(result.evidence[path])}`)
-      .join(VERDICT_SEPARATOR);
-  }
-
-  /**
-   * The contradiction every verdict opens with.
-   * @param {string} path - the declared or missing path.
-   * @returns {string} the opening.
-   */
-  static #claim(path) {
-    return `the issue declares a spec at \`${path}\` and`;
-  }
-
-  /**
-   * What an invalid pointer line declares: its link text when it has one,
-   * otherwise the whole value.
-   * @param {string} sourceLine - the raw pointer line.
-   * @returns {string} the declared value.
-   */
-  static #declaredValue(sourceLine) {
-    const { match } = SpecHubPointer.parse(sourceLine);
-
-    return match.text ?? match.normalized.replace(/^\*\*Spec hub:\*\*\s*/, '');
-  }
-
-  /**
-   * The evidence of one missing path, in words.
-   * @param {{history: string, commit: (string|null), renamed_to: (string|null),
-   *   folded_into: Array<{file: string}>}} evidence - the path's evidence.
-   * @returns {string} the verdict.
-   */
-  static #verdict({ history, commit, renamed_to: renamedTo, folded_into: foldedInto }) {
-    const verdicts = [SpecResolve.#historyVerdict(history, commit, renamedTo)];
-
-    if (foldedInto.length > 0) {
-      const files = [...new Set(foldedInto.map(({ file }) => `\`${file}\``))];
-
-      verdicts.push(`content folded into ${files.join(', ')}`);
-    }
-
-    return verdicts.join('; ');
-  }
-
-  /**
-   * The history of a missing path, in words.
-   * @param {string} history - `none`, `deleted` or `unknown`.
-   * @param {(string|null)} commit - the deleting commit.
-   * @param {(string|null)} renamedTo - the new hub path.
-   * @returns {string} the wording.
-   */
-  static #historyVerdict(history, commit, renamedTo) {
-    if (renamedTo) {
-      return `it was renamed to \`${renamedTo}\``;
-    }
-
-    if (history === 'deleted') {
-      return `it was deleted in \`${commit.slice(0, SHORT_SHA_LENGTH)}\``;
-    }
-
-    if (history === 'none') {
-      return 'it does not exist; spec generation has not run yet';
-    }
-
-    return 'it does not exist; its history is unavailable';
   }
 }
 
