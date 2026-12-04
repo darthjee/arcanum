@@ -49,11 +49,13 @@ Model `plan.md` after this structure (adapt sections as needed):
 
 ## Context
 <Relevant background from the issue description>
+<Spec lines, only when a spec was read>
 
 ## Implementation Steps
 
 ### Step 1 — <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ### Step 2 — <Name>
 <Description of what to do and why>
@@ -63,13 +65,14 @@ Model `plan.md` after this structure (adapt sections as needed):
 
 ## Notes
 - <Any caveats, risks, open questions, or unknowns>
+- <Resolver warnings and the "planned without the spec" line, when they apply>
 ```
 
 If splitting into multiple files, `plan.md` should serve as the index with links to the other files. This is the same judgment call `auto-plan-issue` makes for a genuinely large plan, and is independent of the step split below.
 
 ### Record the spec in the plan
 
-When a spec was read, record it in the plan so the implementer knows to read it: the shared rule is in [`auto-plan-issue/steps/write_plan.md`](../../auto-plan-issue/steps/write_plan.md#record-the-spec). Carry any `WARNING=` lines, and a "planned without the declared spec" note after `proceed`, into `## Notes`.
+When a spec was read, record it in the plan so the implementer knows to read it: the shared rule, with the exact lines (`Spec:` link, "The spec wins on technical detail; the issue on scope.", per-step "Relies on:"), is in [`auto-plan-issue/steps/write_plan.md`](../../auto-plan-issue/steps/write_plan.md#record-the-spec), and the `<Spec lines>` placeholders in the template above and in the per-step file shape follow it. Carry any `WARNING=` lines, and a "planned without the declared spec" note after `proceed`, into `## Notes`.
 
 ### Splitting steps into their own files
 
@@ -97,6 +100,7 @@ Each step file, `plan/<NN>-<slug>.md` (or `<agent-name>/<NN>-<slug>.md` when the
 ```markdown
 # <Name>
 <Description of what to do and why>
+<Relies on: the spec sections this step needs, only when a spec was read>
 
 ## Files to Change
 - `path/to/file.ext` — <what changes and why>
