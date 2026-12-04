@@ -18,7 +18,8 @@
  *     native-only `arcanum-create-issue-start` / `-publish` pair, on the
  *     `arcanum-split-issue-*` and `auto-fix-all-*` lifecycle commands
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
- *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on
+ *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on `issue-blockers`
+ *     (native-only), on
  *     `spec-dialogue` (host-only, native-only), on `issue-body-push`,
  *     on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
@@ -500,6 +501,7 @@ export const COMMANDS = {
     method: 'run',
     context: 'repo'
   },
+  'issue-blockers': { module: 'commands/shared/IssueBlockers.js', method: 'run', context: 'repo' },
   'spawn-issue': { module: 'commands/shared/SpawnIssue.js', method: 'run', context: 'repo' },
   'spec-dialogue': { module: 'commands/shared/SpecDialogue.js', method: 'run', context: 'repo' },
   'spec-resolve': { module: 'commands/shared/SpecResolve.js', method: 'run', context: 'repo' }
