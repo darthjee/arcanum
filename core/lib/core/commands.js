@@ -19,7 +19,7 @@
  *     `arcanum-split-issue-*` and `auto-fix-all-*` lifecycle commands
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
  *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on
- *     `auto-fix-issue-commit-change`,
+ *     `issue-body-push`, on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
  *     the `auto-fix-issue-github-*` family (info / pr-create / pr-view /
@@ -442,6 +442,7 @@ export const COMMANDS = {
     context: 'repo',
     validateRepoPath: false
   },
+  'issue-body-push': { module: 'commands/shared/IssueBodyPush.js', method: 'run', context: 'repo' },
   'issue-state': {
     module: 'commands/shared/IssueState.js',
     method: 'run',

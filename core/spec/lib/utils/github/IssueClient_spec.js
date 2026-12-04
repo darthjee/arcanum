@@ -244,6 +244,17 @@ describe('IssueClient', () => {
     });
   });
 
+  describe('#updateIssue without a title', () => {
+    it('omits the title from the PATCH payload', async () => {
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true });
+      const client = newClient(fetchFn);
+
+      await client.updateIssue('10', { body: 'New body' });
+
+      expect(fetchFn.calls.mostRecent().args[1].body).toEqual(JSON.stringify({ body: 'New body' }));
+    });
+  });
+
   describe('#postComment', () => {
     it('POSTs the comment body with the auth + content-type headers', async () => {
       const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true });
