@@ -139,6 +139,14 @@
       "description": "Stop auto-fix-all when its queue is empty"
     },
     {
+      "key": "auto-fix-all.queue.blocked_policy",
+      "type": "enum",
+      "values": ["refuse", "warn"],
+      "tiers": ["global", "local"],
+      "default": "refuse",
+      "description": "How auto-fix-all queue entry handles an id with an unsatisfied blocker"
+    },
+    {
       "key": "monitor-issues.clear_context",
       "type": "boolean",
       "tiers": ["global", "local"],
