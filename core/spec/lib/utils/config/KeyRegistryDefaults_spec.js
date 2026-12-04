@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { DEFAULT_BLOCKED_POLICY } from '../../../../lib/commands/auto-fix-all/AutoFixAllQueue.js';
 import NextStepPrompt from '../../../../lib/commands/shared/NextStepPrompt.js';
 import { DEFAULT_ERROR_SLEEP_TIME, DEFAULT_MAX_RETRY_COUNT } from '../../../../lib/commands/shared/SpawnIssue.js';
 import { DEFAULT_VALUE as BOOLEAN_KEY_DEFAULT } from '../../../../lib/utils/config/BooleanKeyConfig.js';
@@ -93,6 +94,7 @@ describe('keys.json defaults drift', () => {
       new RepoConfig(createRepoContextMock({ repoPath })).getCiTimeoutMinutes(),
     'auto-fix-all.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'auto-fix-all.finish_on_empty_queue': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
+    'auto-fix-all.queue.blocked_policy': async () => DEFAULT_BLOCKED_POLICY,
     'monitor-issues.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'plan-issues.max-retry-count': async () => DEFAULT_MAX_RETRY_COUNT,
     'plan-issues.error-sleep-time': async () => DEFAULT_ERROR_SLEEP_TIME,

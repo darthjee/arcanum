@@ -8,6 +8,9 @@ import RepoContextFactory from '../../context/RepoContextFactory.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 5000;
 
+/** `auto-fix-all.queue.blocked_policy`'s fallback, checked against keys.json by the defaults drift spec. */
+export const DEFAULT_BLOCKED_POLICY = 'refuse';
+
 /**
  * Sleep for `ms` milliseconds, overridable for tests — same
  * injectable-sleep precedent as `Lock.js`'s `sleepMs` option and
@@ -232,7 +235,7 @@ class AutoFixAllQueue {
   static async #readPolicy(repoContext) {
     const value = await repoContext.readConfig('auto-fix-all', 'queue.blocked_policy');
 
-    return value === 'warn' ? 'warn' : 'refuse';
+    return value === 'warn' ? 'warn' : DEFAULT_BLOCKED_POLICY;
   }
 
   /**
