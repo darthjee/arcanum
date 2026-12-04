@@ -82,12 +82,14 @@ Skip this step if "Mint the GitHub issue if needed" above already ran — the bo
 Otherwise, run:
 
 ```bash
-scripts/github.sh update "$REPO_PATH" <ID> "<Title>" <FILE>
+../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <ID> <FILE> --title "<Title>"
 ```
 
-`$REPO_PATH` is the target project's root, threaded through from Step 1 of [run.md](run.md) — the script requires it explicitly rather than resolving the GitHub domain/repository from ambient `git remote get-url origin`. The body is read directly from the saved issue file via `--body-file`.
+> Resolve `../arcanum/_lib/issue_body_push.sh` relative to the `auto-new-issue` skill folder.
 
-If it exits non-zero, **fail with** `github.sh update` (with `--issue <ID>`).
+`$REPO_PATH` is the target project's root, threaded through from Step 1 of [run.md](run.md) — the script requires it explicitly rather than resolving the GitHub domain/repository from ambient `git remote get-url origin`. The body is read directly from the saved issue file. The script also guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one.
+
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `issue_body_push.sh` (with `--issue <ID>`). Log any `WARNING=` lines it printed.
 
 ## Success report
 

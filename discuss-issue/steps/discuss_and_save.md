@@ -12,6 +12,8 @@ By the time this step runs, [extract_id_and_name.md](extract_id_and_name.md) has
 
 Based on the fetched/existing content, draft the section bodies (Description, Problem, Expected Behavior, Solution, Benefits — only the ones that are relevant) and render them to `FILE` by following [issue_template.md](issue_template.md). **Always write the file content in English**, translating if the fetched content was in another language.
 
+If the fetched content has a `**Spec hub:**` line, keep it verbatim as the first line of the `<description_section>` argument, before `## Description`, so it lands on the first line after the H1. The push guard in "Push to GitHub" re-inserts a dropped pointer, but keeping it is expected.
+
 ## 3. Spawn specialist agents as needed
 
 You (the architect) handle the issue evaluation yourself by default. Before drafting clarifying questions, consider whether deeper context would sharpen them. If the issue plausibly touches existing code, behavior, or constraints you cannot judge from the description alone, spawn specialist agents to investigate. This step is optional: skip it when the issue is simple enough that the description is already self-contained.
@@ -116,16 +118,16 @@ Whenever a step below says "**fail with** `<step>`", stop the skill right there:
 Run:
 
 ```bash
-../scripts/github.sh update "$REPO_PATH" <id> "<Title>" <issue_file_path>
+../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> <issue_file_path> --title "<Title>"
 ```
 
-If `update` exits non-zero, **fail with** `Push to GitHub (update)` — no label change happened. Otherwise run:
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `Push to GitHub (update)` — nothing was pushed and no label change happened. Relay any `WARNING=` lines it printed to the user. Otherwise run:
 
 ```bash
 ../scripts/github.sh mark-refined "$REPO_PATH" <id>
 ```
 
-> Resolve `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the script resolves the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. The body is read directly from file via `--body-file`/`cat`, avoiding quoting issues with multi-line content. `mark-refined` adds the `Refined` label and removes `Created`/`Idea`/`Writting`, if present — best-effort, it never blocks this step and is never a failure.
+> Resolve `../../arcanum/_lib/issue_body_push.sh` and `../scripts/github.sh` relative to this file's directory. `$REPO_PATH` (resolved once at the top of [SKILL.md](../SKILL.md)) is a required leading argument — the scripts resolve the GitHub domain and repository from it explicitly, rather than from ambient `git remote get-url origin`. `issue_body_push.sh` reads the body directly from the file, avoiding quoting issues with multi-line content, and guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one. `mark-refined` adds the `Refined` label and removes `Created`/`Idea`/`Writting`, if present — best-effort, it never blocks this step and is never a failure.
 
 Derive the **refine change** from `mark-refined`'s output:
 

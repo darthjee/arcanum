@@ -37,15 +37,17 @@ For the id popped in Step 1, record its outcome as you go. Step 3 builds the clo
 
    If this fails, log the failure and move on to the next id (back to Step 1) — do not retry and do not re-push to the queue (see the note at the end of this step for why).
 
-2. **Draft the rewritten body.** Apply the same judgment `discuss-issue/steps/discuss_and_save.md` step 2 uses — draft Description/Problem/Expected Behavior/Solution/Benefits sections (only the ones relevant to this issue) from the current content — but fully autonomous: skip any clarifying questions and skip the "Did I comprehend the issue?" loop entirely. Always write in English, translating if the fetched content is in another language.
+2. **Draft the rewritten body.** Apply the same judgment `discuss-issue/steps/discuss_and_save.md` step 2 uses — draft Description/Problem/Expected Behavior/Solution/Benefits sections (only the ones relevant to this issue) from the current content — but fully autonomous: skip any clarifying questions and skip the "Did I comprehend the issue?" loop entirely. Always write in English, translating if the fetched content is in another language. If the fetched body has a `**Spec hub:**` line, keep it verbatim at the top of the body: the push guard in sub-step 3 re-inserts a dropped pointer, but keeping it is expected.
 
 3. **Push the rewritten body.** Write the drafted body to a temp file, then:
 
    ```bash
-   gh issue edit <id> --body-file <tmpfile>
+   ../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> <tmpfile>
    ```
 
-   This is a one-off, low-reuse call — call `gh` directly rather than adding a wrapper command. If this fails, log the failure and move on to the next id (back to Step 1) — do not remove the tag (next sub-step) if the push failed, and do not re-push to the queue.
+   > Resolve `../arcanum/_lib/issue_body_push.sh` relative to the `auto-rewrite-issue` skill folder. It guards the issue's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one. Log any `WARNING=` lines it printed.
+
+   If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), log the failure and move on to the next id (back to Step 1) — do not remove the tag (next sub-step) if the push failed, and do not re-push to the queue.
 
 4. **Remove the `created` tag.**
 

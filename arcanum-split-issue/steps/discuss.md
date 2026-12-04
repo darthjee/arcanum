@@ -10,7 +10,7 @@ Hold an open dialogue with the user about how to break this issue into sub-issue
 
 If a part of the work needs a design that no spec covers yet, propose a dedicated "write the spec" sub-issue (sequenced first) rather than having the split author the spec itself.
 
-As the discussion progresses, append the outcome to `FILE` (the local issue draft from [fetch.md](fetch.md)) — add or update a section capturing what was decided (e.g. a `## Split` section listing the agreed sub-issues and the rationale behind the split). Always write in English, translating if the conversation was in another language.
+As the discussion progresses, append the outcome to `FILE` (the local issue draft from [fetch.md](fetch.md)) — add or update a section capturing what was decided (e.g. a `## Split` section listing the agreed sub-issues and the rationale behind the split). Always write in English, translating if the conversation was in another language. If `FILE` has a `**Spec hub:**` line, keep it verbatim at the top of the body: the push guard in step 3 re-inserts a dropped pointer, but keeping it is expected.
 
 Keep discussing until the user says they're satisfied with the split overall.
 
@@ -19,11 +19,11 @@ Keep discussing until the user says they're satisfied with the split overall.
 Once satisfied, push the current state of `FILE` to the live GitHub issue immediately — before generating any sub-issue file — so the discussion is preserved even if a later step fails:
 
 ```bash
-../scripts/github.sh update "$REPO_PATH" <id> "<Title>" <issue_file_path>
+../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> <issue_file_path> --title "<Title>"
 ```
 
-> Resolve `../scripts/github.sh` relative to this file's directory.
+> Resolve `../../arcanum/_lib/issue_body_push.sh` relative to this file's directory. It guards the parent's `**Spec hub:**` pointer: it re-inserts a dropped pointer and refuses a changed one. Relay any `WARNING=` lines it printed to the user.
 
-If `update` exits non-zero, **fail with** `Publish parent draft` (see [push.md](push.md#failed-exits)), passing `--label-change <planning change>` if [fetch.md](fetch.md) derived one. No sub-issue has been created yet, so pass no `--sub-issue`.
+If it exits non-zero (a refused pointer change, a failed fetch of the current body, or a failed push), **fail with** `Publish parent draft` (see [push.md](push.md#failed-exits)), passing `--label-change <planning change>` if [fetch.md](fetch.md) derived one. No sub-issue has been created yet, so pass no `--sub-issue`.
 
 Otherwise, proceed to [split.md](split.md).

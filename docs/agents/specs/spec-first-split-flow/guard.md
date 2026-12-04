@@ -10,17 +10,18 @@ The verdict depends on the pointer being present, so the greatest risk to this f
 
 ## Covered skills
 
-Four skills rewrite an existing issue body, and the guard binds all of them:
+Five body-push paths rewrite an existing issue body, and the guard binds all of them:
 
 - `discuss-issue`: redrafts the sections.
 - `enhance-issue`: publish.
 - `auto-new-issue`: syncs the body from the local file.
 - `auto-rewrite-issue`: the autonomous rewrite.
+- `arcanum-split-issue`: the parent republish (`steps/discuss.md` step 3), which rewrites the parent issue's body.
 
 Not covered:
 
 - `monitor-issues` never pushes a body. It only queues ids for `auto-rewrite-issue`.
-- `arcanum-split-issue` and `arcanum-create-issue` create bodies rather than rewrite them. The exception is the spec-driven split's updates to the implementation-split issue's body, which go through the guard (see [reentrancy.md](reentrancy.md)).
+- `arcanum-split-issue`'s sub-issue creation and `arcanum-create-issue` create bodies rather than rewrite them. The exception is the spec-driven split's updates to the implementation-split issue's body, which go through the guard (see [reentrancy.md](reentrancy.md)).
 
 ## Mechanism
 
