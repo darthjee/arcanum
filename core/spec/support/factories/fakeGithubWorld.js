@@ -14,11 +14,18 @@ const DB_ID_OFFSET = 5000;
  *   that already exist, by blocked issue number.
  * @param {number[]} [opts.failDependencyFor] - blocked issue numbers whose
  *   dependency POSTs answer `500`; edit the array to stop the failure.
+ * @param {{[number: number]: object}} [opts.issueData] - what `GET
+ *   /issues/<n>` (and a blocker listing) reports about existing issues:
+ *   `{ title, body, state, state_reason, labels: string[], repository }`.
+ * @param {{[number: number]: number}} [opts.parents] - the parent issue
+ *   number of each issue (`GET /issues/<n>/parent`; `404` when absent).
  * @param {number} [opts.firstId] - the first number a created issue gets.
  * @returns {object} the world: `fetchFn`, `execFileAsync`, `calls`,
  *   `issues`, `blockers`, `dependencyPosts`, `labelAdds`, `labels`.
  */
-export function createFakeGithubWorld({ labels = [], blockers = {}, failDependencyFor = [], firstId = 101 } = {}) {
+export function createFakeGithubWorld({
+  labels = [], blockers = {}, failDependencyFor = [], firstId = 101, issueData = {}, parents = {}
+} = {}) {
   const world = {
     calls: [],
     issues: [],
@@ -26,7 +33,9 @@ export function createFakeGithubWorld({ labels = [], blockers = {}, failDependen
     blockers: new Map(Object.entries(blockers).map(([blocked, list]) => [Number(blocked), new Set(list)])),
     dependencyPosts: [],
     labelAdds: [],
-    failDependencyFor
+    failDependencyFor,
+    issueData,
+    parents
   };
   let nextId = firstId;
 
@@ -65,24 +74,49 @@ function respond(world, { method, url, body }, createIssue) {
   const reply = (payload, status = 200) => ({ ok: status < 300, status, json: async () => payload });
   const dependency = /^\/issues\/(\d+)\/dependencies\/blocked_by/.exec(url);
   const issue = /^\/issues\/(\d+)$/.exec(url);
+  const parent = /^\/issues\/(\d+)\/parent$/.exec(url);
 
   if (method === 'POST' && url === '/issues') {
     return reply(createIssue(), 201);
   }
 
   if (dependency && method === 'GET') {
-    return reply([...(world.blockers.get(Number(dependency[1])) ?? [])].map((number) => ({ number })));
+    return reply([...(world.blockers.get(Number(dependency[1])) ?? [])].map((number) => ({
+      number, ...issueJson(world, number)
+    })));
   }
 
   if (dependency && method === 'POST') {
     return postDependency(world, Number(dependency[1]), body.issue_id - DB_ID_OFFSET, reply);
   }
 
+  if (parent && method === 'GET') {
+    const number = world.parents[Number(parent[1])];
+
+    return number === undefined ? reply({ message: 'not found' }, 404) : reply({ number, ...issueJson(world, number) });
+  }
+
   if (issue && method === 'GET') {
-    return reply({ id: DB_ID_OFFSET + Number(issue[1]), number: Number(issue[1]) });
+    return reply({ id: DB_ID_OFFSET + Number(issue[1]), number: Number(issue[1]), ...issueJson(world, issue[1]) });
   }
 
   return reply({ message: 'not found' }, 404);
+}
+
+/**
+ * @param {object} world - the fake world.
+ * @param {number|string} number - the issue number.
+ * @returns {object} the configured fields of the issue in the API's shape
+ *   (labels as `{name}` objects, `repository.full_name`), `{}` when none.
+ */
+function issueJson(world, number) {
+  const { labels, repository, ...rest } = world.issueData[Number(number)] ?? {};
+
+  return {
+    ...rest,
+    ...(labels === undefined ? {} : { labels: labels.map((name) => ({ name })) }),
+    ...(repository === undefined ? {} : { repository: { full_name: repository } })
+  };
 }
 
 /**

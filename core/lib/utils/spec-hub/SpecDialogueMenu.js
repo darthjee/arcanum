@@ -8,6 +8,14 @@ const CONTROL_PATTERN = /[\u0000-\u001f\u007f-\u009f]/g;
 /** Newlines, which must become spaces rather than vanish. */
 const NEWLINE_PATTERN = /[\r\n]+/g;
 
+/** Whole terminal escape sequences: OSC (string terminated), CSI, then any other two-byte escape. */
+// eslint-disable-next-line no-control-regex
+const ESCAPE_SEQUENCE_PATTERN = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|\u001b\[[0-?]*[ -/]*[@-~]?|\u001b[ -~]?/g;
+
+/** Controls other than newline, which a multi-line block keeps. */
+// eslint-disable-next-line no-control-regex
+const BLOCK_CONTROL_PATTERN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
+
 /** What the implementation-split anomaly says. */
 const ANOMALY_MESSAGE = 'the issue is an implementation-split issue and declares no spec hub pointer';
 
@@ -45,6 +53,22 @@ class SpecDialogueMenu {
    */
   static clean(value) {
     return String(value).replace(NEWLINE_PATTERN, ' ').replace(CONTROL_PATTERN, '');
+  }
+
+  /**
+   * Like `clean`, for a multi-line block of untrusted text: whole terminal
+   * escape sequences are removed (not just their ESC byte), tabs become
+   * spaces, line endings are normalized to `\n`, and every other control
+   * character is stripped. Newlines are kept.
+   * @param {unknown} value - an issue-derived value.
+   * @returns {string} the safe block.
+   */
+  static cleanBlock(value) {
+    return String(value)
+      .replace(/\r\n?/g, '\n')
+      .replace(ESCAPE_SEQUENCE_PATTERN, '')
+      .replace(/\t/g, ' ')
+      .replace(BLOCK_CONTROL_PATTERN, '');
   }
 
   /**

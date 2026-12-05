@@ -336,7 +336,9 @@ class SplitManifest {
    * second call with the same mode and hub changes nothing, so a resumed
    * split keeps its drafts' types, coverage and edges.
    * @param {string} mode - `pointer_copy` or `spec_driven`.
-   * @param {string} hubPath - the repo-relative hub path.
+   * @param {(string|null)} hubPath - the repo-relative hub path, or
+   *   `null` when the issue's pointer is present but invalid (the gate
+   *   then reports it).
    * @returns {Promise<void>} resolves once written.
    * @throws {Error} with code `INVALID` for an unknown mode or invalid hub.
    */
@@ -346,7 +348,9 @@ class SplitManifest {
     }
 
     try {
-      SpecHubPointer.format(hubPath);
+      if (hubPath !== null) {
+        SpecHubPointer.format(hubPath);
+      }
     } catch (error) {
       throw manifestError(error.message, MANIFEST_ERROR.INVALID);
     }

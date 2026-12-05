@@ -275,6 +275,13 @@ describe('SplitManifest', () => {
       expect((await manifest.read()).types).toEqual({});
     });
 
+    it('records a null hub for an invalid pointer', async () => {
+      await manifest.setMode('spec_driven', null);
+
+      expect((await manifest.read()).hub).toBeNull();
+      expect((await manifest.read()).mode).toEqual('spec_driven');
+    });
+
     it('rejects an unknown mode and an invalid hub', async () => {
       expect((await captureRejection(manifest.setMode('x', HUB))).code).toEqual(MANIFEST_ERROR.INVALID);
       expect((await captureRejection(manifest.setMode('spec_driven', 'docs/x.md'))).code)
