@@ -44,11 +44,26 @@ On confirmation from [split.md](split.md), push every generated sub-issue file t
 
 > Resolve `../scripts/push_sub_issues.sh` relative to this file's directory. Iterates every `docs/agents/issues/<id>_*` file in ascending count order, creating each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship, and tracking each new id in `.claude/state/issue-<id>.json["sub-issues"]`.
 
+## Link the sub-issues
+
+After every sub-issue has been created and before `finish.sh`, apply the spec-flow type labels and "blocked by" edges. Call it unconditionally, on every path that reaches `finish.sh`:
+
+```bash
+../scripts/spec_flow_link.sh "$REPO_PATH" <id> <file>:<new_id>...
+```
+
+> Resolve `../scripts/spec_flow_link.sh` relative to this file's directory. Pass one `<file>:<new_id>` pair per sub-issue created in this run: every `CREATED` pair, plus every id recovered through `create_sub_issue.sh`. For Flow C (or no recorded flow) the script makes no GitHub call and prints `FLOW=none` and `STATUS=skipped` (exit 0). For Flow A and Flow B it labels each sub-issue by type and creates the "blocked by" edges, prints `FLOW=<flow>`, `STATUS=ok`, `LABELED=<n>`, `LINKED=<n>` (exit 0), then deletes the local split manifest. On failure it prints `STATUS=failed` and `ERROR=<text>` (exit 1) and keeps the manifest.
+
+- **`STATUS=ok` or `STATUS=skipped`:** continue to `finish.sh`.
+- **`STATUS=failed` (exit 1):** report the `ERROR=` text to the user. Re-invoking the script with the same pairs is safe: it only adds what is missing. Wait for the user's instruction and re-run it if they ask. If the user decides to stop, **fail with** `Link sub-issues` (see [Failed exits](#failed-exits)), passing one `--sub-issue` per sub-issue created so far in this run and `--label-change <planning change>` if [fetch.md](fetch.md) derived one. The parent stays labeled `Planning`, and the manifest is kept for a later resume.
+
+Never edit any pushed sub-issue body afterwards, so the push guard is never involved.
+
 ## Interpret the output
 
 ### STATUS=ok
 
-Every sub-issue was created successfully (`CREATED` lists `<file>:<new_id>` pairs). Run the finishing step:
+Every sub-issue was created successfully (`CREATED` lists `<file>:<new_id>` pairs). First [link the sub-issues](#link-the-sub-issues), then run the finishing step:
 
 ```bash
 ../scripts/finish.sh "$REPO_PATH" <id>
@@ -75,7 +90,7 @@ Tell the user to double-check GitHub directly first — the failure could be a f
 
 Never re-run `push_sub_issues.sh` to recover from a partial failure — that would risk recreating sub-issues that already succeeded.
 
-- **Recovery completes** (every remaining file resolved): run the finishing step above (`finish.sh`), then continue to [Success report](#success-report).
+- **Recovery completes** (every remaining file resolved): [link the sub-issues](#link-the-sub-issues) (every `CREATED` pair plus every id recovered through `create_sub_issue.sh`), run the finishing step above (`finish.sh`), then continue to [Success report](#success-report).
 - **The user decides to stop recovering**: **fail with** `Push sub-issues` (see [Failed exits](#failed-exits)) — pass one `--sub-issue` per sub-issue created so far in this run (from `CREATED` plus any recovered via `create_sub_issue.sh`) and `--label-change <planning change>` if [fetch.md](fetch.md) derived one. The parent stays labeled `Planning`, and the remaining local files are kept.
 
 ## Success report
