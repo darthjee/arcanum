@@ -3,22 +3,11 @@ import { lstat, open, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import SpecFoldFooter from './SpecFoldFooter.js';
 import SpecGitEvidence from './SpecGitEvidence.js';
+import SpecHubMetadata from './SpecHubMetadata.js';
 import SpecHubPointer from './SpecHubPointer.js';
 
 /** The file name of a directory-layout hub. */
 const DIRECTORY_HUB = 'specs.md';
-
-/** Matches a `## Parts` heading line. */
-const PARTS_HEADING_PATTERN = /^## +Parts[ \t]*$/;
-
-/** Matches an H1 or H2, either of which ends the `## Parts` section. */
-const SECTION_END_PATTERN = /^##? /;
-
-/** A code fence run, up to three spaces in. */
-const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
-
-/** An inline Markdown link; the first group is everything between the parentheses. */
-const INLINE_LINK_PATTERN = /\[(?:[^[\]]|\[[^\]]*\])*\]\(([^)]*)\)/g;
 
 /** What each `SpecHubPointer` rejection reason means. */
 const POINTER_DETAILS = {
@@ -134,7 +123,7 @@ class SpecResolver {
 
     const content = await readFile(path.join(this.repoPath, hub), 'utf8');
 
-    return this.#resolveParts(hub, SpecResolver.#partTargets(content), found);
+    return this.#resolveParts(hub, SpecHubMetadata.partTargets(content), found);
   }
 
   /**
@@ -145,7 +134,7 @@ class SpecResolver {
    * @returns {Promise<object>} the resolved state.
    */
   async #resolveParts(hub, targets, found) {
-    const parts = targets.map((target) => SpecResolver.#confine(hub, target));
+    const parts = targets.map((target) => SpecResolver.confine(hub, target));
     const rejected = parts.indexOf(null);
 
     if (rejected !== -1) {
@@ -257,42 +246,14 @@ class SpecResolver {
   }
 
   /**
-   * The link targets under the hub's `## Parts` heading, up to the next
-   * H1 or H2. Fenced code blocks are ignored.
-   * @param {string} content - the hub's content.
-   * @returns {string[]} the raw link targets, in hub order.
-   */
-  static #partTargets(content) {
-    const targets = [];
-    let fence = null;
-    let inParts = false;
-
-    for (const line of content.split('\n').map((raw) => raw.replace(/\r$/, ''))) {
-      const run = FENCE_PATTERN.exec(line)?.[1];
-
-      if (fence) {
-        fence = run && run.startsWith(fence) && line.trim() === run ? null : fence;
-      } else if (run) {
-        fence = run;
-      } else if (SECTION_END_PATTERN.test(line)) {
-        inParts = PARTS_HEADING_PATTERN.test(line);
-      } else if (inParts) {
-        targets.push(...[...line.matchAll(INLINE_LINK_PATTERN)].map((link) => link[1].trim()));
-      }
-    }
-
-    return targets;
-  }
-
-  /**
    * Resolve a part link against the hub's directory and confine it to the
-   * spec's own root.
+   * spec's own root. Public so other spec-hub readers apply the same rule.
    * @param {string} hub - the repo-relative hub path.
    * @param {string} target - the raw link target.
    * @returns {(string|null)} the repo-relative part path, or null when the
    *   link is not allowed.
    */
-  static #confine(hub, target) {
+  static confine(hub, target) {
     if (path.posix.basename(hub) !== DIRECTORY_HUB || !SpecResolver.#isBareMarkdownPath(target)) {
       return null;
     }

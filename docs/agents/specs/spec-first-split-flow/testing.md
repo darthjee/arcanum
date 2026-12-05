@@ -70,6 +70,9 @@ The fold is a fold-type issue carried out by an implementation agent in a single
 | Files in the topic directory not listed under `## Parts` | Refused, listing them | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | A map destination that does not exist yet | Created | [fold.md](fold.md#step-order) | None planned (fold agent behaviour) |
 | A map destination outside `docs/agents/`, or containing `..` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
+| A map destination inside `docs/agents/specs/` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
+| A listed part that is absent at the base ref | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
+| The preflight run after the spec files were deleted on the branch | Passes, because the base ref is read | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | A reused topic path with a footer from an older fold | Idempotency is keyed on (hub path, fold issue), so a new footer is added; every match is reported | [fold.md](fold.md#provenance-footer) | `spec_fold_check` spec (`--verify`) and resolver spec |
 | The hub's `Status` is `Drafting` | Refused | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |
 | The hub's `Status` is `Ready` or `Implementing` | Allowed | [fold.md](fold.md#preflight-spec_fold_check) | `spec_fold_check` spec |

@@ -1,5 +1,8 @@
 import GitHubTransport from './GitHubTransport.js';
 
+/** Entries per page when listing issues; a shorter page is the last one. */
+const PAGE_SIZE = 100;
+
 /**
  * All GitHub REST API communication for issue-domain (not PR-domain)
  * calls shared by `IssueTagger`/`GithubIssue`/`AutoFixAllReplyComment` —
@@ -178,6 +181,38 @@ class IssueClient {
       updatedAt: item.updated_at,
       labels: (item.labels || []).map((label) => ({ name: label.name }))
     }));
+  }
+
+  /**
+   * Read-only: every open issue of the bound repo (never a pull request),
+   * read page by page through `GET /repos/{repo}/issues?state=open` until
+   * a page holds fewer than 100 entries. Unlike the search API, it never
+   * stops at a result cap.
+   * @returns {Promise<Array<{number: number, title: string, body: string,
+   *   labels: Array<{name: string}>}>>} the open issues.
+   * @throws {Error} `Error: could not list open issues in <repo>` on a
+   *   failed request.
+   */
+  async listOpenIssues() {
+    const issues = [];
+
+    for (let page = 1; ; page += 1) {
+      const entries = await this._transport.repoRequestArray(
+        ({ repo }) => `/repos/${repo}/issues?state=open&per_page=100&page=${page}`,
+        { message: ({ repo }) => `Error: could not list open issues in ${repo}` }
+      );
+
+      issues.push(...entries.filter((entry) => !entry.pull_request).map((entry) => ({
+        number: entry.number,
+        title: entry.title,
+        body: entry.body ?? '',
+        labels: (entry.labels || []).map((label) => ({ name: label.name }))
+      })));
+
+      if (entries.length < PAGE_SIZE) {
+        return issues;
+      }
+    }
   }
 
   /**

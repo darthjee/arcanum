@@ -4,6 +4,12 @@ const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 /** An ATX H1 or H2 heading line. */
 const SECTION_HEADING_PATTERN = /^##? /;
 
+/** Matches a `## Parts` heading line. */
+const PARTS_HEADING_PATTERN = /^## +Parts[ \t]*$/;
+
+/** An inline Markdown link; the first group is everything between the parentheses. */
+const INLINE_LINK_PATTERN = /\[(?:[^[\]]|\[[^\]]*\])*\]\(([^)]*)\)/g;
+
 /** The `## Fold map` heading line. */
 const FOLD_MAP_HEADING_PATTERN = /^## +Fold map[ \t]*$/;
 
@@ -33,7 +39,7 @@ class SpecHubMetadata {
    *   the parsed metadata.
    */
   static parse(text) {
-    const lines = SpecHubMetadata.#unfencedLines(text);
+    const lines = SpecHubMetadata.unfencedLines(text);
     const status = SpecHubMetadata.#bullet(lines, STATUS_PATTERN);
     const foldedBy = SpecHubMetadata.#bullet(lines, FOLDED_BY_PATTERN);
 
@@ -47,6 +53,27 @@ class SpecHubMetadata {
    */
   static foldIssueNumber(foldedBy) {
     return FOLD_ISSUE_PATTERN.exec(foldedBy ?? '')?.[1] ?? null;
+  }
+
+  /**
+   * The link targets under the hub's `## Parts` heading, up to the next
+   * H1 or H2. Fenced code blocks are ignored.
+   * @param {string} content - the hub's content.
+   * @returns {string[]} the raw link targets, in hub order.
+   */
+  static partTargets(content) {
+    const targets = [];
+    let inParts = false;
+
+    for (const line of SpecHubMetadata.unfencedLines(content)) {
+      if (SECTION_HEADING_PATTERN.test(line)) {
+        inParts = PARTS_HEADING_PATTERN.test(line);
+      } else if (inParts) {
+        targets.push(...[...line.matchAll(INLINE_LINK_PATTERN)].map((link) => link[1].trim()));
+      }
+    }
+
+    return targets;
   }
 
   /**
@@ -95,11 +122,12 @@ class SpecHubMetadata {
   }
 
   /**
+   * Public so `SpecFoldMap` reads headings with the same fence rules.
    * @param {string} text - the text.
    * @returns {string[]} its lines outside fenced code blocks (fence lines
    *   included as empty strings so heading and table structure is kept).
    */
-  static #unfencedLines(text) {
+  static unfencedLines(text) {
     const result = [];
     let fence = null;
 

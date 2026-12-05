@@ -115,4 +115,26 @@ describe('SpecHubMetadata', () => {
       expect(SpecHubMetadata.sectionBody('## Implementation breakdown\n', 'Implementation')).toBe('');
     });
   });
+
+  describe('.partTargets', () => {
+    it('returns the link targets under ## Parts, in order', () => {
+      const text = '# H\n\n## Parts\n\n- [a](a.md)\n- [b](sub/b.md) and [c](c.md)\n\n## Other\n\n- [d](d.md)\n';
+
+      expect(SpecHubMetadata.partTargets(text)).toEqual(['a.md', 'sub/b.md', 'c.md']);
+    });
+
+    it('ignores a ## Parts heading and links inside fenced code', () => {
+      const text = '# H\n\n```\n## Parts\n- [x](x.md)\n```\n\n## Parts\n\n```\n- [y](y.md)\n```\n- [a](a.md)\n';
+
+      expect(SpecHubMetadata.partTargets(text)).toEqual(['a.md']);
+    });
+
+    it('returns nothing without a ## Parts section', () => {
+      expect(SpecHubMetadata.partTargets('# H\n\n## Goal\n\n[a](a.md)\n')).toEqual([]);
+    });
+
+    it('accepts CRLF line endings', () => {
+      expect(SpecHubMetadata.partTargets('# H\r\n## Parts\r\n- [a](a.md)\r\n')).toEqual(['a.md']);
+    });
+  });
 });

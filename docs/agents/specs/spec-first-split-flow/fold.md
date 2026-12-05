@@ -31,14 +31,24 @@ On a re-run after an interrupted fold (some footers written, some spec files alr
 
 **Rationale:** the checks are enforced by code, not by instructions in a prompt, matching the stance in [guard.md](guard.md#mechanism).
 
+Usage: `spec_fold_check <hub path> <fold issue>` (through the shim, `spec_fold_check.sh <repo_path> <hub path> <fold issue>`). It is read-only: it writes no file and makes no mutating call.
+
+The preflight reads the hub, its parts and the topic directory from the base ref (the configured safe branch), not from the working tree, so a re-run after an interrupted fold is still checkable. Every check runs, so one run reports every failure.
+
+Output contract:
+
+- `STATUS=pass` on stdout, exit 0.
+- `STATUS=fail` followed by one `FAIL=<check>: <detail>` line per failure, in the table's order, exit 1.
+- An operational error (bad usage, a failed issue listing, a hub or base ref git cannot read) exits non-zero with its message on stderr and no `STATUS=` line.
+
 It refuses when:
 
 | Check | Refuses when | Reports |
 | --- | --- | --- |
 | Open pointers | An open issue still carries the same pointer. It searches the repository's open issues for the exact pointer line, excluding the fold issue itself and `Epic`-labelled issues. | Those issues. |
 | Complete map | A part under `## Parts`, or a hub section, has no `## Fold map` row. The map is fixed in a reviewed change; the fold never guesses a destination. | The unmapped entries. |
-| Listed files | The topic directory holds files that are not listed under `## Parts`. Removing the directory would silently lose their content. | Those files. |
-| Destinations | A map destination is outside `docs/agents/`, or contains `..`. | The failure. |
+| Listed files | The topic directory holds files that are not listed under `## Parts`, or a listed part is absent at the base ref. Removing the directory would silently lose their content. A symlink is reported as unlisted, even when its name is listed. | Those files. |
+| Destinations | A map destination is outside `docs/agents/`, is an absolute path, contains `..`, or is inside `docs/agents/specs/`, the tree the fold removes. | The failure. |
 | Status | The hub's `Status` is `Drafting`. `Ready` and `Implementing` both pass, so a Flow A spec can be folded. | The failure. |
 | Fold issue | `**Folded by:**` is missing or names a different issue. Only the named fold issue may fold. | The failure. |
 
@@ -49,6 +59,8 @@ It refuses when:
 - no spec files remain;
 - no `specs.md` index row remains;
 - at least one provenance footer carries that exact (hub path, `#N`) pair.
+
+It runs on the fold PR's working tree, makes no network call, and has the same output contract as the preflight, with the checks `spec-files`, `index-row` and `footer`.
 
 ## The hub declares the map
 

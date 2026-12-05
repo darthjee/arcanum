@@ -79,6 +79,7 @@ const REPO_CONTEXT_COMMANDS = [
   'issue-blockers',
   'spawn-issue',
   'spec-dialogue',
+  'spec-fold-check',
   'spec-resolve'
 ];
 
