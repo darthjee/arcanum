@@ -32,36 +32,39 @@ class SplitFlowConfig {
 
   /**
    * @param {string} repoPath - the target repo's local checkout path.
-   * @returns {Promise<{specFlow: string, specFlowTier: string, askSpecFlow: boolean}>}
+   * @returns {Promise<{specFlow: string, specFlowTier: string, askSpecFlow: boolean, specFlowInvalid: boolean}>}
    *   `specFlow` is one of `SPEC_FLOWS`; `specFlowTier` is the tier it
    *   came from (`local`/`repo`/`global`), or `default` when
    *   `spec_flow` is unset or invalid; `askSpecFlow` tells whether the
-   *   spec-flow question should be asked.
+   *   spec-flow question should be asked; `specFlowInvalid` is true
+   *   only when `spec_flow` was set to an unrecognized value (and so
+   *   fell back to the default), telling "invalid" apart from "unset".
    */
   async resolve(repoPath) {
-    const { specFlow, specFlowTier } = await this._resolveSpecFlow(repoPath);
+    const { specFlow, specFlowTier, specFlowInvalid } = await this._resolveSpecFlow(repoPath);
     const askSpecFlow = await this._resolveAskSpecFlow(repoPath);
 
-    return { specFlow, specFlowTier, askSpecFlow };
+    return { specFlow, specFlowTier, askSpecFlow, specFlowInvalid };
   }
 
   /**
    * @param {string} repoPath - the target repo's local checkout path.
-   * @returns {Promise<{specFlow: string, specFlowTier: string}>} the
-   *   resolved flow and its tier.
+   * @returns {Promise<{specFlow: string, specFlowTier: string, specFlowInvalid: boolean}>}
+   *   the resolved flow, its tier, and whether the configured value was
+   *   unrecognized.
    */
   async _resolveSpecFlow(repoPath) {
     const source = await this._configChain.readWithSource(repoPath, NAMESPACE, 'spec_flow');
 
     if (source && SPEC_FLOWS.includes(source.value)) {
-      return { specFlow: source.value, specFlowTier: source.tier };
+      return { specFlow: source.value, specFlowTier: source.tier, specFlowInvalid: false };
     }
 
     if (source) {
       this._warn('spec_flow', source.value, DEFAULT_SPEC_FLOW);
     }
 
-    return { specFlow: DEFAULT_SPEC_FLOW, specFlowTier: 'default' };
+    return { specFlow: DEFAULT_SPEC_FLOW, specFlowTier: 'default', specFlowInvalid: Boolean(source) };
   }
 
   /**

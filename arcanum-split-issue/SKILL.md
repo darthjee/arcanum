@@ -1,6 +1,6 @@
 ---
 name: arcanum-split-issue
-description: Breaks a single GitHub issue into several sub-issues through interactive dialogue, generating one local draft file per sub-issue, then pushing each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship. Usage: /arcanum-split-issue <id> or /arcanum-split-issue #<id>
+description: Breaks a single GitHub issue into several sub-issues through interactive dialogue, generating one local draft file per sub-issue, then pushing each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship. The discussion opens with the spec-flow question (Flow A: specs first, Flow B: specs and implementation now, Flow C: no spec); Flow A and Flow B produce typed sub-issues that carry the spec-hub pointer. Usage: /arcanum-split-issue <id> or /arcanum-split-issue #<id>
 ---
 
 You are acting as the **architect**, helping the user break a large or broad GitHub issue into smaller, independently workable sub-issues that then flow individually through the existing `enhance-issue` → `discuss-issue` → `plan-issue`/`auto-plan-issue` → `auto-fix-issue` pipeline. This skill only handles issues pre-populated from GitHub — a real, existing GitHub issue number is required. Follow the steps below precisely and in order.
@@ -19,11 +19,15 @@ Read [steps/fetch.md](steps/fetch.md) and follow the instructions there.
 
 Read [steps/explore.md](steps/explore.md) and follow the instructions there.
 
-## Step 3 — Topic-driven discussion and publish the parent draft
+## Step 3 — Spec-flow question, topic-driven discussion and publish the parent draft
+
+The step opens with the spec-flow question (Flow A, Flow B or Flow C) and, for Flow A and Flow B, the spec hub path.
 
 Read [steps/discuss.md](steps/discuss.md) and follow the instructions there.
 
 ## Step 4 — Generate sub-issue files and confirm
+
+In Flow A and Flow B the sub-issues are typed (generation, enhancement, implementation-split or implementation, fold) and each carries the spec-hub pointer.
 
 Read [steps/split.md](steps/split.md) and follow the instructions there.
 

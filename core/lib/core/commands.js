@@ -20,7 +20,9 @@
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
  *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on `issue-blockers`
  *     (native-only), on
- *     `spec-dialogue` (host-only, native-only), on `issue-body-push`,
+ *     `spec-dialogue` (host-only, native-only), on the native-only
+ *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
+ *     `-spec-flow-draft` / `-spec-flow-link` trio, on `issue-body-push`,
  *     on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
@@ -111,6 +113,21 @@ export const COMMANDS = {
   },
   'arcanum-split-issue-push-sub-issues': {
     module: 'commands/arcanum-split-issue/ArcanumSplitIssuePushSubIssues.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'arcanum-split-issue-spec-flow-draft': {
+    module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowDraft.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'arcanum-split-issue-spec-flow-link': {
+    module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowLink.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'arcanum-split-issue-spec-flow-prompt': {
+    module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowPrompt.js',
     method: 'run',
     context: 'repo'
   },

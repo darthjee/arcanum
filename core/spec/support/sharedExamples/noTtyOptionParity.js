@@ -2,7 +2,7 @@
  * Acceptance #10 of the spec-first split flow: without a TTY, a prompting
  * script falls back to a single `AskUserQuestion` offering the same
  * options, in the same order, as the TTY menu it would have shown. This
- * example is written for `spec-dialogue` and reusable by the split's flow
+ * example is written for `spec-dialogue` and reused by the split's flow
  * question (`spec_flow_prompt`): each scenario supplies the two runs.
  *
  * The TTY menu is read back from what the prompt rendered, mapping each
@@ -20,7 +20,10 @@ const LABEL_CHOICES = [
   [/^Proceed without the spec\b/, 'proceed'],
   [/^Run a normal split instead$/, 'normal_split'],
   [/^Abort$/, 'abort'],
-  [/^Chat$/, 'chat']
+  [/^Flow A: specs first\b/, 'specs-first'],
+  [/^Flow B: specs and implementation issues now\b/, 'specs-inline'],
+  [/^Flow C: no spec\b/, 'none'],
+  [/^Chat\b/, 'chat']
 ];
 
 /**
