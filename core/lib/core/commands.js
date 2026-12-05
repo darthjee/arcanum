@@ -22,7 +22,9 @@
  *     (native-only), on
  *     `spec-dialogue` (host-only, native-only), on the native-only
  *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
- *     `-spec-flow-draft` / `-spec-flow-link` trio, on `issue-body-push`,
+ *     `-spec-flow-draft` / `-spec-flow-link` trio and the native-only
+ *     `arcanum-split-issue-spec-split-mode` / `-spec-coverage` pair, on
+ *     `issue-body-push`,
  *     on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
@@ -116,6 +118,11 @@ export const COMMANDS = {
     method: 'run',
     context: 'repo'
   },
+  'arcanum-split-issue-spec-coverage': {
+    module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecCoverage.js',
+    method: 'run',
+    context: 'repo'
+  },
   'arcanum-split-issue-spec-flow-draft': {
     module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowDraft.js',
     method: 'run',
@@ -128,6 +135,11 @@ export const COMMANDS = {
   },
   'arcanum-split-issue-spec-flow-prompt': {
     module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowPrompt.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'arcanum-split-issue-spec-split-mode': {
+    module: 'commands/arcanum-split-issue/ArcanumSplitIssueSpecSplitMode.js',
     method: 'run',
     context: 'repo'
   },

@@ -194,7 +194,9 @@ class GitHubTransport {
    * @param {string} url - the absolute request URL.
    * @param {object} init - the base fetch init (e.g. `{ method }`).
    * @param {object} [body] - a JSON payload, if any.
-   * @param {() => Error} failure - builds the error to throw.
+   * @param {(response?: object) => Error} failure - builds the error to
+   *   throw; it receives the non-ok response (so a caller can tell a
+   *   404 apart), and nothing for a rejected fetch.
    * @returns {Promise<object>} the ok response.
    * @throws {Error} whatever `failure()` builds, on a rejected fetch or
    *   a non-ok response.
@@ -220,7 +222,7 @@ class GitHubTransport {
     }
 
     if (!response.ok) {
-      throw failure();
+      throw failure(response);
     }
 
     return response;

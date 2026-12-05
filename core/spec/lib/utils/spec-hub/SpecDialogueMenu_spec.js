@@ -26,6 +26,21 @@ const notReady = (reason, byPath) => ({
 const OPTIONS = { context: 'discuss', implementationSplit: false };
 
 describe('SpecDialogueMenu', () => {
+  describe('.cleanBlock', () => {
+    it('keeps newlines and normalizes line endings and tabs', () => {
+      expect(SpecDialogueMenu.cleanBlock('a\r\nb\rc\td')).toEqual('a\nb\nc d');
+    });
+
+    it('removes whole CSI and OSC sequences, not just the escape byte', () => {
+      expect(SpecDialogueMenu.cleanBlock('a\u001b[31;1mb\u001b]0;title\u0007c\u001b]8;;http://x\u001b\\d'))
+        .toEqual('abcd');
+    });
+
+    it('strips other controls and C1 characters', () => {
+      expect(SpecDialogueMenu.cleanBlock('a\u0000b\u007fc\u009bd\u001bZe')).toEqual('abcde');
+    });
+  });
+
   describe('.clean', () => {
     it('strips C0, DEL and C1 control characters', () => {
       expect(SpecDialogueMenu.clean('a\u001b[31mb\u0000c\u007fd\u0085e\u009bf')).toEqual('a[31mbcdef');

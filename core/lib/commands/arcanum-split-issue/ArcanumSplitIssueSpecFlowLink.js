@@ -1,9 +1,12 @@
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import GithubIssueService from '../../services/GithubIssueService.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
+import SpecHubMetadata from '../../utils/spec-hub/SpecHubMetadata.js';
 import SpecTypeLabelApplier from '../../utils/spec-hub/SpecTypeLabelApplier.js';
-import SplitManifest, { blockedByEdges, isSpecFlow } from './SplitManifest.js';
+import SpecTypeLabels from '../../utils/spec-hub/SpecTypeLabels.js';
+import SplitManifest, { blockedByEdges, isSpecDriven, isSpecFlow, specDrivenEdges } from './SplitManifest.js';
 
 const USAGE = 'Usage: spec_flow_link.sh <repo_path> <id> <draft_file>:<new_issue_id>...';
 const ID_PATTERN = /^[0-9]+$/;
@@ -22,6 +25,13 @@ const EXIT_FAILED = 1;
  * missing edges are written). A failure keeps the manifest, so a re-run
  * adds only what is still missing. `LABELED` counts the labels ensured,
  * `LINKED` the edges that exist after the run (created or already there).
+ *
+ * A spec-driven split (`mode: spec_driven`) differs in three ways
+ * (`reentrancy.md`, "Dependency links"): every sub-issue gets the
+ * implementation label, the edges are the ones the user confirmed in the
+ * dialogue plus one making each implementation issue a blocker of the fold
+ * issue the hub names, and a failed edge is best-effort: it is reported
+ * with the `gh api` command that creates it, and the run still succeeds.
  */
 class ArcanumSplitIssueSpecFlowLink {
   /**
@@ -48,6 +58,9 @@ class ArcanumSplitIssueSpecFlowLink {
    *   sub-issue created in this run.
    * @returns {Promise<string>} `FLOW=none` and `STATUS=skipped`, or
    *   `FLOW=<flow>`, `STATUS=ok`, `LABELED=<n>` and `LINKED=<n>` (exit `0`).
+   *   A spec-driven split prints `FLOW=none`, `MODE=spec_driven`,
+   *   `STATUS=ok`, `LABELED`, `LINKED`, `FOLD=<n>|none`, an optional
+   *   `FOLD_PROBLEM=` and one `FAILED_LINK=` per edge it could not create.
    * @throws {DispatchFailure} `STATUS=failed` and `ERROR=<text>` (exit `1`)
    *   on any failure; the manifest is kept.
    */
@@ -76,6 +89,10 @@ class ArcanumSplitIssueSpecFlowLink {
     const manifest = new SplitManifest(this._repoContext.repoPath, issueId);
     const recorded = await manifest.read();
 
+    if (isSpecDriven(recorded)) {
+      return this._linkSpecDriven(manifest, recorded, pairs);
+    }
+
     if (!recorded || !isSpecFlow(recorded.flow)) {
       await manifest.delete();
 
@@ -95,6 +112,159 @@ class ArcanumSplitIssueSpecFlowLink {
     await manifest.delete();
 
     return `FLOW=${recorded.flow}\nSTATUS=ok\nLABELED=${typed.length}\nLINKED=${edges.length}\n`;
+  }
+
+  /**
+   * The spec-driven branch: labels, confirmed edges, fold edges.
+   * @param {SplitManifest} manifest - the split manifest.
+   * @param {object} recorded - the spec-driven manifest.
+   * @param {string[]} pairs - the `<draft_file>:<new_issue_id>` arguments.
+   * @returns {Promise<string>} the stdout lines.
+   * @throws {Error} when a label cannot be applied or the pairs do not
+   *   match the typed drafts; the manifest is kept.
+   */
+  async _linkSpecDriven(manifest, recorded, pairs) {
+    const typed = this._typedIssues(recorded, pairs);
+    const other = typed.find(({ type }) => type !== 'implementation');
+
+    if (other) {
+      throw new Error(`draft ${other.draft} has type ${other.type}; a spec-driven split creates implementation issues only`);
+    }
+
+    const { repo, repoRef } = await this._repoContext.resolveWithRef();
+
+    for (const { id, type } of typed) {
+      await this._labelApplier.apply(id, type, repoRef);
+    }
+
+    const idByDraft = Object.fromEntries(typed.map(({ draft, id }) => [draft, id]));
+    const fold = await this._resolveFold(recorded, repo);
+    const edges = specDrivenEdges(recorded, idByDraft);
+
+    if (fold.number) {
+      typed.forEach(({ id }) => edges.push({ blocked: fold.number, blocker: id }));
+    }
+
+    const failed = await this._ensureEdges(edges, { collectFailures: true });
+    const lines = [
+      'FLOW=none', 'MODE=spec_driven', 'STATUS=ok', `LABELED=${typed.length}`, `LINKED=${edges.length - failed.length}`,
+      `FOLD=${fold.number ?? 'none'}`
+    ];
+
+    if (!fold.number) {
+      lines.push(`FOLD_PROBLEM=${SpecDialogueMenu.clean(fold.problem)}`);
+    }
+
+    lines.push(...await this._failedLinkLines(failed, repo));
+
+    if (failed.length === 0) {
+      await manifest.delete();
+    }
+
+    return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * Finds the fold issue the hub names, checking it before it is used:
+   * a bare `#N`, open, carrying the fold type label, in this repository.
+   * @param {{hub: (string|null)}} recorded - the manifest.
+   * @param {string} repo - the resolved `owner/repo`.
+   * @returns {Promise<{number: (string|undefined), problem: (string|undefined)}>}
+   *   the fold issue number, or why there is none. Never throws.
+   */
+  async _resolveFold({ hub }, repo) {
+    try {
+      const number = await this._foldNumber(hub);
+      const issue = await this._githubIssueService.issueClient(this._repoContext.repoPath).getIssue(number);
+      const problem = this._foldProblem(issue, number, repo);
+
+      return problem ? { problem } : { number };
+    } catch (error) {
+      return { problem: error.foldProblem ?? 'the fold issue could not be checked' };
+    }
+  }
+
+  /**
+   * @param {(string|null)} hub - the recorded hub path.
+   * @returns {Promise<string>} the validated fold issue number.
+   * @throws {Error} carrying a `foldProblem` when the hub names none.
+   */
+  async _foldNumber(hub) {
+    const problem = (foldProblem) => Object.assign(new Error(foldProblem), { foldProblem });
+
+    if (!hub) {
+      throw problem('no spec hub is recorded for this split');
+    }
+
+    let text;
+
+    try {
+      text = await readFile(path.join(this._repoContext.repoPath, hub), 'utf8');
+    } catch {
+      throw problem(`the recorded hub ${hub} cannot be read`);
+    }
+
+    const { foldedBy } = SpecHubMetadata.parse(text);
+
+    if (foldedBy === null) {
+      throw problem('the hub has no Folded by line');
+    }
+
+    const number = SpecHubMetadata.foldIssueNumber(foldedBy);
+
+    if (number === null) {
+      throw problem('the hub\'s Folded by value is not a bare #N');
+    }
+
+    return number;
+  }
+
+  /**
+   * @param {object} issue - the fold issue, as GitHub reports it.
+   * @param {string} number - its number.
+   * @param {string} repo - the resolved `owner/repo`.
+   * @returns {(string|null)} why it cannot be the fold issue, or null.
+   */
+  _foldProblem(issue, number, repo) {
+    const labels = (issue?.labels ?? []).map((label) => (typeof label === 'string' ? label : label?.name));
+    const repository = String(issue?.repository_url ?? '').toLowerCase();
+
+    if (issue?.state !== 'open') {
+      return `#${number} is not open`;
+    }
+
+    if (!SpecTypeLabels.typesOf(labels).includes('fold')) {
+      return `#${number} does not carry the ${SpecTypeLabels.labelFor('fold')} label`;
+    }
+
+    return repository.endsWith(`/repos/${repo.toLowerCase()}`) ? null : `#${number} is not in ${repo}`;
+  }
+
+  /**
+   * @param {Array<{blocked: string, blocker: string}>} failed - the edges that could not be created.
+   * @param {string} repo - the resolved `owner/repo`.
+   * @returns {Promise<string[]>} one `FAILED_LINK=` line per edge, built from
+   *   validated numbers and `repo` only.
+   */
+  async _failedLinkLines(failed, repo) {
+    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const lines = [];
+
+    for (const { blocked, blocker } of failed) {
+      let databaseId = `<blocker database id of #${blocker}>`;
+
+      try {
+        const { id } = await client.getIssue(blocker);
+
+        databaseId = Number.isInteger(id) ? String(id) : databaseId;
+      } catch {
+        // best-effort: keep the placeholder.
+      }
+
+      lines.push(`FAILED_LINK=gh api -X POST repos/${repo}/issues/${blocked}/dependencies/blocked_by -F issue_id=${databaseId}`);
+    }
+
+    return lines;
   }
 
   /**
@@ -169,20 +339,67 @@ class ArcanumSplitIssueSpecFlowLink {
    * Creates the missing edges. Each blocked issue's current blockers are
    * read once, and only the blockers it lacks are written.
    * @param {Array<{blocked: string, blocker: string}>} edges - every edge the flow needs.
-   * @returns {Promise<void>} resolves once every edge exists.
+   * @param {object} [options] - options.
+   * @param {boolean} [options.collectFailures] - when set, a failing edge
+   *   is collected instead of thrown (best-effort).
+   * @returns {Promise<Array<{blocked: string, blocker: string}>>} resolves
+   *   once every edge exists, with the edges that could not be created
+   *   (always empty unless `collectFailures`).
+   * @throws {Error} on the first failing edge, unless `collectFailures`.
    */
-  async _ensureEdges(edges) {
+  async _ensureEdges(edges, { collectFailures = false } = {}) {
     const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
     const blockedIssues = [...new Set(edges.map(({ blocked }) => blocked))];
+    const failed = [];
 
     for (const blocked of blockedIssues) {
-      const present = await this._currentBlockers(client, blocked);
+      const present = await this._presentBlockers(client, blocked, collectFailures);
 
-      for (const { blocker } of edges.filter((edge) => edge.blocked === blocked)) {
-        if (!present.has(String(blocker))) {
-          await client.addBlockedBy(blocked, blocker);
+      for (const edge of edges.filter((candidate) => candidate.blocked === blocked)) {
+        if (!present.has(String(edge.blocker))) {
+          await this._addEdge(client, edge, collectFailures ? failed : null);
         }
       }
+    }
+
+    return failed;
+  }
+
+  /**
+   * @param {import('../../utils/github/IssueClient.js').default} client - the issue client.
+   * @param {string} id - the blocked issue's id.
+   * @param {boolean} bestEffort - whether an unreadable list is tolerated.
+   * @returns {Promise<Set<string>>} the blockers present; empty when
+   *   unreadable and tolerated (each add is then attempted and is idempotent).
+   */
+  async _presentBlockers(client, id, bestEffort) {
+    try {
+      return await this._currentBlockers(client, id);
+    } catch (error) {
+      if (bestEffort) {
+        return new Set();
+      }
+
+      throw error;
+    }
+  }
+
+  /**
+   * @param {import('../../utils/github/IssueClient.js').default} client - the issue client.
+   * @param {{blocked: string, blocker: string}} edge - the edge to create.
+   * @param {Array<object>|null} failed - where a failure is collected, or
+   *   null to throw it.
+   * @returns {Promise<void>} resolves once the edge exists or was collected.
+   */
+  async _addEdge(client, { blocked, blocker }, failed) {
+    try {
+      await client.addBlockedBy(blocked, blocker);
+    } catch (error) {
+      if (!failed) {
+        throw error;
+      }
+
+      failed.push({ blocked, blocker });
     }
   }
 

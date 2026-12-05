@@ -1,14 +1,18 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
+import DraftTitle from '../../utils/issue/DraftTitle.js';
+import SpecCoverage from '../../utils/spec-hub/SpecCoverage.js';
 import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
+import SpecHubMetadata from '../../utils/spec-hub/SpecHubMetadata.js';
 import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SplitManifest, {
-  MANIFEST_ERROR, isSpecFlow, typeProblem, validateSetShape
+  MANIFEST_ERROR, POINTER_COPY, SPEC_DRIVEN, isSpecDriven, isSpecFlow, typeProblem, validateSetShape
 } from './SplitManifest.js';
 
 const USAGE = 'Usage: spec_flow_draft.sh <repo_path> <id> suggest-hub "<title>" | hub <hub_path> | '
-  + 'type <draft_file> <type> | check';
+  + 'type <draft_file> <type> | stamp <draft_file> | edge <blocked_draft> <blocker_draft> | check';
+const SPEC_DRIVEN_HUB_REFUSAL = 'the hub of a spec-driven split comes from the issue\'s pointer';
 const ISSUES_DIR = 'docs/agents/issues';
 const ID_PATTERN = /^[0-9]+$/;
 const SPECS_ROOT = 'docs/agents/specs';
@@ -26,7 +30,11 @@ class Rejected extends Error {}
  * (`arcanum-split-issue/scripts/spec_flow_draft.sh`): records the spec hub
  * path and each draft's type in the split manifest, stamps the
  * `**Spec hub:**` pointer into each typed draft, and checks the set's
- * shape against the recorded flow. It only touches local files.
+ * shape against the recorded flow. In the pointer-copy and spec-driven
+ * modes it also stamps a draft with no type (`stamp`); a spec-driven split
+ * additionally records the confirmed edges between drafts (`edge`) and
+ * checks the drafts against the recorded coverage. It only touches local
+ * files.
  */
 class ArcanumSplitIssueSpecFlowDraft {
   /**
@@ -43,7 +51,8 @@ class ArcanumSplitIssueSpecFlowDraft {
 
   /**
    * @param {string} issueId - the parent issue's numeric id.
-   * @param {string} [subcommand] - `suggest-hub`, `hub`, `type` or `check`.
+   * @param {string} [subcommand] - `suggest-hub`, `hub`, `type`, `stamp`,
+   *   `edge` or `check`.
    * @param {...string} args - the subcommand's arguments.
    * @returns {Promise<string>} the `KEY=value` lines (exit `0`).
    * @throws {DispatchFailure} with the stdout lines and exit code `1`
@@ -96,9 +105,11 @@ class ArcanumSplitIssueSpecFlowDraft {
 
     const manifest = new SplitManifest(this._repoContext.repoPath, issueId);
     const handlers = {
-      'suggest-hub': () => this._suggestHub(args),
+      'suggest-hub': () => this._suggestHub(manifest, args),
       hub: () => this._hub(manifest, args),
       type: () => this._type(manifest, issueId, args),
+      stamp: () => this._stampOnly(manifest, issueId, args),
+      edge: () => this._edge(manifest, issueId, args),
       check: () => this._check(manifest, issueId, args)
     };
 
@@ -111,15 +122,19 @@ class ArcanumSplitIssueSpecFlowDraft {
 
   /**
    * `suggest-hub "<title>"`: the kebab-cased topic's hub path. Writes nothing.
+   * @param {SplitManifest} manifest - the split manifest.
    * @param {string[]} args - `[title]`.
-   * @returns {string} the `HUB=` line.
+   * @returns {Promise<string>} the `HUB=` line.
    * @throws {UsageError} without a title.
-   * @throws {Rejected} when the title has no `[a-z0-9]` character.
+   * @throws {Rejected} when the title has no `[a-z0-9]` character, or the
+   *   split is spec-driven.
    */
-  _suggestHub(args) {
+  async _suggestHub(manifest, args) {
     if (args.length !== 1) {
       throw new UsageError('suggest-hub takes exactly one argument, the parent title');
     }
+
+    await this._refuseSpecDriven(manifest);
 
     const topic = args[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
@@ -136,12 +151,15 @@ class ArcanumSplitIssueSpecFlowDraft {
    * @param {string[]} args - `[hub_path]`.
    * @returns {Promise<string>} the `HUB=` line.
    * @throws {UsageError} without exactly one path.
-   * @throws {Rejected} for a path `SpecHubPointer` rejects.
+   * @throws {Rejected} for a path `SpecHubPointer` rejects, or when the
+   *   split is spec-driven.
    */
   async _hub(manifest, args) {
     if (args.length !== 1) {
       throw new UsageError('hub takes exactly one argument, the hub path');
     }
+
+    await this._refuseSpecDriven(manifest);
 
     await this._mapManifestError(() => manifest.setHub(args[0]));
 
@@ -166,7 +184,7 @@ class ArcanumSplitIssueSpecFlowDraft {
 
     const [draftFile, type] = args;
     const recorded = await this._requireHub(manifest);
-    const problem = typeProblem(recorded.flow, type);
+    const problem = typeProblem(recorded.flow, type, recorded.mode);
 
     if (problem) {
       throw new Rejected(problem);
@@ -182,14 +200,94 @@ class ArcanumSplitIssueSpecFlowDraft {
 
   /**
    * @param {SplitManifest} manifest - the split manifest.
+   * @returns {Promise<void>} resolves unless the split is spec-driven.
+   * @throws {Rejected} when it is: the hub comes from the pointer.
+   */
+  async _refuseSpecDriven(manifest) {
+    if (isSpecDriven(await manifest.read())) {
+      throw new Rejected(SPEC_DRIVEN_HUB_REFUSAL);
+    }
+  }
+
+  /**
+   * `stamp <draft_file>`: stamps the recorded hub pointer on a draft, with
+   * no type. For the pointer-copy and spec-driven modes.
+   * @param {SplitManifest} manifest - the split manifest.
+   * @param {string} issueId - the parent issue's numeric id.
+   * @param {string[]} args - `[draft_file]`.
+   * @returns {Promise<string>} the `STAMPED=` line.
+   * @throws {UsageError} without exactly one argument, or when no
+   *   pointer-copy or spec-driven mode and hub are recorded.
+   * @throws {Rejected} for a bad draft path, or a different pointer already
+   *   in the draft.
+   */
+  async _stampOnly(manifest, issueId, args) {
+    if (args.length !== 1) {
+      throw new UsageError('stamp takes exactly one argument, the draft file');
+    }
+
+    const recorded = await manifest.read();
+
+    if (!recorded || ![POINTER_COPY, SPEC_DRIVEN].includes(recorded.mode)) {
+      throw new UsageError(`no pointer-copy or spec-driven mode recorded (mode is '${recorded?.mode ?? 'unset'}')`);
+    }
+
+    if (!recorded.hub) {
+      throw new UsageError('no spec hub recorded: the issue has no valid spec hub pointer');
+    }
+
+    const file = this._draftPath(issueId, args[0]);
+
+    await this._stamp(file, recorded.hub);
+
+    return `STAMPED=${path.relative(this._repoContext.repoPath, file)}\n`;
+  }
+
+  /**
+   * `edge <blocked_draft> <blocker_draft>`: records a confirmed "blocked
+   * by" edge between two typed drafts of a spec-driven split.
+   * @param {SplitManifest} manifest - the split manifest.
+   * @param {string} issueId - the parent issue's numeric id.
+   * @param {string[]} args - `[blocked_draft, blocker_draft]`.
+   * @returns {Promise<string>} the `EDGE=` line.
+   * @throws {UsageError} without exactly two arguments, or outside a
+   *   spec-driven split.
+   * @throws {Rejected} for a draft with no recorded type, a self-edge or a cycle.
+   */
+  async _edge(manifest, issueId, args) {
+    if (args.length !== 2) {
+      throw new UsageError('edge takes exactly two arguments, the blocked draft and the blocker draft');
+    }
+
+    const recorded = await manifest.read();
+
+    if (!isSpecDriven(recorded)) {
+      throw new UsageError(`no spec-driven split recorded (mode is '${recorded?.mode ?? 'unset'}')`);
+    }
+
+    const [blocked, blocker] = args.map((arg) => path.basename(this._draftPath(issueId, arg)));
+    const unknown = [blocked, blocker].find((name) => recorded.types[name] === undefined);
+
+    if (unknown) {
+      throw new Rejected(`draft ${unknown} has no type recorded`);
+    }
+
+    await this._mapManifestError(() => manifest.addEdge(blocked, blocker));
+
+    return `EDGE=${blocked}:${blocker}\n`;
+  }
+
+  /**
+   * @param {SplitManifest} manifest - the split manifest.
    * @returns {Promise<{flow: string, hub: string, types: object}>} the
-   *   manifest, which must record Flow A or B and a hub.
+   *   manifest, which must record Flow A or B, or the spec-driven mode,
+   *   and a hub.
    * @throws {UsageError} otherwise.
    */
   async _requireHub(manifest) {
     const recorded = await manifest.read();
 
-    if (!recorded || !isSpecFlow(recorded.flow)) {
+    if (!recorded || !(isSpecFlow(recorded.flow) || isSpecDriven(recorded))) {
       throw new UsageError(`no spec flow recorded (flow is '${recorded?.flow ?? 'unset'}')`);
     }
 
@@ -276,7 +374,7 @@ class ArcanumSplitIssueSpecFlowDraft {
 
     const recorded = await manifest.read();
 
-    if (!recorded || !isSpecFlow(recorded.flow)) {
+    if (!recorded || !(isSpecFlow(recorded.flow) || isSpecDriven(recorded))) {
       return 'STATUS=ok\n';
     }
 
@@ -290,11 +388,12 @@ class ArcanumSplitIssueSpecFlowDraft {
   }
 
   /**
-   * @param {{flow: string, types: object}} recorded - the manifest.
+   * @param {object} recorded - the manifest.
    * @param {string} issueId - the parent issue's numeric id.
    * @returns {Promise<string|null>} the first violation, or null.
    */
-  async _violation({ flow, types }, issueId) {
+  async _violation(recorded, issueId) {
+    const { flow, types, mode } = recorded;
     const drafts = await this._drafts(issueId);
     const untyped = drafts.find((name) => types[name] === undefined);
 
@@ -308,7 +407,71 @@ class ArcanumSplitIssueSpecFlowDraft {
       return `type recorded for ${missing}, but no such draft exists`;
     }
 
-    return validateSetShape(flow, drafts.map((name) => types[name]));
+    const shape = validateSetShape(flow, drafts.map((name) => types[name]), mode);
+
+    return shape ?? (isSpecDriven(recorded) ? this._specDrivenViolation(recorded, drafts, issueId) : null);
+  }
+
+  /**
+   * The spec-driven rules past the set's shape: every recorded edge names
+   * existing drafts, every covered title is a draft's title, and no
+   * fold-map unit is left uncovered.
+   * @param {{edges: Array<{blocked: string, blocker: string}>, coverage: object, hub: (string|null)}} recorded -
+   *   the spec-driven manifest.
+   * @param {string[]} drafts - the draft basenames.
+   * @param {string} issueId - the parent issue's numeric id.
+   * @returns {Promise<string|null>} the first violation, or null.
+   */
+  async _specDrivenViolation(recorded, drafts, issueId) {
+    const { edges, coverage, hub } = recorded;
+
+    const missing = edges.flatMap(({ blocked, blocker }) => [blocked, blocker]).find((name) => !drafts.includes(name));
+
+    if (missing) {
+      return `an edge names ${missing}, but no such draft exists`;
+    }
+
+    const titles = new Set(await Promise.all(drafts.map((name) => this._title(issueId, name))));
+    const stray = Object.entries(coverage).find(([, { title }]) => title !== undefined && !titles.has(title));
+
+    if (stray) {
+      return `the coverage of ${stray[0]} names '${stray[1].title}', which is no draft's title`;
+    }
+
+    return this._coverageViolation(hub, coverage);
+  }
+
+  /**
+   * @param {string} hub - the recorded hub path.
+   * @param {object} coverage - the recorded coverage.
+   * @returns {Promise<string|null>} the gaps as a violation, or null.
+   */
+  async _coverageViolation(hub, coverage) {
+    if (!hub) {
+      return 'no spec hub recorded: the issue has no valid spec hub pointer';
+    }
+
+    let text;
+
+    try {
+      text = await readFile(path.join(this._repoContext.repoPath, hub), 'utf8');
+    } catch {
+      return `the recorded hub ${hub} cannot be read`;
+    }
+
+    const units = SpecHubMetadata.parse(text).foldMap.filter(({ drop }) => !drop).map(({ unit }) => unit);
+    const gaps = SpecCoverage.gaps(units, coverage);
+
+    return gaps.length > 0 ? `fold-map units neither covered nor waived: ${gaps.join(', ')}` : null;
+  }
+
+  /**
+   * @param {string} issueId - the parent issue's numeric id.
+   * @param {string} name - the draft's basename.
+   * @returns {Promise<string>} the draft's title.
+   */
+  async _title(issueId, name) {
+    return DraftTitle.of(await readFile(path.join(this._repoContext.repoPath, ISSUES_DIR, name), 'utf8'));
   }
 
   /**

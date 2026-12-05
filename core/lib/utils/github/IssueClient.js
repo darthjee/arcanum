@@ -42,6 +42,34 @@ class IssueClient {
   }
 
   /**
+   * Read-only: the parent of issue `id` (GitHub sub-issues).
+   * @param {string} id - the issue id.
+   * @returns {Promise<object|null>} the parent issue object, or `null`
+   *   when the issue has no parent (a 404).
+   * @throws {Error} `Error: could not fetch parent of #<id> from <repo>`
+   *   on any other failed request.
+   */
+  async getParent(id) {
+    const { repo } = await this._transport.repo();
+    const failure = (response) => {
+      const error = new Error(`Error: could not fetch parent of #${id} from ${repo}`);
+
+      error.notFound = response?.status === 404;
+
+      return error;
+    };
+
+    try {
+      return await this._transport.requestJson(`/repos/${repo}/issues/${id}/parent`, { failure });
+    } catch (error) {
+      if (error.notFound) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Read-only: the issues that block issue `id` (GitHub "blocked by"
    * dependencies). Fetches a single page of up to 100 blockers
    * (`per_page=100`); further pages are not followed.

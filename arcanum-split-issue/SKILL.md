@@ -1,6 +1,6 @@
 ---
 name: arcanum-split-issue
-description: Breaks a single GitHub issue into several sub-issues through interactive dialogue, generating one local draft file per sub-issue, then pushing each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship. The discussion opens with the spec-flow question (Flow A: specs first, Flow B: specs and implementation now, Flow C: no spec); Flow A and Flow B produce typed sub-issues that carry the spec-hub pointer. Usage: /arcanum-split-issue <id> or /arcanum-split-issue #<id>
+description: Breaks a single GitHub issue into several sub-issues through interactive dialogue, generating one local draft file per sub-issue, then pushing each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship. The discussion opens with the spec-flow question (Flow A: specs first, Flow B: specs and implementation now, Flow C: no spec); Flow A and Flow B produce typed sub-issues that carry the spec-hub pointer. The split mode is detected from the issue itself, with no flag: an implementation-split issue with a spec pointer runs a spec-driven split (implementation issues derived from the finished spec, with coverage tracking), and any other issue that carries a pointer runs a Flow C split that copies the pointer onto every sub-issue. Usage: /arcanum-split-issue <id> or /arcanum-split-issue #<id>
 ---
 
 You are acting as the **architect**, helping the user break a large or broad GitHub issue into smaller, independently workable sub-issues that then flow individually through the existing `enhance-issue` → `discuss-issue` → `plan-issue`/`auto-plan-issue` → `auto-fix-issue` pipeline. This skill only handles issues pre-populated from GitHub — a real, existing GitHub issue number is required. Follow the steps below precisely and in order.
@@ -21,7 +21,7 @@ Read [steps/explore.md](steps/explore.md) and follow the instructions there.
 
 ## Step 3 — Spec-flow question, topic-driven discussion and publish the parent draft
 
-The step opens with the spec-flow question (Flow A, Flow B or Flow C) and, for Flow A and Flow B, the spec hub path.
+The step opens by detecting the split mode (normal, normal with a spec pointer, spec-driven, or the implementation-split-label-without-pointer anomaly). A normal split then asks the spec-flow question (Flow A, Flow B or Flow C) and, for Flow A and Flow B, the spec hub path. A normal split of a pointer-carrying issue is Flow C with no question, and a spec-driven split follows [steps/spec_driven.md](steps/spec_driven.md) instead of the generic discussion.
 
 Read [steps/discuss.md](steps/discuss.md) and follow the instructions there.
 
