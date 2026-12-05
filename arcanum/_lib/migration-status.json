@@ -88,6 +88,7 @@
   "auto-plan-issue-auto-next": "host-only",
   "spec-resolve": "native",
   "issue-blockers": "native",
+  "spec-fold-check": "native",
   "issue-body-push": "native",
   "spec-dialogue": "host-only",
   "arcanum-split-issue-spec-flow-prompt": "host-only",
