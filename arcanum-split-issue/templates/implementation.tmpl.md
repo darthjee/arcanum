@@ -1,4 +1,4 @@
-<!-- Template note: used by /arcanum-split-issue (steps/split.md) for each implementation sub-issue of a Flow B split. Remove this comment from the body. Do not write the "**Spec hub:**" pointer line here: spec_flow_draft.sh `type` stamps it. -->
+<!-- Template note: used by /arcanum-split-issue (steps/split.md) for each implementation sub-issue of a Flow B split and of a spec-driven split (`MODE=spec_driven`). Remove this comment from the body. Do not write the "**Spec hub:**" pointer line here: spec_flow_draft.sh `type` stamps it. -->
 
 ## Context
 
