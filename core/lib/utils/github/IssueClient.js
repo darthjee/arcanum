@@ -60,6 +60,59 @@ class IssueClient {
   }
 
   /**
+   * Makes issue `id` blocked by issue `blockerNumber` (a GitHub "blocked
+   * by" dependency). The REST API takes the blocker's numeric database
+   * id rather than its issue number, so this first reads the blocker
+   * (`GET .../issues/<blockerNumber>`), then
+   * `POST .../issues/<id>/dependencies/blocked_by` with `{ issue_id }`.
+   * Idempotent: when the POST is refused (GitHub answers `422` for a
+   * dependency that already exists) but a re-read of `id`'s blockers
+   * lists `blockerNumber`, the edge is there and the call succeeds.
+   * @param {string} id - the blocked issue's id.
+   * @param {string} blockerNumber - the blocking issue's number.
+   * @returns {Promise<void>} resolves once the dependency exists.
+   * @throws {Error} `could not add blocker #<blockerNumber> to issue
+   *   #<id> on <repo>` on any other failure.
+   */
+  async addBlockedBy(id, blockerNumber) {
+    const { repo } = await this._transport.repo();
+    const failure = () => new Error(`could not add blocker #${blockerNumber} to issue #${id} on ${repo}`);
+    const blocker = await this._transport.requestJson(`/repos/${repo}/issues/${blockerNumber}`, { failure });
+
+    if (!Number.isInteger(blocker?.id)) {
+      throw failure();
+    }
+
+    try {
+      await this._transport.request(`/repos/${repo}/issues/${id}/dependencies/blocked_by`, {
+        method: 'POST',
+        body: { issue_id: blocker.id },
+        failure
+      });
+    } catch (error) {
+      if (!(await this._isBlockedBy(id, blockerNumber))) {
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * @param {string} id - the blocked issue's id.
+   * @param {string} blockerNumber - the blocking issue's number.
+   * @returns {Promise<boolean>} whether `id`'s blockers list
+   *   `blockerNumber`; `false` when they cannot be read.
+   */
+  async _isBlockedBy(id, blockerNumber) {
+    try {
+      const blockers = await this.getBlockedBy(id);
+
+      return Array.isArray(blockers) && blockers.some((blocker) => String(blocker?.number) === String(blockerNumber));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Open issues (never pull requests) of the bound repo updated after
    * `since`, optionally restricted to `author` — the native equivalent
    * of `gh issue list -R <repo> [--author <user>] --state open --json
