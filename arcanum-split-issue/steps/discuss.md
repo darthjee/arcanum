@@ -4,7 +4,59 @@
 
 Read `docs/agents/arcanum-split-issue.md` in the target repo, if it exists. Degrade gracefully if it's missing — proceed with only the issue-derived concerns below, exactly like `enhance-issue` does when `docs/agents/issue-enhancement.md` is missing.
 
+## 1b. Detect the split mode
+
+Before any flow question, detect the split mode from the live issue. There is no flag, and the detection is a script: never read the issue's labels or pointer yourself to decide the mode, and never read or write `docs/agents/issues/<id>.split.json`.
+
+```bash
+../scripts/spec_split_mode.sh "$REPO_PATH" <id> detect
+```
+
+> Resolve `../scripts/spec_split_mode.sh` relative to this file's directory. Prints `MODE=normal|normal_pointer|spec_driven|anomaly`, `HUB=<path or empty>` and, only when an earlier run recorded Flow A or Flow B but the issue now carries a pointer, `OVERRIDE=<recorded flow>` (exit 0). For `normal_pointer` and `spec_driven` it records the mode (flow `none`) in the split manifest. On exit 1 it prints `STATUS=failed` and `ERROR=<reason>`.
+
+On exit 1, **fail with** `Spec split mode` (see [push.md](push.md#failed-exits)), passing no `--sub-issue` and `--label-change <planning change>` if [fetch.md](fetch.md) derived one.
+
+If `OVERRIDE=` is printed, tell the user in one line that the flow recorded by the earlier run (`<OVERRIDE>`) is overridden, because the issue now carries a spec pointer and so the split is Flow C.
+
+Branch on `MODE=`:
+
+- **`normal`:** continue to [step 2](#2-decide-the-spec-flow-and-the-hub-path) unchanged.
+- **`normal_pointer`:** the issue carries a spec pointer but is not an implementation-split issue. Print one line saying so: the split is Flow C, and every sub-issue gets that pointer. Skip all of step 2 (2.1 to 2.4): the flow is already recorded, and no flow question or hub question is asked. Continue with [step 3](#3-discuss). [split.md](split.md) handles the pointer copy.
+- **`spec_driven`:** print the mode notice `spec-driven mode: source of truth is <HUB>`, then follow [spec_driven.md](spec_driven.md) **instead of** the rest of this file. Do not run steps 2 to 4 below.
+- **`anomaly`:** the issue carries the implementation-split label but no spec pointer. Never fall back silently: run the shared dialogue with the split context.
+
+  ```bash
+  ../../arcanum/_lib/spec_dialogue.sh "$REPO_PATH" <id> --context split --implementation-split
+  ```
+
+  > Resolve `../../arcanum/_lib/spec_dialogue.sh` relative to this file's directory. Its options, menu and actions come only from the script's output; see [spec_dialogue.md](../../discuss-issue/steps/spec_dialogue.md) for the caller side of every exit.
+
+  Handle each exit:
+
+  - **Exit 0, add the pointer done** (the output carries `CHOICE=add_pointer`, or a post-action `STATE=`): run `detect` again and branch on the new `MODE=`.
+  - **Exit 0, `CHOICE=normal_split`:** record the choice, then continue as `normal`:
+
+    ```bash
+    ../scripts/spec_split_mode.sh "$REPO_PATH" <id> set normal
+    ```
+
+    > Prints `MODE=normal` (exit 0). It removes any recorded manifest.
+  - **Exit 0, `CHOICE=abort`, or exit 130 (dismissal):** the user declined. A dismissal never proceeds. Release the working tree and print the `declined` report (relayed verbatim, see [push.md](push.md#closing-report)), then end with no next-step offer:
+
+    ```bash
+    ../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
+    ../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill arcanum-split-issue --status declined --issue <id> \
+      --summary "Split of issue #<id> declined: implementation-split label without a spec pointer." [--label-change <planning change>]
+    ```
+
+    > Resolve both scripts relative to this file's directory. No sub-issue was created, so pass no `--sub-issue`.
+  - **Exit 3 (`CHOICE=chat`) or exit 2 (`REJECTED=`):** handle as [spec_dialogue.md](../../discuss-issue/steps/spec_dialogue.md) says, and re-invoke the script with the matching action flag. Never carry out the add-pointer by hand.
+  - **Exit 4 (`FALLBACK=chat`, no TTY):** show the `MESSAGE=` lines, then ask once with `AskUserQuestion`, built **only** from the `OPTION=` lines, in the order given. Map each choice id one-to-one to its label (`add_pointer` to "Add the pointer", `normal_split` to "Run a normal split instead", `abort` to "Abort", `chat` to "Chat"). Do not add, drop or reorder options. Handle the answer as in the exits above: `add_pointer` asks for the hub path, then re-invokes with `--add-pointer-path <p>`; a dismissed question counts as `abort`.
+  - **Exit 1:** **fail with** `Spec dialogue` (see [push.md](push.md#failed-exits)), passing no `--sub-issue` and `--label-change <planning change>` if [fetch.md](fetch.md) derived one.
+
 ## 2. Decide the spec flow and the hub path
+
+> Skipped when step 1b printed `MODE=normal_pointer` or `MODE=spec_driven`: both are implicitly Flow C and already recorded.
 
 Before the discussion starts, decide which spec flow this split follows. Every call below goes through a script: never read or write `docs/agents/issues/<id>.split.json` yourself, and never decide the config, the pointer text, the ordering or the edges in prose.
 
