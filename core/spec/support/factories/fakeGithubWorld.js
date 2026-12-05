@@ -19,12 +19,14 @@ const DB_ID_OFFSET = 5000;
  *   `{ title, body, state, state_reason, labels: string[], repository }`.
  * @param {{[number: number]: number}} [opts.parents] - the parent issue
  *   number of each issue (`GET /issues/<n>/parent`; `404` when absent).
+ * @param {number[]} [opts.failUpdateFor] - issue numbers whose `PATCH`
+ *   answers `500`; edit the array to stop the failure.
  * @param {number} [opts.firstId] - the first number a created issue gets.
  * @returns {object} the world: `fetchFn`, `execFileAsync`, `calls`,
  *   `issues`, `blockers`, `dependencyPosts`, `labelAdds`, `labels`.
  */
 export function createFakeGithubWorld({
-  labels = [], blockers = {}, failDependencyFor = [], firstId = 101, issueData = {}, parents = {}
+  labels = [], blockers = {}, failDependencyFor = [], firstId = 101, issueData = {}, parents = {}, failUpdateFor = []
 } = {}) {
   const world = {
     calls: [],
@@ -35,7 +37,9 @@ export function createFakeGithubWorld({
     labelAdds: [],
     failDependencyFor,
     issueData,
-    parents
+    parents,
+    failUpdateFor,
+    updates: []
   };
   let nextId = firstId;
 
@@ -90,6 +94,10 @@ function respond(world, { method, url, body }, createIssue) {
     return postDependency(world, Number(dependency[1]), body.issue_id - DB_ID_OFFSET, reply);
   }
 
+  if (issue && method === 'PATCH') {
+    return patchIssue(world, Number(issue[1]), body, reply);
+  }
+
   if (parent && method === 'GET') {
     const number = world.parents[Number(parent[1])];
 
@@ -101,6 +109,25 @@ function respond(world, { method, url, body }, createIssue) {
   }
 
   return reply({ message: 'not found' }, 404);
+}
+
+/**
+ * @param {object} world - the fake world.
+ * @param {number} number - the issue number.
+ * @param {{title: (string|undefined), body: string}} body - the PATCH payload.
+ * @param {(payload: object, status?: number) => object} reply - builds a response.
+ * @returns {object} `500` when failing, else `200`; the update is recorded
+ *   in `world.updates` and applied to `issueData`.
+ */
+function patchIssue(world, number, body, reply) {
+  if (world.failUpdateFor.includes(number)) {
+    return reply({ message: 'server error' }, 500);
+  }
+
+  world.updates.push({ number, ...body });
+  world.issueData[number] = { ...world.issueData[number], ...body };
+
+  return reply({ number });
 }
 
 /**
