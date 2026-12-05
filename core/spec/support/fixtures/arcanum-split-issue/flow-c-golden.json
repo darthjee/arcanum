@@ -1,0 +1,442 @@
+{
+  "push": "STATUS=ok\nCREATED=docs/agents/issues/999_01_first_part.md:101,docs/agents/issues/999_02_second_part.md:102,docs/agents/issues/999_03_third_part.md:103\n",
+  "recovery": "Creating sub-issue 02 for issue #999: Second part\nSTATUS=ok\nID=104\n",
+  "calls": [
+    {
+      "kind": "fetch",
+      "method": "POST",
+      "url": "https://api.github.com/repos/darthjee/arcanum/issues",
+      "body": {
+        "title": "First part",
+        "body": "Do the first thing.\n\n- item one\n- item two"
+      }
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "labels",
+        "-q",
+        ".labels[].name"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "edit",
+        "101",
+        "-R",
+        "darthjee/arcanum",
+        "--add-label",
+        "bug",
+        "--add-label",
+        "Spawned"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned issue #101: First part"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "101",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned from #999"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "101",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "api",
+        "graphql",
+        "-f",
+        "query=mutation($issueId:ID!,$subIssueId:ID!){addSubIssue(input:{issueId:$issueId,subIssueId:$subIssueId}){subIssue{id}}}",
+        "-F",
+        "issueId=NODE_999",
+        "-F",
+        "subIssueId=NODE_101"
+      ]
+    },
+    {
+      "kind": "fetch",
+      "method": "POST",
+      "url": "https://api.github.com/repos/darthjee/arcanum/issues",
+      "body": {
+        "title": "Second part",
+        "body": "Do the second thing."
+      }
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "labels",
+        "-q",
+        ".labels[].name"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "edit",
+        "102",
+        "-R",
+        "darthjee/arcanum",
+        "--add-label",
+        "bug",
+        "--add-label",
+        "Spawned"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned issue #102: Second part"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "102",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned from #999"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "102",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "api",
+        "graphql",
+        "-f",
+        "query=mutation($issueId:ID!,$subIssueId:ID!){addSubIssue(input:{issueId:$issueId,subIssueId:$subIssueId}){subIssue{id}}}",
+        "-F",
+        "issueId=NODE_999",
+        "-F",
+        "subIssueId=NODE_102"
+      ]
+    },
+    {
+      "kind": "fetch",
+      "method": "POST",
+      "url": "https://api.github.com/repos/darthjee/arcanum/issues",
+      "body": {
+        "title": "Third part",
+        "body": "Wrap everything up.\n\nSee the other sub-issues."
+      }
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "labels",
+        "-q",
+        ".labels[].name"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "edit",
+        "103",
+        "-R",
+        "darthjee/arcanum",
+        "--add-label",
+        "bug",
+        "--add-label",
+        "Spawned"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned issue #103: Third part"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "103",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned from #999"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "103",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "api",
+        "graphql",
+        "-f",
+        "query=mutation($issueId:ID!,$subIssueId:ID!){addSubIssue(input:{issueId:$issueId,subIssueId:$subIssueId}){subIssue{id}}}",
+        "-F",
+        "issueId=NODE_999",
+        "-F",
+        "subIssueId=NODE_103"
+      ]
+    },
+    {
+      "kind": "fetch",
+      "method": "POST",
+      "url": "https://api.github.com/repos/darthjee/arcanum/issues",
+      "body": {
+        "title": "Second part",
+        "body": "Do the second thing."
+      }
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "labels",
+        "-q",
+        ".labels[].name"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "edit",
+        "104",
+        "-R",
+        "darthjee/arcanum",
+        "--add-label",
+        "bug",
+        "--add-label",
+        "Spawned"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned issue #104: Second part"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "comment",
+        "104",
+        "-R",
+        "darthjee/arcanum",
+        "--body",
+        "Spawned from #999"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "999",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "issue",
+        "view",
+        "104",
+        "-R",
+        "darthjee/arcanum",
+        "--json",
+        "id",
+        "-q",
+        ".id"
+      ]
+    },
+    {
+      "kind": "exec",
+      "file": "gh",
+      "args": [
+        "api",
+        "graphql",
+        "-f",
+        "query=mutation($issueId:ID!,$subIssueId:ID!){addSubIssue(input:{issueId:$issueId,subIssueId:$subIssueId}){subIssue{id}}}",
+        "-F",
+        "issueId=NODE_999",
+        "-F",
+        "subIssueId=NODE_104"
+      ]
+    }
+  ]
+}
