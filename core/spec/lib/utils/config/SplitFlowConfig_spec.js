@@ -56,14 +56,14 @@ describe('SplitFlowConfig', () => {
 
   describe('#resolve', () => {
     it('returns the defaults when no config exists anywhere', async () => {
-      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true });
+      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true, specFlowInvalid: false });
       expect(stderr.write).not.toHaveBeenCalled();
     });
 
     it('treats null values as unset, without warning', async () => {
       await writeSection(repoFile, { spec_flow: null, ask_spec_flow: null });
 
-      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true });
+      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true, specFlowInvalid: false });
       expect(stderr.write).not.toHaveBeenCalled();
     });
 
@@ -73,7 +73,7 @@ describe('SplitFlowConfig', () => {
 
         await writeSection(file, { spec_flow: 'specs-first' });
 
-        expect(await config.resolve(dir)).toEqual({ specFlow: 'specs-first', specFlowTier: tier, askSpecFlow: true });
+        expect(await config.resolve(dir)).toEqual({ specFlow: 'specs-first', specFlowTier: tier, askSpecFlow: true, specFlowInvalid: false });
       });
     });
 
@@ -81,13 +81,13 @@ describe('SplitFlowConfig', () => {
       await writeSection(repoFile, { spec_flow: 'specs-first', ask_spec_flow: true });
       await writeSection(localFile, { spec_flow: 'specs-inline', ask_spec_flow: false });
 
-      expect(await config.resolve(dir)).toEqual({ specFlow: 'specs-inline', specFlowTier: 'local', askSpecFlow: false });
+      expect(await config.resolve(dir)).toEqual({ specFlow: 'specs-inline', specFlowTier: 'local', askSpecFlow: false, specFlowInvalid: false });
     });
 
     it('accepts an explicitly configured none, reporting its tier', async () => {
       await writeSection(repoFile, { spec_flow: 'none' });
 
-      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'repo', askSpecFlow: true });
+      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'repo', askSpecFlow: true, specFlowInvalid: false });
     });
 
     [
@@ -99,7 +99,7 @@ describe('SplitFlowConfig', () => {
       it(`warns and falls back on spec_flow ${JSON.stringify(value)}`, async () => {
         await writeSection(repoFile, { spec_flow: value });
 
-        expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true });
+        expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: true, specFlowInvalid: true });
         expect(stderr.write.calls.allArgs()).toEqual([[
           `Warning: unrecognized arcanum-split-issue.spec_flow value '${formatted}' — falling back to 'none'.\n`
         ]]);
@@ -121,10 +121,26 @@ describe('SplitFlowConfig', () => {
       });
     });
 
+    it('flags only an unrecognized spec_flow as invalid, not an unset or valid one', async () => {
+      expect((await config.resolve(dir)).specFlowInvalid).toBeFalse();
+
+      await writeSection(repoFile, { spec_flow: 'specs-first' });
+      expect((await config.resolve(dir)).specFlowInvalid).toBeFalse();
+
+      await writeSection(repoFile, { spec_flow: 'later' });
+      expect((await config.resolve(dir)).specFlowInvalid).toBeTrue();
+    });
+
+    it('does not flag an invalid ask_spec_flow as an invalid spec_flow', async () => {
+      await writeSection(repoFile, { ask_spec_flow: 'false' });
+
+      expect((await config.resolve(dir)).specFlowInvalid).toBeFalse();
+    });
+
     it('returns ask_spec_flow false with spec_flow unset', async () => {
       await writeSection(repoFile, { ask_spec_flow: false });
 
-      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: false });
+      expect(await config.resolve(dir)).toEqual({ specFlow: 'none', specFlowTier: 'default', askSpecFlow: false, specFlowInvalid: false });
     });
   });
 });
