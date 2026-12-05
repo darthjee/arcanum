@@ -77,6 +77,26 @@ export function isSpecFlow(flow) {
 }
 
 /**
+ * Why a type cannot be used in a flow: unknown, or restricted to the
+ * other flow (`implementation_split` is Flow A only, `implementation` is
+ * Flow B only).
+ * @param {string} flow - the recorded flow.
+ * @param {string} type - the candidate type.
+ * @returns {string|null} the reason, or null when the type is allowed.
+ */
+export function typeProblem(flow, type) {
+  if (!SPEC_TYPES.includes(type)) {
+    return `invalid type '${type}' (expected one of ${SPEC_TYPES.join(', ')})`;
+  }
+
+  if (TYPE_FLOW[type] && TYPE_FLOW[type] !== flow) {
+    return `type '${type}' is only valid in flow '${TYPE_FLOW[type]}', not '${flow}'`;
+  }
+
+  return null;
+}
+
+/**
  * Validate the ordered types of a split's drafts against a flow's shape.
  * Flow A: generation, enhancement x N, implementation_split, fold.
  * Flow B: generation, enhancement x N, implementation x N (N >= 1), fold.
@@ -249,12 +269,10 @@ class SplitManifest {
   async setType(draftBasename, type) {
     const current = await this._requireSpecFlow();
 
-    if (!SPEC_TYPES.includes(type)) {
-      throw manifestError(`invalid type '${type}' (expected one of ${SPEC_TYPES.join(', ')})`, MANIFEST_ERROR.INVALID);
-    }
+    const problem = typeProblem(current.flow, type);
 
-    if (TYPE_FLOW[type] && TYPE_FLOW[type] !== current.flow) {
-      throw manifestError(`type '${type}' is only valid in flow '${TYPE_FLOW[type]}', not '${current.flow}'`, MANIFEST_ERROR.INVALID);
+    if (problem) {
+      throw manifestError(problem, MANIFEST_ERROR.INVALID);
     }
 
     await this._write({ ...current, types: { ...current.types, [draftBasename]: type } });

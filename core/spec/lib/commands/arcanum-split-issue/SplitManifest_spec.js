@@ -5,6 +5,7 @@ import SplitManifest, {
   SPEC_TYPES,
   blockedByEdges,
   isSpecFlow,
+  typeProblem,
   validateSetShape
 } from '../../../../lib/commands/arcanum-split-issue/SplitManifest.js';
 import SpecTypeLabels from '../../../../lib/utils/spec-hub/SpecTypeLabels.js';
@@ -202,6 +203,20 @@ describe('isSpecFlow', () => {
     expect(isSpecFlow('specs-inline')).toBeTrue();
     expect(isSpecFlow('none')).toBeFalse();
     expect(isSpecFlow(undefined)).toBeFalse();
+  });
+});
+
+describe('typeProblem', () => {
+  it('allows every type its flow accepts', () => {
+    expect(typeProblem('specs-first', 'implementation_split')).toBeNull();
+    expect(typeProblem('specs-inline', 'implementation')).toBeNull();
+    expect(typeProblem('specs-first', 'fold')).toBeNull();
+  });
+
+  it('names an unknown type and the cross-flow ones', () => {
+    expect(typeProblem('specs-first', 'bogus')).toContain('invalid type');
+    expect(typeProblem('specs-first', 'implementation')).toContain('only valid in flow \'specs-inline\'');
+    expect(typeProblem('specs-inline', 'implementation_split')).toContain('only valid in flow \'specs-first\'');
   });
 });
 
