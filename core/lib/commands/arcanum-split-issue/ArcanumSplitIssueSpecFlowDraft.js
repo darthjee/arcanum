@@ -416,12 +416,15 @@ class ArcanumSplitIssueSpecFlowDraft {
    * The spec-driven rules past the set's shape: every recorded edge names
    * existing drafts, every covered title is a draft's title, and no
    * fold-map unit is left uncovered.
-   * @param {object} recorded - the spec-driven manifest.
+   * @param {{edges: Array<{blocked: string, blocker: string}>, coverage: object, hub: (string|null)}} recorded -
+   *   the spec-driven manifest.
    * @param {string[]} drafts - the draft basenames.
    * @param {string} issueId - the parent issue's numeric id.
    * @returns {Promise<string|null>} the first violation, or null.
    */
-  async _specDrivenViolation({ edges, coverage, hub }, drafts, issueId) {
+  async _specDrivenViolation(recorded, drafts, issueId) {
+    const { edges, coverage, hub } = recorded;
+
     const missing = edges.flatMap(({ blocked, blocker }) => [blocked, blocker]).find((name) => !drafts.includes(name));
 
     if (missing) {
