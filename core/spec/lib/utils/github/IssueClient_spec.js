@@ -308,6 +308,66 @@ describe('IssueClient', () => {
     });
   });
 
+  describe('#listOpenIssues', () => {
+    /**
+     * @param {number} from - the first issue number.
+     * @param {number} count - how many issues.
+     * @returns {object[]} issues as the REST API returns them.
+     */
+    const issues = (from, count) => Array.from({ length: count }, (_, index) => ({
+      number: from + index, title: `T${from + index}`, body: `B${from + index}`, labels: [{ name: 'Epic', id: 1 }]
+    }));
+
+    it('reads page after page until a short page', async () => {
+      const pages = [issues(1, 100), issues(101, 100), issues(201, 3)];
+      const fetchFn = jasmine.createSpy().and.callFake(async (url) => ({
+        ok: true,
+        json: async () => pages[Number(new URL(url).searchParams.get('page')) - 1]
+      }));
+
+      const result = await newClient(fetchFn).listOpenIssues();
+
+      expect(result.length).toBe(203);
+      expect(fetchFn.calls.allArgs().map(([url]) => url)).toEqual([1, 2, 3].map((page) => (
+        `https://api.github.com/repos/${REPO}/issues?state=open&per_page=100&page=${page}`
+      )));
+      expect(fetchFn.calls.allArgs().every(([, options]) => options.method === undefined)).toBeTrue();
+    });
+
+    it('drops pull requests, keeps paging on their count and maps the fields', async () => {
+      const first = issues(1, 100);
+
+      first[0] = { ...first[0], pull_request: { url: 'x' } };
+      first[1] = { number: 2, title: 'T2', body: null, labels: [{ name: 'Epic', id: 1 }, { name: 'bug' }] };
+      const pages = [first, []];
+      const fetchFn = jasmine.createSpy().and.callFake(async (url) => ({
+        ok: true,
+        json: async () => pages[Number(new URL(url).searchParams.get('page')) - 1]
+      }));
+
+      const result = await newClient(fetchFn).listOpenIssues();
+
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+      expect(result.length).toBe(99);
+      expect(result[0]).toEqual({ number: 2, title: 'T2', body: '', labels: [{ name: 'Epic' }, { name: 'bug' }] });
+      expect(result[1]).toEqual({ number: 3, title: 'T3', body: 'B3', labels: [{ name: 'Epic' }] });
+    });
+
+    it('returns an empty list for a repo without open issues', async () => {
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true, json: async () => [] });
+
+      await expectAsync(newClient(fetchFn).listOpenIssues()).toBeResolvedTo([]);
+    });
+
+    it('throws the documented error when a page fails', async () => {
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: false });
+
+      await expectAsync(newClient(fetchFn).listOpenIssues()).toBeRejectedWithError(
+        `Error: could not list open issues in ${REPO}`
+      );
+    });
+  });
+
   describe('#addLabel', () => {
     it('POSTs the label with the auth + content-type headers', async () => {
       const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true });
