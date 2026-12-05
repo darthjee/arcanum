@@ -19,6 +19,8 @@ const DB_ID_OFFSET = 5000;
  *   `{ title, body, state, state_reason, labels: string[], repository }`.
  * @param {{[number: number]: number}} [opts.parents] - the parent issue
  *   number of each issue (`GET /issues/<n>/parent`; `404` when absent).
+ * @param {number[]} [opts.failReadFor] - issue numbers whose `GET
+ *   /issues/<n>` answers `500`.
  * @param {number[]} [opts.failUpdateFor] - issue numbers whose `PATCH`
  *   answers `500`; edit the array to stop the failure.
  * @param {number} [opts.firstId] - the first number a created issue gets.
@@ -26,7 +28,7 @@ const DB_ID_OFFSET = 5000;
  *   `issues`, `blockers`, `dependencyPosts`, `labelAdds`, `labels`.
  */
 export function createFakeGithubWorld({
-  labels = [], blockers = {}, failDependencyFor = [], firstId = 101, issueData = {}, parents = {}, failUpdateFor = []
+  labels = [], blockers = {}, failDependencyFor = [], firstId = 101, issueData = {}, parents = {}, failUpdateFor = [], failReadFor = []
 } = {}) {
   const world = {
     calls: [],
@@ -39,6 +41,7 @@ export function createFakeGithubWorld({
     issueData,
     parents,
     failUpdateFor,
+    failReadFor,
     updates: []
   };
   let nextId = firstId;
@@ -104,8 +107,19 @@ function respond(world, { method, url, body }, createIssue) {
     return number === undefined ? reply({ message: 'not found' }, 404) : reply({ number, ...issueJson(world, number) });
   }
 
+  if (issue && method === 'GET' && world.failReadFor.includes(Number(issue[1]))) {
+    return reply({ message: 'server error' }, 500);
+  }
+
   if (issue && method === 'GET') {
-    return reply({ id: DB_ID_OFFSET + Number(issue[1]), number: Number(issue[1]), ...issueJson(world, issue[1]) });
+    const { repository } = world.issueData[Number(issue[1])] ?? {};
+
+    return reply({
+      id: DB_ID_OFFSET + Number(issue[1]),
+      number: Number(issue[1]),
+      repository_url: `${API.replace(`/${REPO}`, '')}/${repository ?? REPO}`,
+      ...issueJson(world, issue[1])
+    });
   }
 
   return reply({ message: 'not found' }, 404);

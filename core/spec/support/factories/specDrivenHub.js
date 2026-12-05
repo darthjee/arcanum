@@ -22,7 +22,8 @@ export const SPEC_DRIVEN_DROPS = Object.freeze(['hub: Goal', '`acceptance.md`'])
  * @param {string} repoPath - the repo root.
  * @param {object} [options] - what the hub says.
  * @param {string} [options.status] - the hub's `Status` value.
- * @param {string} [options.foldedBy] - the hub's `Folded by` value.
+ * @param {(string|null)} [options.foldedBy] - the hub's `Folded by` value;
+ *   `null` leaves the line out.
  * @returns {Promise<void>} resolves once the files are written.
  */
 export async function installSpecDrivenHub(repoPath, { status = 'Ready', foldedBy = '#77' } = {}) {
@@ -32,7 +33,7 @@ export async function installSpecDrivenHub(repoPath, { status = 'Ready', foldedB
 
   const hub = (await readFile(path.join(FIXTURE_DIR, 'specs.md'), 'utf8'))
     .replace('{{STATUS}}', status)
-    .replace('{{FOLDED_BY}}', foldedBy);
+    .replace(foldedBy === null ? /- \*\*Folded by:\*\* \{\{FOLDED_BY\}\}\n/ : '{{FOLDED_BY}}', foldedBy ?? '');
 
   await writeFile(path.join(dir, 'specs.md'), hub);
 

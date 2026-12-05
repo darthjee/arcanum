@@ -686,7 +686,7 @@ describe('ArcanumSplitIssueSpecFlowDraft', () => {
 
         expect(code).toEqual(2);
         expect(stdout).toContain('STATUS=invalid\nREASON=');
-        expect(stdout).toContain("'Shared resolver', which is no draft's title");
+        expect(stdout).toContain('\'Shared resolver\', which is no draft\'s title');
       });
 
       it('fails on a gap', async () => {
