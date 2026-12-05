@@ -11,8 +11,8 @@ import SpecResolver from './SpecResolver.js';
 /** The file name of a directory-layout hub. */
 const DIRECTORY_HUB = 'specs.md';
 
-/** The only `Status` a pipeline spec is folded from. */
-const FOLDABLE_STATUS = 'Implementing';
+/** The `Status` values a spec is folded from: `Ready` (Flow A) or `Implementing`. */
+const FOLDABLE_STATUSES = new Set(['Ready', 'Implementing']);
 
 /** Room for a large spec file or a long tree listing. */
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -265,12 +265,12 @@ class SpecFoldPreflight {
    * @returns {Array<{check: string, detail: string}>} the failure, if any.
    */
   static #status(status) {
-    if (status === FOLDABLE_STATUS) {
+    if (FOLDABLE_STATUSES.has(status)) {
       return [];
     }
 
     return [SpecFoldPreflight.#fail(
-      'status', `Status is ${status || 'missing'}; only ${FOLDABLE_STATUS} can be folded`
+      'status', `Status is ${status || 'missing'}; only Ready or Implementing can be folded`
     )];
   }
 
