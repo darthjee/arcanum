@@ -81,9 +81,7 @@ class SpecFoldPreflight {
    * @throws {Error} when it is not a canonical hub path.
    */
   static #assertHubPath(hubPath) {
-    const { match } = SpecHubPointer.parse(`**Spec hub:** [${hubPath}](${hubPath})`);
-
-    if (!match?.valid || match.hub !== hubPath) {
+    if (!SpecHubPointer.isHubPath(hubPath)) {
       throw new Error(`not a spec hub path: ${SpecDialogueMenu.clean(hubPath)}`);
     }
   }

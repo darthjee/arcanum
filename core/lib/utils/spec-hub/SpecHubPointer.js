@@ -78,6 +78,15 @@ class SpecHubPointer {
   }
 
   /**
+   * @param {string} hubPath - a candidate repo-relative hub path.
+   * @returns {boolean} whether it has the canonical hub shape:
+   *   `docs/agents/specs/<topic>.md` or `docs/agents/specs/<topic>/specs.md`.
+   */
+  static isHubPath(hubPath) {
+    return typeof hubPath === 'string' && HUB_PATTERN.test(hubPath);
+  }
+
+  /**
    * Build the canonical pointer line for a hub path.
    * @param {string} hubPath - the repo-relative hub path.
    * @returns {string} `**Spec hub:** [hubPath](hubPath)`.
