@@ -61,6 +61,44 @@ describe('IssueClient', () => {
     });
   });
 
+  describe('#getParent', () => {
+    it('GETs the parent and returns it', async () => {
+      const parent = { number: 7, title: 'Epic' };
+      const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true, status: 200, json: async () => parent });
+      const client = newClient(fetchFn);
+
+      const result = await client.getParent('10');
+
+      expect(fetchFn).toHaveBeenCalledOnceWith(
+        `https://api.github.com/repos/${REPO}/issues/10/parent`,
+        jasmine.objectContaining({ headers: { Authorization: `Bearer ${TOKEN}` } })
+      );
+      expect(result).toEqual(parent);
+    });
+
+    it('returns null on a 404 (no parent)', async () => {
+      const client = newClient(jasmine.createSpy().and.resolveTo({ ok: false, status: 404 }));
+
+      expect(await client.getParent('10')).toBeNull();
+    });
+
+    it('throws on a 500', async () => {
+      const client = newClient(jasmine.createSpy().and.resolveTo({ ok: false, status: 500 }));
+
+      await expectAsync(client.getParent('10')).toBeRejectedWithError(
+        `Error: could not fetch parent of #10 from ${REPO}`
+      );
+    });
+
+    it('throws when fetch itself rejects', async () => {
+      const client = newClient(jasmine.createSpy().and.rejectWith(new Error('timeout')));
+
+      await expectAsync(client.getParent('10')).toBeRejectedWithError(
+        `Error: could not fetch parent of #10 from ${REPO}`
+      );
+    });
+  });
+
   describe('#getBlockedBy', () => {
     it('GETs the blocked_by dependencies with the auth header, and never writes', async () => {
       const blockers = [{ number: 3, state: 'open', state_reason: null }];
