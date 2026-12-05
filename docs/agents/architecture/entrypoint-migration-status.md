@@ -15,9 +15,11 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `arcanum-split-issue-create-sub-issue-file` | `docker` | #230 |
 | `arcanum-split-issue-finish` | `docker` | #230 |
 | `arcanum-split-issue-push-sub-issues` | `docker` | #230 |
+| `arcanum-split-issue-spec-coverage` | `docker` | #967 |
 | `arcanum-split-issue-spec-flow-draft` | `docker` | #960 |
 | `arcanum-split-issue-spec-flow-link` | `docker` | #960 |
 | `arcanum-split-issue-spec-flow-prompt` | `host-only` | #960 |
+| `arcanum-split-issue-spec-split-mode` | `docker` | #967 |
 | `arcanum-update-run-update-apply` | `host-only` | #263 |
 | `arcanum-update-run-update-check` | `host-only` | #263 |
 | `auto-fix-all-checkout-from-main` | `docker` | #230 |
