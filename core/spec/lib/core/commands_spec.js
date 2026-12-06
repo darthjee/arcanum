@@ -81,6 +81,7 @@ const REPO_CONTEXT_COMMANDS = [
   'spec-dialogue',
   'spec-drift',
   'spec-fold-check',
+  'spec-preflight',
   'spec-resolve'
 ];
 

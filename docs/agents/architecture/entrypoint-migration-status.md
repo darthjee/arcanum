@@ -104,4 +104,5 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `spawn-issue` | `docker` | #230 |
 | `spec-dialogue` | `host-only` | #962 |
 | `spec-fold-check` | `native` | #968 |
+| `spec-preflight` | `native` | #994 |
 | `spec-resolve` | `native` | #961 |

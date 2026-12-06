@@ -185,7 +185,46 @@ DRIFT=none|changed|unstamped|no_spec|missing
 
 **Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or an unknown flag, no `plan.md` in `<plan_dir>`, a hub path that is not a hub shape, or a resolver result of `not_ready` with reason `invalid`.
 
-**Scope.** The command only reports. It does not compare the plan's hub with the issue's pointer (that goes through the resolver), and it does not decide what to do on drift: `auto-fix-issue`'s use of it is defined by #994. A plan without a stamp reports `unstamped`; there is no migration of existing plans.
+**Scope.** The command only reports. It does not compare the plan's hub with the issue's pointer (that goes through the resolver), and it does not decide what to do on drift: that is the [fix-step preflight](#fix-step-preflight). A plan without a stamp reports `unstamped`; there is no migration of existing plans.
+
+## Fix-step preflight
+
+`auto-fix-issue` must not change code against a spec that moved since the plan was written, nor one the issue declares but the repo cannot back. The `spec-preflight` command composes the [resolver](#resolver) and the [drift check](#plan-stamp-and-drift-check) into one verdict, so the skill never decides on its own.
+
+**The command.** `spec-preflight` is native-only (`core/lib/commands/shared/SpecPreflight.js`), reached through a shim of the same shape as the resolver's:
+
+```bash
+arcanum/_lib/spec_preflight.sh <repo_path> <issue_id> <plan_dir>
+```
+
+`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. It fetches the live issue body (the pointer's authority), resolves it, and reads the plan through `SpecDrift`. For every verdict it exits 0 and prints exactly two lines:
+
+```text
+PREFLIGHT=ok|fail
+SUMMARY=<summary, empty when ok>
+```
+
+**Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or a non-numeric issue id, a failed issue fetch, no `plan.md` in `<plan_dir>`, or a hub path read from the plan that is not a hub shape. An invalid pointer in the **issue** is not an error: it is rule 1 below.
+
+**Verdict**, first matching row wins. `<hint>` is `; delete <plan_dir>/ and re-plan`, with any trailing `/` of `<plan_dir>` stripped. Hubs are compared as exact repo-relative strings.
+
+| # | Issue pointer | Plan | Verdict | `SUMMARY` |
+| --- | --- | --- | --- | --- |
+| 1 | `not_ready` | any | `fail` | `spec not ready: <REASON> at <path>; <MESSAGE>` |
+| 2 | `none` | no `Spec:` line | `ok` | empty |
+| 3 | `none` | `Spec:` line | `fail` | `spec changed since planning: <plan hub><hint>` |
+| 4 | `ready` | no `Spec:` line | `fail` | `spec changed since planning: <issue hub><hint>` |
+| 5 | `ready` | `Spec:` hub differs from the issue hub | `fail` | `spec changed since planning: <issue hub><hint>` |
+| 6a | `ready`, same hub | drift `none` | `ok` | empty |
+| 6b | `ready`, same hub | drift `unstamped` | `ok` | empty |
+| 6c | `ready`, same hub | drift `changed` | `fail` | `spec changed since planning: <issue hub><hint>` |
+| 6d | `ready`, same hub | drift `missing` | `fail` | `spec changed since planning: <issue hub><hint>` |
+
+Rule 1's summary is byte-identical to the one `auto-plan-issue` builds by hand: `<REASON>` and `<MESSAGE>` are `spec-resolve`'s `REASON=` and `MESSAGE=`, and `<path>` is the link target of the pointer line. The plan is not read for rule 1. An unstamped plan passes (6b): there is no migration of existing plans.
+
+**The hint** names the real plan directory (`<id>-<slug>`): deleting it makes the next `auto-plan-issue` run re-plan against the current spec.
+
+**Who uses it.** `auto-fix-issue` runs it after the branch bootstrap on every run, resumes included (except when the PR is already published), and on `fail` ends with `<SUMMARY>` unchanged as the finish-report summary. The orchestrators (`auto-resolve-issue`, `auto-fix-all`) recognise a failed fix step by the prefix the summary starts with and treat it as `spec-blocked`. The prefixes are the contract: `spec not ready:`, `spec scope divergence:` and `spec changed since planning:`. The text after the prefix, hint included, may change.
 
 ## Spec dialogue
 

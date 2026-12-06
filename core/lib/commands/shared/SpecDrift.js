@@ -47,7 +47,7 @@ class SpecDrift {
     }
 
     if (args.length === 1 && args[0] !== '' && !args[0].startsWith('-')) {
-      return this.#check(args[0]);
+      return SpecDrift.#lines(await this.check(args[0]));
     }
 
     throw new Error(USAGE);
@@ -72,26 +72,28 @@ class SpecDrift {
   /**
    * Compare the revision stamped in a plan with the current one.
    * @param {string} planDir - the plan directory, relative to the repo or absolute.
-   * @returns {Promise<string>} the four `KEY=value` lines.
+   * @returns {Promise<{hub: (string|undefined), stamped: (string|null|undefined),
+   *   revision: (string|undefined), drift: ('no_spec'|'missing'|'unstamped'|'changed'|'none')}>}
+   *   the plan's hub, its stamped revision, the current revision and the drift.
    * @throws {Error} when the plan has no `plan.md` or a hub path is not allowed.
    */
-  async #check(planDir) {
+  async check(planDir) {
     const { hub, stamped } = await this.#readPlan(path.resolve(this._repoContext.repoPath, planDir));
 
     if (!hub) {
-      return SpecDrift.#lines({ drift: 'no_spec' });
+      return { drift: 'no_spec' };
     }
 
     const current = await this.#current(hub);
 
     if (current.state === 'missing') {
-      return SpecDrift.#lines({ hub, stamped, drift: 'missing' });
+      return { hub, stamped, drift: 'missing' };
     }
 
     const revision = current.revision;
     const drift = SpecDrift.#drift(stamped, revision);
 
-    return SpecDrift.#lines({ hub, stamped, revision, drift });
+    return { hub, stamped, revision, drift };
   }
 
   /**

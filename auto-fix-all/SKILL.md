@@ -161,7 +161,7 @@ Deliberately no "do it yourself" option here — that would recreate the exact b
 
 ### `OUTCOME=spec-blocked REASON="<reason>"`
 
-The plan step failed because the declared spec is not ready (`spec not ready: <reason> at <path>`) or diverges from the issue in scope (`spec scope divergence: <description>`). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
+The plan or fix step failed because the declared spec is not ready (`spec not ready: …`), diverges from the issue in scope (`spec scope divergence: …`), or changed since the plan was written (`spec changed since planning: <path>; …`). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
 
 ```bash
 scripts/queue.sh pop "$REPO_PATH"
