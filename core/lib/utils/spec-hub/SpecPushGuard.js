@@ -2,8 +2,8 @@ import SpecHubPointer from './SpecHubPointer.js';
 
 /**
  * Pure push guard for the `**Spec hub:**` pointer, as
- * `docs/agents/specs/spec-first-split-flow/guard.md` defines it: given the
- * body currently on GitHub and the body about to replace it, decide
+ * `docs/agents/architecture/spec-pipeline.md#push-guard` defines it:
+ * given the body currently on GitHub and the body about to replace it, decide
  * whether the new body may be pushed as is, must get the pointer back, or
  * is refused. No I/O: the parser is `SpecHubPointer`, the same one the
  * resolver uses, so the two cannot drift.

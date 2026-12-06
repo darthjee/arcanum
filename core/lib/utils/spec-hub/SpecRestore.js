@@ -18,7 +18,7 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
  * Restores a deleted spec from the parent of its deletion commit, as
- * `docs/agents/specs/spec-first-split-flow/resolver.md#restore-semantics`
+ * `docs/agents/architecture/spec-pipeline.md#restore-semantics`
  * defines it: only the spec's own files, only absent paths, never
  * overwriting, and never touching the index or committing.
  */

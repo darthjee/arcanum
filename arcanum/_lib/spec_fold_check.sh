@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Thin engine_dispatch shim for the "spec-fold-check" entrypoint — see
 # docs/agents/architecture/script-engine.md and
-# docs/agents/specs/spec-first-split-flow/fold.md. Read-only check of a
-# pipeline spec: the preflight runs against the base ref before the fold
-# edits anything; --verify runs against the fold PR's working tree after the
-# fold.
+# docs/agents/architecture/spec-pipeline.md#preflight-spec_fold_check.
+# Read-only check of a pipeline spec: the preflight runs against the base
+# ref before the fold edits anything; --verify runs against the fold PR's
+# working tree after the fold.
 #
 # Native-only: this command has NO shell implementation (no *_shell.sh
 # twin). It is dispatched with `engine_dispatch --native-only`: under

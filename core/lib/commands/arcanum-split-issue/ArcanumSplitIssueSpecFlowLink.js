@@ -16,9 +16,10 @@ const EXIT_FAILED = 1;
  * Native-only `arcanum-split-issue-spec-flow-link` entrypoint
  * (`arcanum-split-issue/scripts/spec_flow_link.sh`): after the sub-issues
  * are pushed, puts each one's spec type label on it and creates the
- * "blocked by" edges of the recorded flow (`ordering.md`, "Edges per
- * flow"). With no manifest, or flow `none` (Flow C), it makes no `gh` or
- * REST call at all and only removes any manifest.
+ * "blocked by" edges of the recorded flow
+ * (`docs/agents/architecture/spec-pipeline.md#blocked-by-ordering`,
+ * "Edges per flow"). With no manifest, or flow `none` (Flow C), it makes
+ * no `gh` or REST call at all and only removes any manifest.
  *
  * Idempotent and resumable: an existing label or dependency counts as
  * success (the blockers of each blocked issue are read first, and only the
@@ -27,7 +28,8 @@ const EXIT_FAILED = 1;
  * `LINKED` the edges that exist after the run (created or already there).
  *
  * A spec-driven split (`mode: spec_driven`) differs in three ways
- * (`reentrancy.md`, "Dependency links"): every sub-issue gets the
+ * (`docs/agents/architecture/spec-pipeline.md#split-reentrancy`,
+ * "Dependency links"): every sub-issue gets the
  * implementation label, the edges are the ones the user confirmed in the
  * dialogue plus one making each implementation issue a blocker of the fold
  * issue the hub names, and a failed edge is best-effort: it is reported

@@ -82,7 +82,14 @@ A pipeline spec follows the lifecycle of the issue it came from. It is a pipelin
 | Implementation issues | planning and fix agents | Read the hub as the technical source of truth |
 | Fold issue | implementation agent | Writes the durable content into `docs/agents` per the Fold map, removes the spec files, and removes the spec's row from this index |
 
-The fold issue is the one named by `Folded by`, and the fold ends the lifecycle.
+The fold issue is the one named by `Folded by`, and the fold ends the lifecycle:
+
+- It can run once the hub's `Status` is `Ready` or `Implementing`, never `Drafting`, and only after its `spec_fold_check` preflight passes.
+- It writes the destinations from the Fold map first, each section that received content ending with a provenance footer (``> Folded from spec `<hub path>` by #<fold issue>.``).
+- It then removes the spec files and this index row, last, in the same PR.
+- It never edits closed or historical issues: their pointers keep naming the removed hub, and the footer tells the resolver where the content went.
+
+> Folded from spec `docs/agents/specs/spec-first-split-flow/specs.md` by #946.
 
 ### Status
 
@@ -105,4 +112,3 @@ Rules:
 | Spec | Summary | Status |
 | --- | --- | --- |
 | [Shell Engine Removal](specs/shell-engine-removal.md) | Remove `engine.mode=shell` and every `*_shell.sh` implementation once every entrypoint has a native counterpart. | Proposed |
-| [Spec-first split flow](specs/spec-first-split-flow/specs.md) | Spec-first flows for `arcanum-split-issue`: the issue-to-spec pointer, the shared resolver, dialogue and push guard, "blocked by" ordering, split reentrancy, and the fold back into `docs/agents`. | Implementing |

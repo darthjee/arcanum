@@ -36,8 +36,9 @@ class UsageError extends Error {}
  * (`arcanum-split-issue/scripts/spec_flow_prompt.sh`): asks the split's
  * flow question (Flow A: specs first, Flow B: specs and implementation
  * issues now, Flow C: no spec, or Chat) and records the answer in the
- * split manifest. Follows `interaction.md`'s "Output contract". Host-only:
- * it owns the real `/dev/tty`.
+ * split manifest. Follows the "Output contract" of
+ * `docs/agents/architecture/spec-pipeline.md#the-splits-flow-question`.
+ * Host-only: it owns the real `/dev/tty`.
  *
  * Ctrl-C keeps the default SIGINT disposition (the terminal read is
  * synchronous, so a JavaScript handler would swallow it): the process dies

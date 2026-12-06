@@ -17,7 +17,7 @@ const LOG_ARGS = [
 
 /**
  * The git evidence for an absent spec path, as
- * `docs/agents/specs/spec-first-split-flow/resolver.md#git-evidence-for-missing`
+ * `docs/agents/architecture/spec-pipeline.md#git-evidence-for-missing`
  * defines it. Reports facts only. A missing or broken git is never an
  * error: it gives `history: 'unknown'`. Every call goes through `execFile`
  * with an argument array.

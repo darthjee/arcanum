@@ -4,7 +4,7 @@
  * satisfied only when it is closed as `completed`) and the
  * `BLOCKER=... STATE=... REASON=... SATISFIED=...` line format shared by
  * the `issue-blockers` command and the queue-entry check. See
- * docs/agents/specs/spec-first-split-flow/ordering.md.
+ * docs/agents/architecture/spec-pipeline.md#blocked-by-ordering.
  */
 class BlockerReport {
   /**

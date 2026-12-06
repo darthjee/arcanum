@@ -8,7 +8,7 @@ This is the fold issue for the spec of #%%PARENT%%. It moves the spec's durable 
 
 ## What to do
 
-Follow the spec-first split flow's fold step order (`docs/agents/specs/spec-first-split-flow/fold.md`, while that spec exists):
+Follow the fold step order in `docs/agents/architecture/spec-pipeline.md#fold`:
 
 1. Run the `spec_fold_check` preflight (#946) before editing anything. Do not proceed while it refuses.
 2. Write each destination named in the hub's `## Fold map`, with its provenance footer ``> Folded from spec `<hub path>` by #<this issue>.``. Fold the final state, in present tense, never pasted verbatim. Create a map destination that does not exist yet.

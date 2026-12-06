@@ -9,7 +9,7 @@ const ISSUE_PATTERN = /^\d+$/;
 
 /**
  * Builds and finds the fold provenance footer, as
- * `docs/agents/specs/spec-first-split-flow/fold.md#provenance-footer`
+ * `docs/agents/architecture/spec-pipeline.md#provenance-footer`
  * defines it: ``> Folded from spec `<hub path>` by #<N>.``. Shared by the
  * spec resolver and the post-fold verification so the two cannot drift.
  */

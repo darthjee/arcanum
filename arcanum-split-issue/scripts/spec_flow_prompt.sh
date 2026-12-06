@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Thin engine_dispatch shim for the "arcanum-split-issue-spec-flow-prompt"
 # entrypoint — see docs/agents/architecture/script-engine.md and
-# docs/agents/specs/spec-first-split-flow/interaction.md ("Output
-# contract"). Asks the split's flow question (Flow A: specs first, Flow B:
-# specs and implementation issues now, Flow C: no spec, or Chat) and records
-# the answer in the split manifest, <repo>/docs/agents/issues/<id>.split.json.
+# docs/agents/architecture/spec-pipeline.md#the-splits-flow-question.
+# Asks the split's flow question (Flow A: specs first, Flow B: specs and
+# implementation issues now, Flow C: no spec, or Chat) and records the
+# answer in the split manifest, <repo>/docs/agents/issues/<id>.split.json.
 #
 # Native-only: this command has NO shell implementation (no *_shell.sh
 # twin). It is dispatched with `engine_dispatch --native-only`: its logic

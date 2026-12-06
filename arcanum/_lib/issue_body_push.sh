@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Thin engine_dispatch shim for the "issue-body-push" entrypoint — see
 # docs/agents/architecture/script-engine.md and
-# docs/agents/specs/spec-first-split-flow/guard.md. Pushes an issue body to
-# GitHub through the pointer guard: it fetches the issue's current body,
-# protects its `**Spec hub:**` pointer (re-inserting a dropped one, refusing
-# a changed one unless --allow-pointer-change) and then PATCHes the issue.
+# docs/agents/architecture/spec-pipeline.md#push-guard. Pushes an issue
+# body to GitHub through the pointer guard: it fetches the issue's current
+# body, protects its `**Spec hub:**` pointer (re-inserting a dropped one,
+# refusing a changed one unless --allow-pointer-change) and then PATCHes the
+# issue.
 #
 # Native-only: this command has NO shell implementation (no *_shell.sh
 # twin). It is dispatched with `engine_dispatch --native-only`: under

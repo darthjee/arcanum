@@ -3,7 +3,7 @@
  * `#save`: given each id's fetched blockers, decides which ids are
  * written and which messages are printed, per the `refuse` / `warn`
  * policy. Pure — no I/O. See
- * docs/agents/specs/spec-first-split-flow/ordering.md.
+ * docs/agents/architecture/spec-pipeline.md#blocked-by-ordering.
  */
 class BlockedEntryCheck {
   /**
