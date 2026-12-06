@@ -1,0 +1,140 @@
+import GithubIssueService from '../../services/GithubIssueService.js';
+import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
+import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
+import SpecVerdict from '../../utils/spec-hub/SpecVerdict.js';
+import SpecDrift from './SpecDrift.js';
+
+const USAGE = 'Usage: spec-preflight <repo_path> <issue_id> <plan_dir>';
+
+const ID_PATTERN = /^[0-9]+$/;
+
+const KEY_PREFIX = /^\*\*Spec hub:\*\*\s*/;
+
+/**
+ * Native-only `spec-preflight` entrypoint: the check `auto-fix-issue` runs
+ * before changing code. It compares the spec the issue declares now with the
+ * one the plan was written against, and prints a single verdict, so the fix
+ * step never decides on its own whether to proceed.
+ *
+ * Output (exit 0 for every verdict): `PREFLIGHT=ok|fail` and
+ * `SUMMARY=<summary, empty when ok>`. The summaries start with the prefixes
+ * the orchestrators match on (`spec not ready:`, `spec changed since
+ * planning:`); only the prefix is a contract.
+ */
+class SpecPreflight {
+  /**
+   * @param {import('../../context/RepoContext.js').default} repoContext -
+   *   the target repo's context (provides `repoPath`).
+   * @param {object} [deps] - injectable collaborators, for testing.
+   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   *   client provider.
+   * @param {SpecResolver} [deps.resolver] - the spec resolver.
+   * @param {SpecDrift} [deps.drift] - the plan drift checker.
+   */
+  constructor(repoContext, {
+    githubIssueService = new GithubIssueService(),
+    resolver = new SpecResolver({ repoPath: repoContext.repoPath }),
+    drift = new SpecDrift(repoContext)
+  } = {}) {
+    this._repoContext = repoContext;
+    this._githubIssueService = githubIssueService;
+    this._resolver = resolver;
+    this._drift = drift;
+  }
+
+  /**
+   * Decide whether the fix step may proceed.
+   * @param {string} issueId - the numeric issue id.
+   * @param {string} planDir - the repo-relative plan directory.
+   * @returns {Promise<string>} the command's stdout.
+   * @throws {Error} on a usage error, a failed fetch, a plan without
+   *   `plan.md`, or a hub path in the plan that is not allowed.
+   */
+  async run(issueId, planDir) {
+    if (!ID_PATTERN.test(issueId ?? '') || !planDir || planDir.startsWith('-')) {
+      throw new Error(USAGE);
+    }
+
+    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const issue = await client.getIssue(issueId);
+    const { result, invalidDetail } = await this._resolver.explain(
+      this._githubIssueService.rawString(issue.body)
+    );
+
+    if (result.state === 'not_ready') {
+      return SpecPreflight.#format(SpecPreflight.#notReady(result, invalidDetail));
+    }
+
+    const plan = await this._drift.check(planDir);
+
+    return SpecPreflight.#format(SpecPreflight.#verdict(result, plan, planDir));
+  }
+
+  /**
+   * Apply rules 2 to 6 of the verdict table.
+   * @param {object} result - the resolver's `none` or `ready` result.
+   * @param {{hub: (string|undefined), drift: string}} plan - the plan's check.
+   * @param {string} planDir - the plan directory as passed.
+   * @returns {string} the summary, empty when the verdict is ok.
+   */
+  static #verdict(result, plan, planDir) {
+    if (result.state === 'none') {
+      return plan.hub ? SpecPreflight.#changed(plan.hub, planDir) : '';
+    }
+
+    if (plan.hub !== result.hub || ['changed', 'missing'].includes(plan.drift)) {
+      return SpecPreflight.#changed(result.hub, planDir);
+    }
+
+    return '';
+  }
+
+  /**
+   * The `spec not ready:` summary, as `auto-plan-issue` builds it.
+   * @param {object} result - the resolver's `not_ready` result.
+   * @param {(string|null)} invalidDetail - what made the pointer invalid.
+   * @returns {string} the summary.
+   */
+  static #notReady(result, invalidDetail) {
+    const path = result.hub ?? SpecPreflight.#declaredPath(result.source_line);
+
+    return `spec not ready: ${result.reason} at ${path}; ${SpecVerdict.message(result, invalidDetail)}`;
+  }
+
+  /**
+   * The path a pointer line declares when no hub resolved: its link target,
+   * otherwise its link text, otherwise the whole value.
+   * @param {string} sourceLine - the raw pointer line.
+   * @returns {string} the declared path.
+   */
+  static #declaredPath(sourceLine) {
+    const { match } = SpecHubPointer.parse(sourceLine);
+
+    return match.target ?? match.text ?? match.normalized.replace(KEY_PREFIX, '');
+  }
+
+  /**
+   * The `spec changed since planning:` summary, with the recovery hint.
+   * @param {string} hub - the hub the summary names.
+   * @param {string} planDir - the plan directory as passed.
+   * @returns {string} the summary.
+   */
+  static #changed(hub, planDir) {
+    const dir = planDir.replace(/\/+$/, '');
+
+    return `spec changed since planning: ${hub}; delete ${dir}/ and re-plan`;
+  }
+
+  /**
+   * Format the two output lines.
+   * @param {string} summary - the summary, empty when the verdict is ok.
+   * @returns {string} the output.
+   */
+  static #format(summary) {
+    const verdict = summary === '' ? 'ok' : 'fail';
+
+    return `PREFLIGHT=${verdict}\nSUMMARY=${summary.replace(/[\r\n]/g, ' ')}\n`;
+  }
+}
+
+export default SpecPreflight;
