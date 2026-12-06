@@ -45,7 +45,7 @@ Parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`, and 
      > Resolve both `../../arcanum/_lib/` scripts relative to this file's directory.
 - Read `ISSUE_FILE` to understand the issue.
 - Run [Resolve the spec](#resolve-the-spec) below, on both the new-plan and the `PLAN_EXISTS=true` paths, before anything else.
-- If `PLAN_EXISTS=true`, read the existing plan file(s) in `PLAN_DIR` and skip directly to the "Present an overview" section in [write_and_confirm.md](write_and_confirm.md) (after [Resolve the spec](#resolve-the-spec)).
+- If `PLAN_EXISTS=true`, read the existing plan file(s) in `PLAN_DIR`. Then, after [Resolve the spec](#resolve-the-spec), read [stale_plan.md](stale_plan.md) and follow it. Unless it re-plans (which continues down the new-plan path), it then skips directly to the "Present an overview" section in [write_and_confirm.md](write_and_confirm.md).
 
 ## Resolve the spec
 
