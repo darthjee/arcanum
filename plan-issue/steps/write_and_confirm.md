@@ -140,7 +140,7 @@ Repeat until the user confirms the plan is satisfactory. A request for changes i
 If, at any point in this loop, the user explicitly abandons planning (e.g. "stop", "cancel", "drop it"):
 
 1. Keep the plan files in `PLAN_DIR` on disk and commit nothing; no label changes.
-2. Release the working tree defensively (a no-op here, since nothing was checked out yet):
+2. Release the working tree (a no-op when [the early bootstrap](file_definition.md#check-out-an-existing-issue-branch) printed `STATUS=absent`, since nothing was checked out then):
 
    ```bash
    ../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
@@ -199,7 +199,7 @@ Reached once the user confirms the plan — the same way for a freshly written p
    - **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [`auto-resolve-issue/steps/handle_comment.md`](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is). No user interaction. If the conflict cannot be resolved, **fail with** `checkout_from_main.sh (merge conflict)`.
    - **`STATUS=ok`**: continue directly.
 
-   The plan files in `PLAN_DIR` (and `ISSUE_FILE`, if it was untracked) were written to the working tree before this checkout and carry over onto `issue-<id>` as untracked files.
+   This bootstrap stays even when [the early bootstrap](file_definition.md#check-out-an-existing-issue-branch) already checked out `issue-<id>`: it is idempotent then (the branch is reused and merged up to date with `origin/main` again), and it creates the branch when the early bootstrap printed `STATUS=absent`. The plan files in `PLAN_DIR` (and `ISSUE_FILE`, if it was untracked) written to the working tree before this checkout carry over onto `issue-<id>` as untracked or modified files.
 2. **Commit the issue file if needed.** Run `git -C "$REPO_PATH" ls-files --error-unmatch <ISSUE_FILE>`. If it exits non-zero (the issue file is not tracked on the branch), run `../../auto-new-issue/scripts/commit_issue.sh "$REPO_PATH" <ISSUE_FILE> <id> "<your AI model name>" "<your AI model noreply email>"` — a cross-skill reference to the same script `auto-new-issue` uses (resolved relative to this file's directory). It commits the issue file and pushes it. If it fails, **fail with** `commit_issue.sh`.
 3. **Commit the plan.** Run `git -C "$REPO_PATH" status --porcelain -- <PLAN_DIR>`:
    - **Output is empty and no `RESTORED=<path>` was remembered** (the plan was already committed, e.g. by an earlier `auto-plan-issue` run): skip the commit and go on to the push.

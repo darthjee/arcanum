@@ -1,5 +1,26 @@
 # Plan File Definition
 
+The argument `<id>` may be in the form `99` or `#99` — strip the leading `#` if present before passing it to any script below.
+
+## Check out an existing issue branch
+
+Before resolving any path, check out `issue-<id>` when it already exists, so the issue file and any existing plan committed there are in the working tree:
+
+```bash
+../../auto-fix-all/scripts/checkout_from_main.sh "$REPO_PATH" <id> --if-exists
+```
+
+> Resolve `../../auto-fix-all/scripts/checkout_from_main.sh` relative to this file's directory. It is the same bootstrap script used in [Commit and publish the plan](write_and_confirm.md#commit-and-publish-the-plan).
+
+Parse `STATUS` from its output:
+
+- **`STATUS=absent`**: neither a local nor a remote `issue-<id>` exists. Nothing was checked out; continue unchanged. The branch is created when the plan is committed.
+- **`STATUS=ok`**: `issue-<id>` is checked out and merged up to date with `origin/main`. The issue file and any existing plan are now in the working tree. Continue.
+- **`STATUS=conflict`**: resolve it exactly as [Commit and publish the plan](write_and_confirm.md#commit-and-publish-the-plan) step 1 describes for `STATUS=conflict`, then continue.
+- **Non-zero exit**: **fail with** `checkout_from_main.sh` (see [Failed exits](write_and_confirm.md#failed-exits)). The failed exit already releases the working tree to the safe branch.
+
+## Resolve the plan paths
+
 Run:
 
 ```bash
@@ -8,12 +29,12 @@ Run:
 
 > Resolve `../auto-plan-issue/scripts/resolve_plan_paths.sh` relative to the `plan-issue` skill folder (i.e., `<plan-issue>/scripts/../../../auto-plan-issue/scripts/resolve_plan_paths.sh`).
 
-The argument `<id>` may be in the form `99` or `#99` — strip the leading `#` if present before passing to the script. The ID must be numeric and tied to a real GitHub issue; the script enforces this and will error otherwise.
+The ID must be numeric and tied to a real GitHub issue; the script enforces this and will error otherwise.
 
 Parse the key=value output to obtain `ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`, and `PLAN_EXISTS`.
 
 - If the script fails (e.g. no issue file found for `<id>`), take the failed exit and end — no next-step offer:
-  1. Release the working tree (a harmless no-op here, since nothing was checked out yet): `../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"`.
+  1. Release the working tree, since [Check out an existing issue branch](#check-out-an-existing-issue-branch) may have checked out `issue-<id>` (a harmless no-op when it printed `STATUS=absent`): `../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"`.
   2. Print the `failed` report (see [Closing report](write_and_confirm.md#closing-report)) and relay it verbatim, passing `--issue <id>` only when `<id>` was numeric:
 
      ```bash
