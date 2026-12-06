@@ -55,6 +55,27 @@ class SpecPreflight {
       throw new Error(USAGE);
     }
 
+    const { summary } = await this.inspect(issueId, planDir);
+
+    return SpecPreflight.#format(summary);
+  }
+
+  /**
+   * Work out the verdict and return it with the inputs it was decided on,
+   * so other commands (`plan-recovery`) reuse the same decision instead of
+   * re-deriving it or parsing the summary. Does not validate its arguments.
+   * @param {string} issueId - the numeric issue id.
+   * @param {string} planDir - the repo-relative plan directory.
+   * @returns {Promise<{verdict: ('ok'|'not_ready'|'changed'), summary: string,
+   *   result: object, plan: (object|null)}>} the verdict (`ok`, `not_ready`
+   *   for a `spec not ready:` summary, `changed` for a `spec changed since
+   *   planning:` one), the summary (empty when ok), the resolver's result
+   *   for the issue's live body, and `SpecDrift#check`'s result for the plan
+   *   (`null` when the spec is not ready, since the plan is not read).
+   * @throws {Error} on a failed fetch, a plan without `plan.md`, or a hub
+   *   path in the plan that is not allowed.
+   */
+  async inspect(issueId, planDir) {
     const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
     const issue = await client.getIssue(issueId);
     const { result, invalidDetail } = await this._resolver.explain(
@@ -62,12 +83,13 @@ class SpecPreflight {
     );
 
     if (result.state === 'not_ready') {
-      return SpecPreflight.#format(SpecPreflight.#notReady(result, invalidDetail));
+      return { verdict: 'not_ready', summary: SpecPreflight.#notReady(result, invalidDetail), result, plan: null };
     }
 
     const plan = await this._drift.check(planDir);
+    const summary = SpecPreflight.#verdict(result, plan, issueId);
 
-    return SpecPreflight.#format(SpecPreflight.#verdict(result, plan, issueId));
+    return { verdict: summary === '' ? 'ok' : 'changed', summary, result, plan };
   }
 
   /**

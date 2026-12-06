@@ -241,4 +241,34 @@ describe('SpecPreflight', () => {
       });
     });
   });
+
+  describe('#inspect', () => {
+    it('reports ok with the resolver and plan results', async () => {
+      result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
+      plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+
+      expect(await command.inspect('994', PLAN_DIR)).toEqual({ verdict: 'ok', summary: '', result, plan });
+    });
+
+    it('reports changed with the summary when the spec changed since planning', async () => {
+      result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
+      plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:b', drift: 'changed' };
+
+      expect(await command.inspect('994', PLAN_DIR)).toEqual({ verdict: 'changed', summary: changed(HUB), result, plan });
+    });
+
+    it('reports not_ready without reading the plan', async () => {
+      result = {
+        state: 'not_ready', reason: 'missing', hub: HUB, parts: [], missing_parts: [HUB],
+        source_line: POINTER, warnings: [], evidence: { [HUB]: { history: 'none', commit: null, renamed_to: null, folded_into: [] } }
+      };
+
+      const inspection = await command.inspect('994', PLAN_DIR);
+
+      expect(inspection.verdict).toEqual('not_ready');
+      expect(inspection.summary).toMatch(/^spec not ready: missing at /);
+      expect(inspection.plan).toBeNull();
+      expect(drift.check).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -20,7 +20,7 @@
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
  *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on the
  *     native-only `spec-drift`, `spec-fold-check` and `spec-preflight`, on `issue-blockers` (native-only), on
- *     `spec-dialogue` (host-only, native-only), on the native-only
+ *     `spec-dialogue` and `plan-recovery` (both host-only, native-only), on the native-only
  *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
  *     `-spec-flow-draft` / `-spec-flow-link` trio and the native-only
  *     `arcanum-split-issue-spec-split-mode` / `-spec-coverage` pair, on
@@ -531,6 +531,7 @@ export const COMMANDS = {
     context: 'repo'
   },
   'issue-blockers': { module: 'commands/shared/IssueBlockers.js', method: 'run', context: 'repo' },
+  'plan-recovery': { module: 'commands/shared/PlanRecovery.js', method: 'run', context: 'repo' },
   'spawn-issue': { module: 'commands/shared/SpawnIssue.js', method: 'run', context: 'repo' },
   'spec-dialogue': { module: 'commands/shared/SpecDialogue.js', method: 'run', context: 'repo' },
   'spec-drift': { module: 'commands/shared/SpecDrift.js', method: 'run', context: 'repo' },
