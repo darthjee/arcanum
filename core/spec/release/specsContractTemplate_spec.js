@@ -11,12 +11,20 @@ import { REPO_ROOT } from '../support/utils/runCommand.js';
 // with its `### Hub fields`, `### Fold map`, `### Lifecycle` and
 // `### Status` subsections in order. All heading matching is
 // line-anchored and exact.
+//
+// Before the sync comparison, every fold provenance footer line of
+// `docs/agents/specs.md` (exactly `> Folded from spec `<path>` by #<n>.`,
+// see docs/agents/architecture/spec-pipeline.md#provenance-footer) is
+// dropped from its contract prefix together with the single blank line
+// directly after it: footers are repo-local provenance and never ship in
+// the template. Lines of any other shape are compared as-is.
 
 const REPO_SPECS = path.join(REPO_ROOT, 'docs/agents/specs.md');
 const TEMPLATE = path.join(REPO_ROOT, 'init-claude/templates/specs.md');
 const ACTIVE_SPECS = '## Active specs';
 const PIPELINE_SPECS = '## Pipeline specs';
 const SEPARATOR_ROW = '| --- | --- | --- |';
+const PROVENANCE_FOOTER = /^> Folded from spec `[^`]+` by #\d+\.$/;
 const PIPELINE_SUBSECTIONS = [
   '### Hub fields',
   '### Fold map',
@@ -65,6 +73,26 @@ function contractPrefix(text) {
     );
   }
   return `${lines.slice(0, separatorIndex + 1).join('\n')}\n`;
+}
+
+/**
+ * @param {string} text - the content to clean.
+ * @returns {string} the content without its provenance-footer lines, each
+ *   dropped together with the single blank line directly after it.
+ */
+function stripProvenanceFooters(text) {
+  const lines = linesOf(text);
+  const kept = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (PROVENANCE_FOOTER.test(lines[index])) {
+      if (lines[index + 1] === '' && index + 1 < lines.length - 1) {
+        index += 1;
+      }
+    } else {
+      kept.push(lines[index]);
+    }
+  }
+  return kept.join('\n');
 }
 
 /**
@@ -146,8 +174,19 @@ describe('specs contract template', () => {
     });
   });
 
+  describe('stripProvenanceFooters', () => {
+    it('drops each footer line with the single blank line after it, keeping other lines', () => {
+      const footer = '> Folded from spec `docs/agents/specs/x/specs.md` by #946.';
+      const lookalike = '> Folded from spec docs/agents/specs/x/specs.md by #946.';
+      const text = `# T\n\n- a\n\n${footer}\n\n\n${lookalike}\n\n### Next\n`;
+
+      expect(stripProvenanceFooters(text))
+        .toBe(`# T\n\n- a\n\n\n${lookalike}\n\n### Next\n`);
+    });
+  });
+
   it('keeps the template in sync with the contract prefix of docs/agents/specs.md', () => {
-    const repoPrefix = contractPrefix(repoSpecs);
+    const repoPrefix = stripProvenanceFooters(contractPrefix(repoSpecs));
     const templatePrefix = contractPrefix(template);
 
     expect(repoPrefix === templatePrefix)
