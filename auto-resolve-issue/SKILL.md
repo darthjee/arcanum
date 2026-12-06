@@ -116,7 +116,7 @@ Deliberately no "do it yourself" option, same as `auto-fix-all`: that would recr
 
 ### `OUTCOME=spec-blocked REASON="<reason>"`
 
-The plan or fix step failed because the declared spec is not ready (`spec not ready: …`), diverges from the issue in scope (`spec scope divergence: …`), or changed since the plan was written (`spec changed since planning: <path>; …`). Ask the user nothing, do not retry and do not change any label. End with the closing report (Step 6) using `--status failed --summary "<reason>" --issue <id>`, so the reason, with the spec path, reaches the user.
+The plan or fix step failed because the declared spec is not ready (`spec not ready: …`), diverges from the issue in scope (`spec scope divergence: …`), or changed since the plan was written (`spec changed since planning: <path>; …`). For a changed spec, the recovery is `/plan-issue <id>`, run by the user: its stale-plan step re-plans or re-stamps the plan (the reason's hint already says so). Ask the user nothing, do not retry and do not change any label. End with the closing report (Step 6) using `--status failed --summary "<reason>" --issue <id>`, so the reason, with the spec path, reaches the user.
 
 ### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
 

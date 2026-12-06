@@ -2,7 +2,7 @@
 
 ## Closing report
 
-Every exit of this skill — success below, the declined exit in [Present an overview and ask for confirmation](#abandoning-the-plan-declined), and the failed exits in [file_definition.md](file_definition.md) and below — ends with exactly one report printed by the shared script:
+Every exit of this skill — success below, the declined exits in [Present an overview and ask for confirmation](#abandoning-the-plan-declined), [file_definition.md](file_definition.md#resolve-the-spec) and [stale_plan.md](stale_plan.md), and the failed exits in [file_definition.md](file_definition.md), [stale_plan.md](stale_plan.md) and below — ends with exactly one report printed by the shared script:
 
 ```bash
 ../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill plan-issue --status success|declined|failed \
@@ -140,7 +140,7 @@ Repeat until the user confirms the plan is satisfactory. A request for changes i
 If, at any point in this loop, the user explicitly abandons planning (e.g. "stop", "cancel", "drop it"):
 
 1. Keep the plan files in `PLAN_DIR` on disk and commit nothing; no label changes.
-2. Release the working tree defensively (a no-op here, since nothing was checked out yet):
+2. Release the working tree (a no-op when [the early bootstrap](file_definition.md#check-out-an-existing-issue-branch) printed `STATUS=absent`, since nothing was checked out then):
 
    ```bash
    ../../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
@@ -199,11 +199,11 @@ Reached once the user confirms the plan — the same way for a freshly written p
    - **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [`auto-resolve-issue/steps/handle_comment.md`](../../auto-resolve-issue/steps/handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path it printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is). No user interaction. If the conflict cannot be resolved, **fail with** `checkout_from_main.sh (merge conflict)`.
    - **`STATUS=ok`**: continue directly.
 
-   The plan files in `PLAN_DIR` (and `ISSUE_FILE`, if it was untracked) were written to the working tree before this checkout and carry over onto `issue-<id>` as untracked files.
+   This bootstrap stays even when [the early bootstrap](file_definition.md#check-out-an-existing-issue-branch) already checked out `issue-<id>`: it is idempotent then (the branch is reused and merged up to date with `origin/main` again), and it creates the branch when the early bootstrap printed `STATUS=absent`. The plan files in `PLAN_DIR` (and `ISSUE_FILE`, if it was untracked) written to the working tree before this checkout carry over onto `issue-<id>` as untracked or modified files.
 2. **Commit the issue file if needed.** Run `git -C "$REPO_PATH" ls-files --error-unmatch <ISSUE_FILE>`. If it exits non-zero (the issue file is not tracked on the branch), run `../../auto-new-issue/scripts/commit_issue.sh "$REPO_PATH" <ISSUE_FILE> <id> "<your AI model name>" "<your AI model noreply email>"` — a cross-skill reference to the same script `auto-new-issue` uses (resolved relative to this file's directory). It commits the issue file and pushes it. If it fails, **fail with** `commit_issue.sh`.
 3. **Commit the plan.** Run `git -C "$REPO_PATH" status --porcelain -- <PLAN_DIR>`:
    - **Output is empty and no `RESTORED=<path>` was remembered** (the plan was already committed, e.g. by an earlier `auto-plan-issue` run): skip the commit and go on to the push.
-   - **Otherwise** (the plan is untracked or modified, or restored spec files are waiting, even when `PLAN_DIR` is clean): run `../../auto-plan-issue/scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>" [--extra-path <path>]...` — a cross-skill reference to the same script `auto-plan-issue` uses (resolved relative to this file's directory). Pass one `--extra-path <path>` for every remembered `RESTORED=<path>` (repo-relative, under `docs/agents/specs/`), so the restored spec files go into the same commit instead of being dropped. It stages `PLAN_DIR` and those paths, commits and pushes. Never commit the plan or the restored files by hand. If it fails, **fail with** `commit_plan.sh`.
+   - **Otherwise** (the plan is untracked or modified, or restored spec files are waiting, even when `PLAN_DIR` is clean). This includes a plan the [stale-plan step](stale_plan.md) re-stamped (modified files) or re-planned (old files deleted, new files untracked); nothing else is needed for them: run `../../auto-plan-issue/scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<your AI model noreply email>" [--extra-path <path>]...` — a cross-skill reference to the same script `auto-plan-issue` uses (resolved relative to this file's directory). Pass one `--extra-path <path>` for every remembered `RESTORED=<path>` (repo-relative, under `docs/agents/specs/`), so the restored spec files go into the same commit instead of being dropped. It stages `PLAN_DIR` and those paths, commits and pushes. Never commit the plan or the restored files by hand. If it fails, **fail with** `commit_plan.sh`.
 4. **Push.** Run `git -C "$REPO_PATH" push`, so any already-committed but unpushed issue or plan commit on `issue-<id>` is published too. If it fails, **fail with** `plan push`.
 5. **Swap labels.** Run `../../discuss-issue/scripts/github.sh mark-ready "$REPO_PATH" <id>` (resolved relative to this file's directory) to swap the `Refined` label for `Ready`, now that the issue and plan are committed and pushed. Best-effort: a failure here is not a skill failure — omit `--label-change refined:ready` from the report in that case.
 6. **Release the working tree** back to the configured safe branch, handing `issue-<id>` back for other agents sharing the same `.git`:

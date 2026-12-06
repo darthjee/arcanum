@@ -91,6 +91,57 @@ describe('auto-fix-all-checkout-from-main parity (shell vs. native) — argument
     });
   });
 
+  describe('extra arguments after the id (issue #997)', () => {
+    let repo;
+
+    beforeEach(async () => {
+      repo = await createGitFixtureRepo();
+    });
+
+    afterEach(async () => {
+      await repo.cleanup();
+    });
+
+    /**
+     * @param {...string} extra - the arguments after the id.
+     * @returns {Promise<{shell: object, native: object}>} both sides' results.
+     */
+    const run = async (...extra) => ({
+      shell: await runCommand([SHELL_SCRIPT, repo.repoPath, '42', ...extra], repo.repoPath),
+      native: await runCommand(
+        [process.execPath, NATIVE_BIN, 'auto-fix-all-checkout-from-main', repo.repoPath, '42', ...extra],
+        repo.repoPath
+      )
+    });
+
+    it('accepts --if-exists', async () => {
+      const { shell, native } = await run('--if-exists');
+
+      expect(native.stdout).toEqual(shell.stdout);
+      expect(native.code).toEqual(shell.code);
+      expect(shell.code).toEqual(0);
+      expect(shell.stdout).toEqual('BRANCH=issue-42\nSTATUS=absent\n');
+    });
+
+    [
+      ['an unknown flag', ['--force']],
+      ['--if-exists followed by another argument', ['--if-exists', 'extra']]
+    ].forEach(([title, extra]) => {
+      it(`matches exit code 1, empty stdout and the Usage: stderr text for ${title}`, async () => {
+        const { shell, native } = await run(...extra);
+
+        expect(native.stdout).toEqual(shell.stdout);
+        expect(native.code).toEqual(shell.code);
+        expect(shell.code).toEqual(1);
+        expect(shell.stdout).toEqual('');
+        expect(shell.stderr).toContain('Usage:');
+        expect(shell.stderr).toContain('<repo_path> <id> [--if-exists]');
+        expect(native.stderr).toContain('Usage:');
+        expect(native.stderr).toContain('<repo_path> <id> [--if-exists]');
+      });
+    });
+  });
+
   itRejectsInvalidRepoPath(
     async (repoPath, cwd) => {
       const shell = await runCommand([SHELL_SCRIPT, repoPath, '42'], cwd);

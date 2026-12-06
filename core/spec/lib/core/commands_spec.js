@@ -77,6 +77,7 @@ const REPO_CONTEXT_COMMANDS = [
   'resolve-id-and-file',
   'resolve-plan-paths',
   'issue-blockers',
+  'plan-recovery',
   'spawn-issue',
   'spec-dialogue',
   'spec-drift',
@@ -162,6 +163,14 @@ describe('COMMANDS', () => {
       module: 'commands/shared/NextStepPrompt.js',
       method: 'run',
       context: 'none'
+    });
+  });
+
+  it('routes plan-recovery to PlanRecovery#run with context: \'repo\'', () => {
+    expect(COMMANDS['plan-recovery']).toEqual({
+      module: 'commands/shared/PlanRecovery.js',
+      method: 'run',
+      context: 'repo'
     });
   });
 

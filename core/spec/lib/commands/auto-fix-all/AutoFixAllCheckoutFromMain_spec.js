@@ -8,6 +8,7 @@ import { captureRejection } from '../../../support/utils/captureRejection.js';
 import { createGitFixtureRepo } from '../../../support/utils/gitFixtureRepo.js';
 
 const execFileAsync = promisify(execFile);
+const USAGE = 'Usage: checkout_from_main.sh <repo_path> <id> [--if-exists]';
 
 /**
  * @param {string[]} args - the `git` arguments to run.
@@ -33,9 +34,7 @@ describe('AutoFixAllCheckoutFromMain', () => {
       const execFileSpy = jasmine.createSpy('execFileAsync');
       const checkoutFromMain = new AutoFixAllCheckoutFromMain({ repoPath: '' }, { execFileAsync: execFileSpy });
 
-      await expectAsync(checkoutFromMain.run('42')).toBeRejectedWithError(
-        'Usage: checkout_from_main.sh <repo_path> <id>'
-      );
+      await expectAsync(checkoutFromMain.run('42')).toBeRejectedWithError(USAGE);
       expect(execFileSpy).not.toHaveBeenCalled();
     });
 
@@ -46,10 +45,50 @@ describe('AutoFixAllCheckoutFromMain', () => {
         { execFileAsync: execFileSpy }
       );
 
-      await expectAsync(checkoutFromMain.run('')).toBeRejectedWithError(
-        'Usage: checkout_from_main.sh <repo_path> <id>'
-      );
+      await expectAsync(checkoutFromMain.run('')).toBeRejectedWithError(USAGE);
       expect(execFileSpy).not.toHaveBeenCalled();
+    });
+
+    [
+      ['an unknown flag', ['--force']],
+      ['--if-exists followed by another argument', ['--if-exists', 'extra']],
+      ['two --if-exists flags', ['--if-exists', '--if-exists']]
+    ].forEach(([title, flags]) => {
+      it(`rejects with the Usage error for ${title}, before any git call`, async () => {
+        const execFileSpy = jasmine.createSpy('execFileAsync');
+        const checkoutFromMain = new AutoFixAllCheckoutFromMain(
+          { repoPath: '/repo' },
+          { execFileAsync: execFileSpy }
+        );
+
+        await expectAsync(checkoutFromMain.run('42', ...flags)).toBeRejectedWithError(USAGE);
+        expect(execFileSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    it('with --if-exists, fetches first and checks nothing out when the branch is absent', async () => {
+      const execFileSpy = jasmine.createSpy('execFileAsync').and.callFake((file, args) => {
+        if (args[0] === 'show-ref') {
+          return Promise.reject(Object.assign(new Error('not found'), { code: 1 }));
+        }
+
+        return Promise.resolve({ stdout: '', stderr: '' });
+      });
+      const checkoutFromMain = new AutoFixAllCheckoutFromMain(
+        { repoPath: '/repo' },
+        { execFileAsync: execFileSpy }
+      );
+
+      await expectAsync(checkoutFromMain.run('42', '--if-exists')).toBeResolvedTo('BRANCH=issue-42\nSTATUS=absent\n');
+
+      const commands = execFileSpy.calls.allArgs().map(([, args]) => args.join(' '));
+
+      expect(commands).toEqual([
+        'fetch origin main',
+        'fetch origin issue-42',
+        'show-ref --verify --quiet refs/heads/issue-42',
+        'show-ref --verify --quiet refs/remotes/origin/issue-42'
+      ]);
     });
 
     it('tolerates a missing-remote-ref fetch failure and proceeds', async () => {
@@ -194,6 +233,59 @@ describe('AutoFixAllCheckoutFromMain', () => {
 
       const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repo.repoPath });
       expect(stdout.trim()).toEqual('issue-77');
+    });
+
+    describe('with --if-exists', () => {
+      /**
+       * @returns {Promise<string>} the checked-out branch.
+       */
+      const head = async () => (
+        await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: repo.repoPath })
+      ).stdout.trim();
+
+      it('prints STATUS=absent and creates nothing when the branch exists neither locally nor on origin', async () => {
+        repo = await createGitFixtureRepo();
+
+        const checkoutFromMain = new AutoFixAllCheckoutFromMain({ repoPath: repo.repoPath });
+
+        await expectAsync(checkoutFromMain.run('42', '--if-exists')).toBeResolvedTo('BRANCH=issue-42\nSTATUS=absent\n');
+        expect(await head()).toEqual('main');
+
+        const { stdout } = await execFileAsync('git', ['branch', '--list', 'issue-42'], { cwd: repo.repoPath });
+        expect(stdout).toEqual('');
+      });
+
+      it('checks out and merges a local-only branch, as without the flag', async () => {
+        repo = await createGitFixtureRepo();
+        await git(['branch', 'issue-42', 'main'], repo.repoPath);
+
+        const checkoutFromMain = new AutoFixAllCheckoutFromMain({ repoPath: repo.repoPath });
+
+        await expectAsync(checkoutFromMain.run('42', '--if-exists')).toBeResolvedTo('BRANCH=issue-42\nSTATUS=ok\n');
+        expect(await head()).toEqual('issue-42');
+      });
+
+      it('checks out a remote-only branch, as without the flag', async () => {
+        repo = await createGitFixtureRepo();
+        await git(['checkout', '-b', 'issue-77', 'main'], repo.repoPath);
+        await git(['push', '--quiet', 'origin', 'issue-77'], repo.repoPath);
+        await git(['checkout', 'main'], repo.repoPath);
+        await git(['branch', '-D', 'issue-77'], repo.repoPath);
+
+        const checkoutFromMain = new AutoFixAllCheckoutFromMain({ repoPath: repo.repoPath });
+
+        expect(await checkoutFromMain.run('77', '--if-exists')).toContain('BRANCH=issue-77\nSTATUS=ok\n');
+        expect(await head()).toEqual('issue-77');
+      });
+
+      it('leaves the no-flag behavior unchanged: an absent branch is still created', async () => {
+        repo = await createGitFixtureRepo();
+
+        const checkoutFromMain = new AutoFixAllCheckoutFromMain({ repoPath: repo.repoPath });
+
+        expect(await checkoutFromMain.run('42')).toContain('BRANCH=issue-42\nSTATUS=ok\n');
+        expect(await head()).toEqual('issue-42');
+      });
     });
 
     it('rejects with a DispatchFailure (exit code 2) on a real merge conflict, leaving conflict markers', async () => {

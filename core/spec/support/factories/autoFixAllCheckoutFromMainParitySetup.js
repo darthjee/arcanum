@@ -74,12 +74,14 @@ export async function buildRepoPair(seedFn, id) {
  * @param {string} id - the issue id argument to pass to both sides.
  * @param {object} shellRepo - the repo to run the shell side against.
  * @param {object} nativeRepo - the repo to run the native side against.
+ * @param {...string} extra - extra arguments after the id (e.g.
+ *   `--if-exists`), passed to both sides.
  * @returns {Promise<{shell: object, native: object}>} both sides' results.
  */
-export async function runPair(id, shellRepo, nativeRepo) {
-  const shell = await runCommand([SHELL_SCRIPT, shellRepo.repoPath, id], shellRepo.repoPath);
+export async function runPair(id, shellRepo, nativeRepo, ...extra) {
+  const shell = await runCommand([SHELL_SCRIPT, shellRepo.repoPath, id, ...extra], shellRepo.repoPath);
   const native = await runCommand(
-    [process.execPath, NATIVE_BIN, 'auto-fix-all-checkout-from-main', nativeRepo.repoPath, id],
+    [process.execPath, NATIVE_BIN, 'auto-fix-all-checkout-from-main', nativeRepo.repoPath, id, ...extra],
     nativeRepo.repoPath
   );
 

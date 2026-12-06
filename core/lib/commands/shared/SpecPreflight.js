@@ -55,6 +55,27 @@ class SpecPreflight {
       throw new Error(USAGE);
     }
 
+    const { summary } = await this.inspect(issueId, planDir);
+
+    return SpecPreflight.#format(summary);
+  }
+
+  /**
+   * Work out the verdict and return it with the inputs it was decided on,
+   * so other commands (`plan-recovery`) reuse the same decision instead of
+   * re-deriving it or parsing the summary. Does not validate its arguments.
+   * @param {string} issueId - the numeric issue id.
+   * @param {string} planDir - the repo-relative plan directory.
+   * @returns {Promise<{verdict: ('ok'|'not_ready'|'changed'), summary: string,
+   *   result: object, plan: (object|null)}>} the verdict (`ok`, `not_ready`
+   *   for a `spec not ready:` summary, `changed` for a `spec changed since
+   *   planning:` one), the summary (empty when ok), the resolver's result
+   *   for the issue's live body, and `SpecDrift#check`'s result for the plan
+   *   (`null` when the spec is not ready, since the plan is not read).
+   * @throws {Error} on a failed fetch, a plan without `plan.md`, or a hub
+   *   path in the plan that is not allowed.
+   */
+  async inspect(issueId, planDir) {
     const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
     const issue = await client.getIssue(issueId);
     const { result, invalidDetail } = await this._resolver.explain(
@@ -62,28 +83,29 @@ class SpecPreflight {
     );
 
     if (result.state === 'not_ready') {
-      return SpecPreflight.#format(SpecPreflight.#notReady(result, invalidDetail));
+      return { verdict: 'not_ready', summary: SpecPreflight.#notReady(result, invalidDetail), result, plan: null };
     }
 
     const plan = await this._drift.check(planDir);
+    const summary = SpecPreflight.#verdict(result, plan, issueId);
 
-    return SpecPreflight.#format(SpecPreflight.#verdict(result, plan, planDir));
+    return { verdict: summary === '' ? 'ok' : 'changed', summary, result, plan };
   }
 
   /**
    * Apply rules 2 to 6 of the verdict table.
    * @param {object} result - the resolver's `none` or `ready` result.
    * @param {{hub: (string|undefined), drift: string}} plan - the plan's check.
-   * @param {string} planDir - the plan directory as passed.
+   * @param {string} issueId - the numeric issue id.
    * @returns {string} the summary, empty when the verdict is ok.
    */
-  static #verdict(result, plan, planDir) {
+  static #verdict(result, plan, issueId) {
     if (result.state === 'none') {
-      return plan.hub ? SpecPreflight.#changed(plan.hub, planDir) : '';
+      return plan.hub ? SpecPreflight.#changed(plan.hub, issueId) : '';
     }
 
     if (plan.hub !== result.hub || ['changed', 'missing'].includes(plan.drift)) {
-      return SpecPreflight.#changed(result.hub, planDir);
+      return SpecPreflight.#changed(result.hub, issueId);
     }
 
     return '';
@@ -116,13 +138,11 @@ class SpecPreflight {
   /**
    * The `spec changed since planning:` summary, with the recovery hint.
    * @param {string} hub - the hub the summary names.
-   * @param {string} planDir - the plan directory as passed.
+   * @param {string} issueId - the numeric issue id.
    * @returns {string} the summary.
    */
-  static #changed(hub, planDir) {
-    const dir = planDir.replace(/\/+$/, '');
-
-    return `spec changed since planning: ${hub}; delete ${dir}/ and re-plan`;
+  static #changed(hub, issueId) {
+    return `spec changed since planning: ${hub}; run /plan-issue ${issueId} to re-plan or re-stamp`;
   }
 
   /**

@@ -20,10 +20,10 @@ const output = (verdict, summary = '') => `PREFLIGHT=${verdict}\nSUMMARY=${summa
 
 /**
  * @param {string} hub - the hub the summary names.
- * @param {string} dir - the plan dir as the hint shows it.
+ * @param {string} [issueId] - the issue id the hint names.
  * @returns {string} the `spec changed since planning:` summary.
  */
-const changed = (hub, dir = PLAN_DIR) => `spec changed since planning: ${hub}; delete ${dir}/ and re-plan`;
+const changed = (hub, issueId = '994') => `spec changed since planning: ${hub}; run /plan-issue ${issueId} to re-plan or re-stamp`;
 
 describe('SpecPreflight', () => {
   let body;
@@ -123,12 +123,12 @@ describe('SpecPreflight', () => {
         result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
       });
 
-      it('names the plan directory without doubling a trailing slash', async () => {
-        expect(await command.run('994', `${PLAN_DIR}/`)).toEqual(output('fail', changed(HUB)));
+      it('points to /plan-issue with the issue id', async () => {
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', changed(HUB)));
       });
 
-      it('names the plan directory when it has no trailing slash', async () => {
-        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', changed(HUB)));
+      it('names the issue id, not the plan directory', async () => {
+        expect(await command.run('12', `${PLAN_DIR}/`)).toEqual(output('fail', changed(HUB, '12')));
       });
     });
 
@@ -207,7 +207,7 @@ describe('SpecPreflight', () => {
       result = { state: 'none', hub: null, parts: [], warnings: [] };
       plan = { hub: 'a\nb', drift: 'unstamped' };
 
-      expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', `spec changed since planning: a b; delete ${PLAN_DIR}/ and re-plan`));
+      expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', changed('a b')));
     });
 
     it('lets an error from the plan check bubble up', async () => {
@@ -239,6 +239,36 @@ describe('SpecPreflight', () => {
         expect(error.message).toEqual(USAGE);
         expect(getIssue).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('#inspect', () => {
+    it('reports ok with the resolver and plan results', async () => {
+      result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
+      plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+
+      expect(await command.inspect('994', PLAN_DIR)).toEqual({ verdict: 'ok', summary: '', result, plan });
+    });
+
+    it('reports changed with the summary when the spec changed since planning', async () => {
+      result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
+      plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:b', drift: 'changed' };
+
+      expect(await command.inspect('994', PLAN_DIR)).toEqual({ verdict: 'changed', summary: changed(HUB), result, plan });
+    });
+
+    it('reports not_ready without reading the plan', async () => {
+      result = {
+        state: 'not_ready', reason: 'missing', hub: HUB, parts: [], missing_parts: [HUB],
+        source_line: POINTER, warnings: [], evidence: { [HUB]: { history: 'none', commit: null, renamed_to: null, folded_into: [] } }
+      };
+
+      const inspection = await command.inspect('994', PLAN_DIR);
+
+      expect(inspection.verdict).toEqual('not_ready');
+      expect(inspection.summary).toMatch(/^spec not ready: missing at /);
+      expect(inspection.plan).toBeNull();
+      expect(drift.check).not.toHaveBeenCalled();
     });
   });
 });

@@ -3,7 +3,8 @@
  * script falls back to a single `AskUserQuestion` offering the same
  * options, in the same order, as the TTY menu it would have shown. This
  * example is written for `spec-dialogue` and reused by the split's flow
- * question (`spec_flow_prompt`): each scenario supplies the two runs.
+ * question (`spec_flow_prompt`) and by `plan-recovery`: each scenario
+ * supplies the two runs.
  *
  * The TTY menu is read back from what the prompt rendered, mapping each
  * menu label to its choice with `LABEL_CHOICES`, independently of the
@@ -23,6 +24,9 @@ const LABEL_CHOICES = [
   [/^Flow A: specs first\b/, 'specs-first'],
   [/^Flow B: specs and implementation issues now\b/, 'specs-inline'],
   [/^Flow C: no spec\b/, 'none'],
+  [/^Re-plan\b/, 'replan'],
+  [/^Re-stamp\b/, 'restamp'],
+  [/^Keep the plan\b/, 'keep'],
   [/^Chat\b/, 'chat']
 ];
 

@@ -11,7 +11,7 @@ Resolve `REPO_PATH="$(pwd)"` now — the one moment the target project's root ca
 
 ## Step 1 — Define the issue and plan files
 
-Read [steps/file_definition.md](steps/file_definition.md) and follow the instructions there to parse the ID, locate the issue file, and determine the plan location.
+Read [steps/file_definition.md](steps/file_definition.md) and follow the instructions there to parse the ID, check out an existing `issue-<id>` branch, locate the issue file, determine the plan location and, for an existing plan that went stale against its spec, offer to re-plan or re-stamp it.
 
 ## Step 2 — Identify the project folder
 
