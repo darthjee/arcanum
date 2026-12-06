@@ -33,9 +33,10 @@ class Gaps extends Error {
 /**
  * Native-only `arcanum-split-issue-spec-coverage` entrypoint
  * (`arcanum-split-issue/scripts/spec_coverage.sh`): the coverage
- * bookkeeping of a spec-driven split (`reentrancy.md`, "Coverage"). Every
- * non-`drop` row of the hub's `## Fold map` is a unit, and each must be
- * covered by a proposed implementation issue or waived with a reason.
+ * bookkeeping of a spec-driven split
+ * (`docs/agents/architecture/spec-pipeline.md#coverage`). Every non-`drop`
+ * row of the hub's `## Fold map` is a unit, and each must be covered by a
+ * proposed implementation issue or waived with a reason.
  *
  * - `units` lists the units (and the `drop` rows, for context).
  * - `cover`, `waive` and `uncover` record the mapping in the split manifest.

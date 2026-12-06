@@ -45,10 +45,12 @@ class UsageError extends Error {}
  * the shared resolver dialogue of
  * `docs/agents/architecture/spec-pipeline.md#the-resolver-dialogue`.
  * It resolves the spec an issue's `**Spec hub:**` pointer declares, and on
- * `not_ready` offers the options of `dialogue.md` on `/dev/tty` (or, without
- * one, reports them for the skill's `AskUserQuestion`), carrying out
- * Restore, Fix, Repoint and Add the pointer itself. Pointer changes go
- * through the push guard in-process. Host-only: it needs the terminal.
+ * `not_ready` offers the options of
+ * `docs/agents/architecture/spec-pipeline.md#spec-dialogue` on `/dev/tty`
+ * (or, without one, reports them for the skill's `AskUserQuestion`),
+ * carrying out Restore, Fix, Repoint and Add the pointer itself. Pointer
+ * changes go through the push guard in-process. Host-only: it needs the
+ * terminal.
  *
  * Ctrl-C is deliberately left to the default SIGINT disposition: the
  * terminal read is synchronous, so a JavaScript handler would swallow the

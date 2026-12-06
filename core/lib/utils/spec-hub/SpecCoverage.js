@@ -7,7 +7,10 @@ const SECTION_END_PATTERN = /^##? /;
 /** The `## Coverage` heading line. */
 const COVERAGE_HEADING_PATTERN = /^## +Coverage[ \t]*$/;
 
-/** The section's heading and table header lines, as `reentrancy.md` shows them. */
+/**
+ * The section's heading and table header lines, as
+ * `docs/agents/architecture/spec-pipeline.md#coverage` shows them.
+ */
 const TABLE_HEAD = Object.freeze(['## Coverage', '| Fold-map row | Covered by |', '| --- | --- |']);
 
 /** The text a waiver is rendered with. */
@@ -54,7 +57,8 @@ class SpecCoverage {
   }
 
   /**
-   * The `## Coverage` section, in the shape `reentrancy.md` shows, in
+   * The `## Coverage` section, in the shape
+   * `docs/agents/architecture/spec-pipeline.md#coverage` shows, in
    * fold-map order.
    * @param {string[]} units - the fold-map units, in order.
    * @param {{[unit: string]: {title: (string|undefined), waived: (string|undefined)}}} coverage - the

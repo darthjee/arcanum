@@ -187,8 +187,9 @@ function specDrivenShapeProblem(types) {
 }
 
 /**
- * The "blocked by" edges a flow needs, per `ordering.md`'s "Edges per
- * flow". Each enhancement is blocked by the generation issue. In Flow B
+ * The "blocked by" edges a flow needs, per "Edges per flow" in
+ * `docs/agents/architecture/spec-pipeline.md#blocked-by-ordering`. Each
+ * enhancement is blocked by the generation issue. In Flow B
  * each implementation is blocked by the generation issue and every
  * enhancement, and the fold by every implementation. In Flow A the
  * implementation-split replaces the implementations.

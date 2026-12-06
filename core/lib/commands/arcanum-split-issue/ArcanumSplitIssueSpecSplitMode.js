@@ -24,7 +24,8 @@ class Refused extends Error {}
  * Native-only `arcanum-split-issue-spec-split-mode` entrypoint
  * (`arcanum-split-issue/scripts/spec_split_mode.sh`): the deterministic
  * half of the spec-driven split's mode handling
- * (`reentrancy.md`, "Mode trigger", "Readiness gate" and "Inputs").
+ * (`docs/agents/architecture/spec-pipeline.md#split-reentrancy`,
+ * "Mode trigger", "Readiness gate" and "Inputs").
  *
  * - `detect` picks `normal`, `normal_pointer`, `spec_driven` or `anomaly`
  *   from the live issue and records the mode in the split manifest.
