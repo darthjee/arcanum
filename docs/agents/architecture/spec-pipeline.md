@@ -185,7 +185,7 @@ DRIFT=none|changed|unstamped|no_spec|missing
 
 **Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or an unknown flag, no `plan.md` in `<plan_dir>`, a hub path that is not a hub shape, or a resolver result of `not_ready` with reason `invalid`.
 
-**Scope.** The command only reports. It does not compare the plan's hub with the issue's pointer (that goes through the resolver), and it does not decide what to do on drift: that is the [fix-step preflight](#fix-step-preflight). A plan without a stamp reports `unstamped`; there is no migration of existing plans.
+**Scope.** The command only reports. It does not compare the plan's hub with the issue's pointer (that goes through the resolver), and it does not decide what to do on drift: that is the [fix-step preflight](#fix-step-preflight). A plan without a stamp reports `unstamped`; there is no migration of existing plans. A stamp is only ever rewritten by [`plan-recovery --restamp`](#stale-plan-recovery), never by hand.
 
 ## Fix-step preflight
 
@@ -206,7 +206,7 @@ SUMMARY=<summary, empty when ok>
 
 **Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or a non-numeric issue id, a failed issue fetch, no `plan.md` in `<plan_dir>`, or a hub path read from the plan that is not a hub shape. An invalid pointer in the **issue** is not an error: it is rule 1 below.
 
-**Verdict**, first matching row wins. `<hint>` is `; delete <plan_dir>/ and re-plan`, with any trailing `/` of `<plan_dir>` stripped. Hubs are compared as exact repo-relative strings.
+**Verdict**, first matching row wins. `<hint>` is `; run /plan-issue <issue_id> to re-plan or re-stamp`. Hubs are compared as exact repo-relative strings.
 
 | # | Issue pointer | Plan | Verdict | `SUMMARY` |
 | --- | --- | --- | --- | --- |
@@ -222,9 +222,52 @@ SUMMARY=<summary, empty when ok>
 
 Rule 1's summary is byte-identical to the one `auto-plan-issue` builds by hand: `<REASON>` and `<MESSAGE>` are `spec-resolve`'s `REASON=` and `MESSAGE=`, and `<path>` is the link target of the pointer line. The plan is not read for rule 1. An unstamped plan passes (6b): there is no migration of existing plans.
 
-**The hint** names the real plan directory (`<id>-<slug>`): deleting it makes the next `auto-plan-issue` run re-plan against the current spec.
+**The hint** names the supported recovery: `plan-issue`'s stale-plan step, which runs [`plan-recovery`](#stale-plan-recovery) to re-plan or re-stamp the plan against the current spec.
 
 **Who uses it.** `auto-fix-issue` runs it after the branch bootstrap on every run, resumes included (except when the PR is already published), and on `fail` ends with `<SUMMARY>` unchanged as the finish-report summary. The orchestrators (`auto-resolve-issue`, `auto-fix-all`) recognise a failed fix step by the prefix the summary starts with and treat it as `spec-blocked`. The prefixes are the contract: `spec not ready:`, `spec scope divergence:` and `spec changed since planning:`. The text after the prefix, hint included, may change.
+
+## Stale-plan recovery
+
+A plan the [fix-step preflight](#fix-step-preflight) blocks with `spec changed since planning:` stays blocked on every rerun: `auto-plan-issue` never re-plans an existing plan (#939), and the orchestrators treat the prefix as `spec-blocked` without asking. The supported way back is `/plan-issue <id>`, interactive only. Its [stale-plan step](../../../plan-issue/steps/stale_plan.md) runs on an existing plan, after the [spec dialogue](#spec-dialogue) and before the overview. `auto-plan-issue` never calls it.
+
+**Reaching the plan.** Issue and plan files live only on `issue-<id>`. Before resolving plan paths, `plan-issue` runs `auto-fix-all/scripts/checkout_from_main.sh <repo_path> <id> --if-exists`. When neither `issue-<id>` nor `origin/issue-<id>` exists, it prints `BRANCH=issue-<id>` and `STATUS=absent`, exits 0 and does nothing else. Otherwise it behaves as without the flag (`STATUS=ok|conflict`).
+
+**The command.** `plan-recovery` is native-only and host-only (`core/lib/commands/shared/PlanRecovery.js`), because it needs the real `/dev/tty`, like `spec-dialogue`:
+
+```bash
+arcanum/_lib/plan_recovery.sh <repo_path> <issue_id> <plan_dir> [--diff | --restamp | --replan]
+```
+
+`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. The action flags are mutually exclusive.
+
+**What counts as stale.** Exactly what the preflight calls stale, computed by `SpecPreflight` in-process, so the two cannot disagree: `PREFLIGHT=fail` with a summary starting `spec changed since planning:`. `KIND` names the row:
+
+| `KIND` | Preflight rows | Meaning |
+| --- | --- | --- |
+| `revision` | 6c | Same hub, drift `changed`. |
+| `hub` | 3, 4, 5, 6d | The pointer was removed, the plan has no `Spec:` line, the hub differs, or the spec is missing. |
+
+A `spec not ready:` verdict is not stale here: the spec dialogue that runs before already handled it. An unstamped plan (6b) is not stale.
+
+**Options**, offered only when stale, in this order:
+
+- **Re-plan** (`replan`): always offered. Removes everything inside `<plan_dir>` and leaves the empty directory, as `resolve_plan_paths.sh` leaves it for a new plan. The skill reads the old plan first, for context only, then continues down the new-plan path, stamp included.
+- **Re-stamp** (`restamp`): only for `KIND=revision`. Rewrites every column-0 `Spec revision:` line in the top-level `<plan_dir>/*.md` files with the current revision (the value [stamp mode](#plan-stamp-and-drift-check) prints), leaving everything else alone, then re-checks that the drift is `none`. For `KIND=hub` the plan was derived from a different spec or none: accepting it as is would mean adding, moving or removing lines, so only re-plan is offered.
+- **Keep** (`keep`): leaves the plan unchanged. It still fails the preflight.
+- **Chat** (`chat`).
+
+Changed plan files, deletions included, are committed and pushed by `plan-issue`'s usual commit step (`commit_plan.sh` stages the whole directory). The old plan stays in git history.
+
+**Diff baseline.** The plan stores only a hash, so the old spec is read from git. The baseline is `git log -1 --format=%H -- <plan_dir>`, and the diff is `git diff <baseline> -- <files>`, where the files are the current hub and its parts plus, when it differs and still exists, the plan's hub. It covers uncommitted edits. With no baseline (a plan never committed) there is no diff, and the command says so.
+
+**Output and exits.**
+
+- No flag, not stale: `STALE=false`, exit `0`, no prompt.
+- No flag, stale, with a TTY: the summary and the sanitized diff on the TTY, then the menu. A choice is carried out, then the output lines below, exit `0`. `chat` prints `STALE=true`, `KIND=` and `CHOICE=chat`, exit `3`.
+- No flag, stale, no TTY: `STALE=true`, `KIND=`, `FALLBACK=chat`, one `MESSAGE=` per summary line and one `OPTION=<id>` per offered option in menu order, exit `4`. The skill asks the same options through `AskUserQuestion` and re-invokes with the matching flag (see [Per-Repo Migrations](per-repo-migrations.md#script-driven-interaction)).
+- `--diff`: the raw diff, or `no baseline: the plan was never committed`, exit `0`.
+- `--restamp` / `--replan`, and a menu choice: `STALE=true`, `KIND=`, `CHOICE=<replan|restamp|keep>`, plus `RESTAMPED=<path>` per rewritten file and `REVISION=<sha256:...>` for `restamp`, or `REMOVED=<plan_dir>` for `replan`, exit `0`. An action the current state does not allow (not stale, or `--restamp` with `KIND=hub`) is rejected with exit `2`.
+- Exit `1` for a usage error or failure (`arcanum: <message>` on stderr), `130` for SIGINT.
 
 ## Spec dialogue
 
