@@ -1,6 +1,6 @@
 # Spec: Spec-first split flow
 
-- **Status:** Ready
+- **Status:** Implementing
 - **Origin:** #938
 - **Folded by:** #946
 

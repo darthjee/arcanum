@@ -223,18 +223,26 @@ describe('SpecFoldPreflight', () => {
   });
 
   describe('status', () => {
-    for (const status of ['Drafting', 'Ready', 'nonsense']) {
+    for (const status of ['Ready', 'Implementing']) {
+      it(`accepts ${status}`, async () => {
+        await addSpec({ status });
+
+        expect(await failures()).toEqual([]);
+      });
+    }
+
+    for (const status of ['Drafting', 'nonsense']) {
       it(`refuses ${status}`, async () => {
         await addSpec({ status });
 
-        expect(await failures()).toEqual([`status: Status is ${status}; only Implementing can be folded`]);
+        expect(await failures()).toEqual([`status: Status is ${status}; only Ready or Implementing can be folded`]);
       });
     }
 
     it('refuses a missing Status', async () => {
       await addSpec({ status: null });
 
-      expect(await failures()).toEqual(['status: Status is missing; only Implementing can be folded']);
+      expect(await failures()).toEqual(['status: Status is missing; only Ready or Implementing can be folded']);
     });
   });
 
@@ -261,7 +269,7 @@ describe('SpecFoldPreflight', () => {
         'open-pointers: #7 A',
         'complete-map: part a.md has no fold map row',
         'destinations: README.md (it is not under docs/agents/)',
-        'status: Status is Drafting; only Implementing can be folded',
+        'status: Status is Drafting; only Ready or Implementing can be folded',
         'fold-issue: Folded by names #51, not #50'
       ]);
     });

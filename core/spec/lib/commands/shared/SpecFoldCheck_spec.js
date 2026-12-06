@@ -77,7 +77,7 @@ describe('SpecFoldCheck', () => {
       command = new SpecFoldCheck({ repoPath: repo.repoPath }, {
         preflight: {
           check: async () => [
-            { check: 'status', detail: 'Status is Drafting;\r\nonly Implementing can be folded' },
+            { check: 'status', detail: 'Status is Drafting;\r\nonly Ready or Implementing can be folded' },
             { check: 'fold-issue', detail: 'Folded by is missing' }
           ]
         }
@@ -88,7 +88,7 @@ describe('SpecFoldCheck', () => {
       expect(error).toEqual(jasmine.any(DispatchFailure));
       expect(error.exitCode).toBe(1);
       expect(error.stdout).toBe(
-        'STATUS=fail\nFAIL=status: Status is Drafting;  only Implementing can be folded\nFAIL=fold-issue: Folded by is missing\n'
+        'STATUS=fail\nFAIL=status: Status is Drafting;  only Ready or Implementing can be folded\nFAIL=fold-issue: Folded by is missing\n'
       );
     });
 
