@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Thin engine_dispatch shim for the "spec-dialogue" entrypoint — see
 # docs/agents/architecture/script-engine.md and
-# docs/agents/specs/spec-first-split-flow/interaction.md ("The resolver
-# dialogue"). The shared resolver dialogue: resolves the spec an issue
-# declares and, when it is not ready, offers (and carries out) the Restore,
-# Fix, Repoint and Add-the-pointer options.
+# docs/agents/architecture/spec-pipeline.md#the-resolver-dialogue. The
+# shared resolver dialogue: resolves the spec an issue declares and, when
+# it is not ready, offers (and carries out) the Restore, Fix, Repoint and
+# Add-the-pointer options.
 #
 # Native-only: this command has NO shell implementation (no *_shell.sh
 # twin). It is dispatched with `engine_dispatch --native-only`: its logic

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Thin engine_dispatch shim for the "spec-resolve" entrypoint — see
 # docs/agents/architecture/script-engine.md and
-# docs/agents/specs/spec-first-split-flow/resolver.md. Resolves the spec an
+# docs/agents/architecture/spec-pipeline.md#resolver. Resolves the spec an
 # issue declares, reporting whether it is absent, ready or not ready.
 #
 # Native-only: this command has NO shell implementation (no *_shell.sh
