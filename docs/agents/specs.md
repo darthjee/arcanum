@@ -89,8 +89,6 @@ The fold issue is the one named by `Folded by`, and the fold ends the lifecycle:
 - It then removes the spec files and this index row, last, in the same PR.
 - It never edits closed or historical issues: their pointers keep naming the removed hub, and the footer tells the resolver where the content went.
 
-The procedure, the preflight and post-fold checks, and the footer rules are in [Fold](architecture/spec-pipeline.md#fold).
-
 > Folded from spec `docs/agents/specs/spec-first-split-flow/specs.md` by #946.
 
 ### Status
