@@ -3,7 +3,8 @@ import { promisify } from 'node:util';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 
 const defaultExecFileAsync = promisify(execFile);
-const USAGE = 'Usage: checkout_from_main.sh <repo_path> <id>';
+const USAGE = 'Usage: checkout_from_main.sh <repo_path> <id> [--if-exists]';
+const IF_EXISTS = '--if-exists';
 const TOLERATED_FETCH_FAILURE = /couldn't find remote ref|not found|no such ref/i;
 
 /**
@@ -33,23 +34,31 @@ class AutoFixAllCheckoutFromMain {
    * and `origin/issue-<id>` (tolerating a missing remote ref for
    * either), reuses `issue-<id>` (local or remote) merged up to date
    * with `origin/main` when it already exists, or creates it fresh from
-   * `origin/main` (falling back to local `main`) otherwise.
+   * `origin/main` (falling back to local `main`) otherwise. With
+   * `--if-exists`, when `issue-<id>` exists neither locally nor on
+   * `origin` after the fetches, nothing is checked out or created and the
+   * output is `BRANCH=issue-<id>\nSTATUS=absent\n`.
    * @param {string} id - the issue's numeric id.
+   * @param {...string} flags - at most `--if-exists`; anything else is a
+   *   usage error.
    * @returns {Promise<string>} the `BRANCH=<branch>\nSTATUS=ok\n` output,
    *   prefixed with any incidental `git checkout` stdout (e.g. a branch
-   *   "set up to track" line), matching the unredirected shell script.
+   *   "set up to track" line), matching the unredirected shell script, or
+   *   the `STATUS=absent` output.
    * @throws {DispatchFailure} with exit code 2 when the merge against
    *   `origin/main` conflicts — carries the `BRANCH=...\nSTATUS=conflict\n`
    *   payload, followed by the merge's own conflict messages and the
    *   conflicted-file list, exactly like the shell script's captured
    *   `git_branch_merge_main` output.
    */
-  async run(id) {
+  async run(id, ...flags) {
     const repoPath = this._repoContext.repoPath;
 
-    if (!repoPath || !id) {
+    if (!repoPath || !id || flags.length > 1 || (flags.length === 1 && flags[0] !== IF_EXISTS)) {
       throw new Error(USAGE);
     }
+
+    const ifExists = flags.length === 1;
 
     const branch = `issue-${id}`;
 
@@ -58,6 +67,10 @@ class AutoFixAllCheckoutFromMain {
 
     const localExists = await this._refExists(`refs/heads/${branch}`);
     const remoteExists = await this._refExists(`refs/remotes/origin/${branch}`);
+
+    if (ifExists && !localExists && !remoteExists) {
+      return `BRANCH=${branch}\nSTATUS=absent\n`;
+    }
 
     let status = 'ok';
     let conflicts = '';
