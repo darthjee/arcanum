@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bootstrap or reuse the branch for an issue, merged up to date with main
-# Usage: checkout_from_main.sh <repo_path> <id>
+# Usage: checkout_from_main.sh <repo_path> <id> [--if-exists]
 #
 # Fetches "origin/main" and "origin/issue-<id>" (a missing remote ref for
 # either is not a hard error; any other fetch failure is reported).
@@ -20,6 +20,12 @@
 # Prints "BRANCH=<name>" then "STATUS=ok" or "STATUS=conflict" (with the
 # conflicted-file list, one path per line, printed after the STATUS line
 # when there's a conflict). Exits 0 on "ok", 2 on "conflict".
+#
+# With --if-exists, after the fetches, when "issue-<id>" exists neither
+# locally nor as "origin/issue-<id>", nothing is checked out or created:
+# it prints "BRANCH=issue-<id>" then "STATUS=absent" and exits 0.
+# Otherwise it behaves exactly as without the flag. Any other extra
+# argument is a usage error (exit 1).
 
 set -euo pipefail
 
@@ -31,11 +37,19 @@ source "${SCRIPT_DIR}/../../arcanum/_lib/repo_path.sh"
 
 REPO_PATH="${1:-}"
 ID="${2:-}"
+IF_EXISTS=false
 
-[[ -n "$REPO_PATH" && -n "$ID" ]] || {
-  echo "Usage: $0 <repo_path> <id>" >&2
+usage() {
+  echo "Usage: $0 <repo_path> <id> [--if-exists]" >&2
   exit 1
 }
+
+[[ -n "$REPO_PATH" && -n "$ID" ]] || usage
+
+if (( $# > 2 )); then
+  [[ $# -eq 3 && "$3" == "--if-exists" ]] || usage
+  IF_EXISTS=true
+fi
 
 repo_path_enter "$REPO_PATH"
 
@@ -52,6 +66,14 @@ if ! git fetch origin "${BRANCH}" 2>"/tmp/checkout_from_main.fetch_branch.$$"; t
   fi
 else
   rm -f "/tmp/checkout_from_main.fetch_branch.$$"
+fi
+
+if [[ "$IF_EXISTS" == true ]] \
+  && ! git show-ref --verify --quiet "refs/heads/${BRANCH}" \
+  && ! git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
+  echo "BRANCH=${BRANCH}"
+  echo "STATUS=absent"
+  exit 0
 fi
 
 STATUS="ok"

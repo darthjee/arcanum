@@ -25,7 +25,11 @@
 # on the host with a warning — see docs/agents/architecture/docker-engine.md#fallback-rules
 # and docs/agents/architecture/docker-engine.md#environment.
 #
-# Usage: checkout_from_main.sh <repo_path> <id>
+# Usage: checkout_from_main.sh <repo_path> <id> [--if-exists]
+#
+# --if-exists: when "issue-<id>" exists neither locally nor on origin,
+# print "BRANCH=issue-<id>" and "STATUS=absent" and exit 0 without
+# checking anything out.
 #
 # Output and exit code: unchanged from before this migration — see
 # checkout_from_main_shell.sh's own header for the full contract.
@@ -35,7 +39,7 @@ set -euo pipefail
 REPO_PATH="${1:-}"
 ID="${2:-}"
 
-[[ -n "$REPO_PATH" && -n "$ID" ]] || { echo "Usage: $0 <repo_path> <id>" >&2; exit 1; }
+[[ -n "$REPO_PATH" && -n "$ID" ]] || { echo "Usage: $0 <repo_path> <id> [--if-exists]" >&2; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
