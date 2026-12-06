@@ -29,7 +29,7 @@ If a step name is returned, resume from the step given in the "Resume from" colu
 | `reviewed` | Step 5 | Step 6 |
 | `pr_published` | Step 6 | (already done — end with the `success` report below) |
 
-Except for `pr_published`, Step 1 (bootstrap the branch) always re-runs on resume before jumping ahead — it is idempotent, so it only re-checks out the branch and merges `origin/main` again. Step 2's paths (`ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`) are re-resolved with `scripts/resolve_plan_paths.sh` whenever a later step needs them.
+Except for `pr_published`, Step 1 (bootstrap the branch) always re-runs on resume before jumping ahead — it is idempotent, so it only re-checks out the branch and merges `origin/main` again. Step 2b (the spec preflight) also always re-runs on resume, right after Step 1 and before jumping ahead, because the declared spec can change between an interrupted run and its resume; it needs `PLAN_DIR`, so re-resolve it first with `scripts/resolve_plan_paths.sh`. Step 2's paths (`ISSUE_FILE`, `PLAN_DIR`, `PLAN_FILE`) are re-resolved with `scripts/resolve_plan_paths.sh` whenever a later step needs them.
 
 If the recorded value is `pr_published`, the PR is already published: do nothing else. Read the PR number with:
 
@@ -94,6 +94,25 @@ Once the above completes successfully, record the step:
 ```bash
 scripts/issue_state.sh "$REPO_PATH" set <id> step plan_located
 ```
+
+## Step 2b — Spec preflight
+
+Check that the spec declared by the issue is still the one the plan was written against. Run:
+
+```bash
+../arcanum/_lib/spec_preflight.sh "$REPO_PATH" <id> <PLAN_DIR>
+```
+
+> Resolve `../arcanum/_lib/spec_preflight.sh` relative to the `auto-fix-issue` skill folder (the same convention as `../arcanum/_lib/finish_report.sh`). All the logic lives in the script; this step only branches on its `PREFLIGHT=` line.
+
+On exit `0` it prints `PREFLIGHT=ok|fail` and `SUMMARY=<summary>`:
+
+- **`PREFLIGHT=ok`**: continue to Step 3.
+- **`PREFLIGHT=fail`**: **fail with** `spec preflight`, with `--issue <id>`, passing the `SUMMARY` value to `finish_report.sh --summary` **exactly as written**, as the whole summary — do not wrap it in `<step> failed: <short reason>.` or edit it, because `auto-resolve-issue` and `auto-fix-all` recognise spec failures by its prefix (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+If the script exits `1`, **fail with** `spec preflight`, with `--issue <id>`, in the usual `spec preflight failed: <reason>.` form, with the error it printed as the reason (no spec prefix). With `NESTED=true`, add `--nested`.
+
+This step records no `issue_state` step.
 
 ## Step 3 — Determine which specialist agents have work
 
@@ -187,3 +206,5 @@ Whenever a step above says "**fail with** `<step>`", stop the skill right there.
 ```
 
 Pass `--issue <id>` only when the id was parsed when the step failed. Then end, with no `--next`.
+
+The one exception to the `<step> failed: <short reason>.` summary form is the `spec preflight` failure with `PREFLIGHT=fail` (see [Step 2b](#step-2b--spec-preflight)): its summary is the script's `SUMMARY`, verbatim.
