@@ -67,23 +67,23 @@ class SpecPreflight {
 
     const plan = await this._drift.check(planDir);
 
-    return SpecPreflight.#format(SpecPreflight.#verdict(result, plan, planDir));
+    return SpecPreflight.#format(SpecPreflight.#verdict(result, plan, issueId));
   }
 
   /**
    * Apply rules 2 to 6 of the verdict table.
    * @param {object} result - the resolver's `none` or `ready` result.
    * @param {{hub: (string|undefined), drift: string}} plan - the plan's check.
-   * @param {string} planDir - the plan directory as passed.
+   * @param {string} issueId - the numeric issue id.
    * @returns {string} the summary, empty when the verdict is ok.
    */
-  static #verdict(result, plan, planDir) {
+  static #verdict(result, plan, issueId) {
     if (result.state === 'none') {
-      return plan.hub ? SpecPreflight.#changed(plan.hub, planDir) : '';
+      return plan.hub ? SpecPreflight.#changed(plan.hub, issueId) : '';
     }
 
     if (plan.hub !== result.hub || ['changed', 'missing'].includes(plan.drift)) {
-      return SpecPreflight.#changed(result.hub, planDir);
+      return SpecPreflight.#changed(result.hub, issueId);
     }
 
     return '';
@@ -116,13 +116,11 @@ class SpecPreflight {
   /**
    * The `spec changed since planning:` summary, with the recovery hint.
    * @param {string} hub - the hub the summary names.
-   * @param {string} planDir - the plan directory as passed.
+   * @param {string} issueId - the numeric issue id.
    * @returns {string} the summary.
    */
-  static #changed(hub, planDir) {
-    const dir = planDir.replace(/\/+$/, '');
-
-    return `spec changed since planning: ${hub}; delete ${dir}/ and re-plan`;
+  static #changed(hub, issueId) {
+    return `spec changed since planning: ${hub}; run /plan-issue ${issueId} to re-plan or re-stamp`;
   }
 
   /**

@@ -119,7 +119,7 @@ describe('spec-preflight native-only routing (via the real spec_preflight.sh shi
         await write(PART, '# a\n\nchanged\n');
 
         expect(await runShim(repo.repoPath, '994', PLAN_DIR)).toEqual({
-          stdout: `PREFLIGHT=fail\nSUMMARY=spec changed since planning: ${HUB}; delete ${PLAN_DIR}/ and re-plan\n`,
+          stdout: `PREFLIGHT=fail\nSUMMARY=spec changed since planning: ${HUB}; run /plan-issue 994 to re-plan or re-stamp\n`,
           stderr: '',
           code: 0
         });
