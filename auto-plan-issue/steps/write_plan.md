@@ -4,9 +4,11 @@ Write all plan content in English, regardless of the language used in the issue.
 
 ## Record the spec
 
-Applies to every case below, and only when [run.md](run.md)'s "Resolve the spec" sub-step read a spec (`STATE=ready`). The plan must carry the spec, because `auto-fix-issue` does not call the resolver.
+Applies to every case below, and only when [run.md](run.md)'s "Resolve the spec" sub-step read a spec (`STATE=ready`). The plan must carry the spec and the revision it was built from, so implementation can check that the spec has not changed since planning.
 
-- In `## Context` of the file that holds it (and in `## Overview` of `plan.md` for a split plan or a Case A2 pointer), add a line `Spec: [<hub title>](<repo-relative path to the hub>)` linking the hub, followed by one line: "The spec wins on technical detail; the issue on scope."
+- In `## Context` of the file that holds it (and in `## Overview` of `plan.md` for a split plan or a Case A2 pointer), add a line `Spec: [<hub title>](<repo-relative path to the hub>)` linking the hub, then right after it a line ``Spec revision: `<REVISION>` ``, followed by one line: "The spec wins on technical detail; the issue on scope."
+  - `<REVISION>` is the `REVISION=` value printed by `../arcanum/_lib/spec_drift.sh "$REPO_PATH" --stamp <hub path>` (resolved relative to the `auto-plan-issue` skill folder; `<hub path>` is the repo-relative hub path). Run it after any restore, so it hashes the spec files as they are on disk. Never compute or edit the hash by hand.
+  - If the stamp call exits `1`, **fail with** `write plan` and its stderr, with `--issue <id>` (see [run.md](run.md)'s Failed exits). It cannot happen after a `ready` resolve unless the spec changed during the run.
 - For each step (inline under `## Implementation Steps`, or in its step file), name the hub or part sections it relies on, for example "Relies on: [dialogue.md](../../specs/<slug>/dialogue.md#precedence-rule)". Use paths relative to the file that holds the line.
 - In `## Notes`, add every `WARNING=` line the resolver printed. When the run was planned under `SPEC_PROCEED=true`, add the line "planned without the declared spec at `<path>` by user choice in discuss-issue" instead of a `Spec:` line.
 

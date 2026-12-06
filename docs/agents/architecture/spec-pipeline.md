@@ -131,6 +131,62 @@ Restore (`core/lib/utils/spec-hub/SpecRestore.js`) writes back the spec files of
 
 > Folded from spec `docs/agents/specs/spec-first-split-flow/specs.md` by #946.
 
+## Plan stamp and drift check
+
+A plan records the spec it was built from, and the revision of that spec at planning time. A native command later compares that revision with the current one, so a spec that changed after planning is detectable.
+
+**Revision.** The revision is a content hash, not a commit SHA, so it also covers uncommitted spec files and does not need git.
+
+- Format: `sha256:<64 lowercase hex>`.
+- Input: sha256 over the hub followed by each part, in the order the [resolver](#resolver) lists them (`hub`, then `parts[]`).
+- For each file, the hashed input is `<repo-relative path>\n<byte length>\n<content>`. Content, part order and part path all change the hash, and two files cannot collide by concatenation.
+
+**The stamp line.** `auto-plan-issue` and `plan-issue` write it right after the `Spec:` line, from the value printed by the stamp mode below, never by hand:
+
+```markdown
+Spec: [<hub title>](docs/agents/specs/<topic>/specs.md)
+Spec revision: `sha256:<hex>`
+```
+
+The pair sits where the plan records the spec: `## Context` of the file that holds it, or `## Overview` of `plan.md` for a split plan or a single-owner pointer. A plan written without a spec has neither line.
+
+**The command.** `spec-drift` is native-only (`core/lib/commands/shared/SpecDrift.js`), reached through a shim with the same shape as the resolver's:
+
+```bash
+arcanum/_lib/spec_drift.sh <repo_path> <plan_dir>
+arcanum/_lib/spec_drift.sh <repo_path> --stamp <hub_path>
+```
+
+It never touches GitHub or git. `<plan_dir>` is relative to `<repo_path>`, or absolute.
+
+- **Stamp mode** prints exactly one line, `REVISION=sha256:<hex>`, and exits 0 when the hub resolves `ready`. When the hub is missing or partial, or the path is invalid, it exits 1 with `arcanum: <message>`.
+- **Check mode** reads the `Spec:` and `Spec revision:` lines of the plan, resolves the hub, and always prints four lines, then exits 0:
+
+```text
+PLAN_SPEC=<hub path or empty>
+PLAN_REVISION=<sha256:... or empty>
+CURRENT_REVISION=<sha256:... or empty>
+DRIFT=none|changed|unstamped|no_spec|missing
+```
+
+`CURRENT_REVISION` is filled whenever the hub resolves `ready`, including for `unstamped`.
+
+**Where it reads.** `<plan_dir>/plan.md` first. When it has no `Spec:` line, the first other `<plan_dir>/*.md` file (sorted) that has one, which covers the single-owner pointer plan and keeps a split plan working. The `Spec:` line is matched by `^Spec: \[[^\]]*\]\(([^)\s]+)\)` and the stamp by ``^Spec revision: `(sha256:[0-9a-f]{64})` ``, both at column 0, and the first match wins.
+
+**`DRIFT` states**, in precedence order:
+
+| State | Meaning |
+| --- | --- |
+| `no_spec` | The plan has no `Spec:` line. |
+| `missing` | The resolver says `not_ready` with reason `missing` or `partial`. |
+| `unstamped` | The plan has a `Spec:` line and no `Spec revision:` line. |
+| `changed` | The stamped revision differs from the current one. |
+| `none` | The stamped revision equals the current one. |
+
+**Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or an unknown flag, no `plan.md` in `<plan_dir>`, a hub path that is not a hub shape, or a resolver result of `not_ready` with reason `invalid`.
+
+**Scope.** The command only reports. It does not compare the plan's hub with the issue's pointer (that goes through the resolver), and it does not decide what to do on drift: `auto-fix-issue`'s use of it is defined by #994. A plan without a stamp reports `unstamped`; there is no migration of existing plans.
+
 ## Spec dialogue
 
 `discuss-issue`, `plan-issue` and `auto-plan-issue` consume the spec through the same resolver, and the interactive ones through one shared dialogue definition, so the options cannot drift. Manual planning sees the spec too. On `ready`, the consumer reads the hub and then its parts before it discusses or plans.
