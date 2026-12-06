@@ -93,6 +93,7 @@
   "spec-fold-check": "native",
   "issue-body-push": "native",
   "spec-dialogue": "host-only",
+  "plan-recovery": "host-only",
   "arcanum-split-issue-spec-flow-prompt": "host-only",
   "arcanum-split-issue-spec-flow-draft": "docker",
   "arcanum-split-issue-spec-flow-link": "docker",
