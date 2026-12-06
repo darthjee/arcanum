@@ -87,6 +87,7 @@
   "next-step-prompt": "host-only",
   "auto-plan-issue-auto-next": "host-only",
   "spec-resolve": "native",
+  "spec-drift": "native",
   "issue-blockers": "native",
   "spec-fold-check": "native",
   "issue-body-push": "native",

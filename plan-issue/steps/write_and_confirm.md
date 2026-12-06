@@ -72,7 +72,7 @@ If splitting into multiple files, `plan.md` should serve as the index with links
 
 ### Record the spec in the plan
 
-When a spec was read, record it in the plan so the implementer knows to read it: the shared rule, with the exact lines (`Spec:` link, "The spec wins on technical detail; the issue on scope.", per-step "Relies on:"), is in [`auto-plan-issue/steps/write_plan.md`](../../auto-plan-issue/steps/write_plan.md#record-the-spec), and the `<Spec lines>` placeholders in the template above and in the per-step file shape follow it. Carry any `WARNING=` lines, and a "planned without the declared spec" note after `proceed`, into `## Notes`.
+When a spec was read, record it in the plan so the implementer knows to read it: the shared rule, with the exact lines (`Spec:` link, `Spec revision:` stamp, "The spec wins on technical detail; the issue on scope.", per-step "Relies on:"), is in [`auto-plan-issue/steps/write_plan.md`](../../auto-plan-issue/steps/write_plan.md#record-the-spec), and the `<Spec lines>` placeholders in the template above and in the per-step file shape follow it. The `Spec revision:` value comes from `../../arcanum/_lib/spec_drift.sh "$REPO_PATH" --stamp <hub path>` (resolved relative to this file's directory), run after any restore, as the shared rule describes; if it exits `1`, **fail with** `spec_drift.sh`. Carry any `WARNING=` lines, and a "planned without the declared spec" note after `proceed`, into `## Notes`.
 
 ### Splitting steps into their own files
 
