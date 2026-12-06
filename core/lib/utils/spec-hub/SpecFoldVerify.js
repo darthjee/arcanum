@@ -15,7 +15,7 @@ const INDEX_ROOT = 'docs/agents/';
 
 /**
  * The post-fold verification of `spec_fold_check --verify`, as
- * `docs/agents/specs/spec-first-split-flow/fold.md#post-fold-verification`
+ * `docs/agents/architecture/spec-pipeline.md#post-fold-verification`
  * defines it. Reads the working tree only: no network, no git, no writes.
  */
 class SpecFoldVerify {

@@ -33,7 +33,7 @@ const UNSAFE_TARGET_PATTERN = /[\s\u0000-\u001f\u007f]/;
 
 /**
  * The shared spec resolver of
- * `docs/agents/specs/spec-first-split-flow/resolver.md`: decides, from an
+ * `docs/agents/architecture/spec-pipeline.md#resolver`: decides, from an
  * issue body's `**Spec hub:**` pointer, whether the declared spec can be
  * read. Every read is scoped under an explicit repo path, no symlink is
  * ever followed, and an `invalid` pointer reads nothing further.

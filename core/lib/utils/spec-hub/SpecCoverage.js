@@ -15,7 +15,7 @@ const WAIVED_PREFIX = 'waived: ';
 
 /**
  * Pure logic of the split's coverage bookkeeping, as
- * `docs/agents/specs/spec-first-split-flow/reentrancy.md#coverage`
+ * `docs/agents/architecture/spec-pipeline.md#coverage`
  * defines it: which fold-map units are still uncovered, the `## Coverage`
  * table, where that section lives in a body, and the post-push swap of
  * titles for issue numbers. No I/O.

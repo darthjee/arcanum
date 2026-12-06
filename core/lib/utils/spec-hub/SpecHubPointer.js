@@ -31,7 +31,8 @@ const H1_PATTERN = /^# /;
 
 /**
  * Parses, validates and places the canonical `**Spec hub:**` pointer of
- * an issue body, as `docs/agents/specs/spec-first-split-flow/pointer.md`
+ * an issue body, as
+ * `docs/agents/architecture/spec-pipeline.md#issue-to-spec-pointer`
  * defines it. Pure string processing: no file system, git or network
  * access. Shared by the spec resolver and the push guard so the two
  * cannot drift.

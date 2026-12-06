@@ -37,7 +37,7 @@ const SHORT_SHA_LENGTH = 7;
 
 /**
  * The pure half of the resolver dialogue of
- * `docs/agents/specs/spec-first-split-flow/interaction.md#the-resolver-dialogue`:
+ * `docs/agents/architecture/spec-pipeline.md#the-resolver-dialogue`:
  * from a resolver result and the evidence in it, decides whether the
  * dialogue prompts at all and which choices, messages and labels it shows.
  * Menus are built from the resolver's output only, never from body text,

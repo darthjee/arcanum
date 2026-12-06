@@ -13,7 +13,7 @@ const VERIFY_FLAG = '--verify';
 
 /**
  * Native-only `spec-fold-check` entrypoint, as
- * `docs/agents/specs/spec-first-split-flow/fold.md` defines it. The
+ * `docs/agents/architecture/spec-pipeline.md#fold` defines it. The
  * preflight checks the spec on the base ref before the fold edits
  * anything; `--verify` checks the fold PR's working tree afterwards. Both
  * are read-only. A pass prints `STATUS=pass`; a refusal prints

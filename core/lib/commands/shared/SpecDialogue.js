@@ -43,7 +43,7 @@ class UsageError extends Error {}
 /**
  * Native-only `spec-dialogue` entrypoint (`arcanum/_lib/spec_dialogue.sh`):
  * the shared resolver dialogue of
- * `docs/agents/specs/spec-first-split-flow/interaction.md#the-resolver-dialogue`.
+ * `docs/agents/architecture/spec-pipeline.md#the-resolver-dialogue`.
  * It resolves the spec an issue's `**Spec hub:**` pointer declares, and on
  * `not_ready` offers the options of `dialogue.md` on `/dev/tty` (or, without
  * one, reports them for the skill's `AskUserQuestion`), carrying out

@@ -25,7 +25,8 @@ const EPIC_LABEL = TAG_TO_LABEL.epic.toLowerCase();
 
 /**
  * The refusal checks of `spec_fold_check`, as
- * `docs/agents/specs/spec-first-split-flow/fold.md` defines them. Read-only:
+ * `docs/agents/architecture/spec-pipeline.md#preflight-spec_fold_check`
+ * defines them. Read-only:
  * the spec is read from the base ref (`git show`), never from the working
  * tree, and nothing is written or mutated. Every check runs, so one run
  * reports every failure. Git is always called with an argument array.
