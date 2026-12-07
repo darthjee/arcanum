@@ -8,7 +8,7 @@ Launch one Agent per plan file found in Step 3 of `SKILL.md`, all at the same ti
 
 `scripts/list_plan_agents.sh` printing no output means **no specialist agent owns any of the work** — not merely "the plan wasn't split." A single-owner unsplit plan (`determine_agents.md`'s "exactly one candidate has work" branch) now surfaces as its own `<agent-name>.md` file (see `auto-plan-issue/steps/write_plan.md`'s Case A2) and is dispatched above like any other entry, exactly as if it had been part of a multi-agent split. No output is only possible for genuinely unowned, cross-cutting work — e.g. `docs/agents/**`, root files, or decisions spanning multiple agents — never for work that belongs to a specific specialist.
 
-When that happens (handled directly in Step 3 of `SKILL.md` instead of this step), follow the same development cycle yourself, scoped to the whole `PLAN_FILE`, using your own agent name (`architect`) when calling `scripts/commit_change.sh`, and `"$REPO_PATH"` since you already have it as a real shell variable. Your own `scripts/commit_change.sh` calls push too: it always pushes the current branch after committing.
+When that happens (handled directly in Step 3 of `SKILL.md` instead of this step), follow the same development cycle yourself, scoped to the whole `PLAN_FILE`, using your own agent name (`architect`) when calling `scripts/commit_change.sh`, and `"$REPO_PATH"` since you already have it as a real shell variable. Your own `scripts/commit_change.sh` calls push too: it always pushes the current branch after committing. When `HUB` is non-empty, the [Spec context](#spec-context) and its precedence rule apply to your own work too: read the hub and parts as it describes, note each `Spec over plan:` difference in your commit bodies, and on a scope divergence stop without committing the divergent work and fail as in Step 4 of `run.md`.
 
 ## Instruction to each specialist agent
 
@@ -16,8 +16,10 @@ Never add instructions that ask a specialist for behaviour a pipeline script doe
 
 Before drafting the instruction, determine whether this agent's plan is split into per-step files: run `scripts/list_plan_steps.sh <plan_dir> <agent_name>` (resolved relative to the `auto-fix-issue` skill folder's `scripts/` folder), where `<plan_dir>` is `PLAN_DIR` and `<agent_name>` is this agent's name.
 
-- **No output** — the plan is inline. Use the "Inline plan" instruction below, unchanged from before.
+- **No output** — the plan is inline. Use the "Inline plan" instruction below.
 - **One or more lines** — the plan is split. Use the "Split plan" instruction below, which walks the agent through its index file and then each step file in the order `list_plan_steps.sh` printed.
+
+Whichever you use, when `HUB` (the spec context kept by Step 2b in `run.md`) is non-empty, append the [Spec context](#spec-context) block to it. When `HUB` is empty, append nothing and the instruction is unchanged.
 
 ### Inline plan
 
@@ -97,3 +99,16 @@ Before drafting the instruction, determine whether this agent's plan is split in
 > Never shadow, wrap or patch `git` or any pipeline script (`scripts/commit_change.sh`, `scripts/run_checks.sh`, and every other one), and never override `PATH`, environment variables or git config, to change what a script does. If your instructions conflict with what a script does (e.g. you were told not to push, but `commit_change.sh` always pushes), stop and report the conflict back to the architect instead of working around it. If `commit_change.sh` fails on push after committing, report the error verbatim and never retry with a raw `git push`.
 >
 > Do not ask for confirmation. Report back with: what you implemented (per step), what files you changed, whether all tests and lint checks passed, and the commit hash(es) you produced (one per step, plus any fix-up commits).
+
+### Spec context
+
+Append this block to the "Inline plan" or "Split plan" instruction only when `HUB` is non-empty. Substitute the literal repo-relative hub path and every `PART` path as text, like `<repo_path>`: the spawned agent has no memory of this conversation.
+
+> This issue is governed by a spec. Spec hub: `<HUB>`. Spec parts: `<PART_1>`, `<PART_2>`, ... (omit this sentence when the hub has no parts). Paths are relative to `<repo_path>`.
+>
+> Read the hub in full, then each part that your plan's files or steps touch, judged from the hub's description of that part. When in doubt, read the part.
+>
+> Precedence: the spec wins on technical detail, and the issue and plan win on scope.
+>
+> - Technical detail: when the plan and the spec differ on a technical detail, follow the spec, and record each difference as its own line in the `<optional body>` of `scripts/commit_change.sh`, as `Spec over plan: <what the plan said> -> <what the spec says, and what was done>`.
+> - Scope: if the plan requires work the spec rules out, or the spec requires work the plan excludes, do not commit that work. Stop and report blocked with a single-line reason, `spec scope divergence: <description>`.
