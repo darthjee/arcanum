@@ -24,10 +24,14 @@
 # <plan_dir> is repo-relative (as resolve_plan_paths.sh prints PLAN_DIR).
 #
 # Output and exit code: passed through unchanged from core/bin/arcanum
-# spec-preflight (exactly two stdout lines, `PREFLIGHT=ok|fail` and
-# `SUMMARY=<summary>`, exit 0 for every verdict; `arcanum: <message>` on
-# stderr, exit 1, on failure); engine_dispatch's own errors/warnings go to
-# stderr.
+# spec-preflight (exit 0 for every verdict; `arcanum: <message>` on stderr,
+# exit 1, on failure); engine_dispatch's own errors/warnings go to stderr.
+# The first two stdout lines are `PREFLIGHT=ok|fail` and `SUMMARY=<summary>`.
+# On `PREFLIGHT=fail` there is nothing more. On `PREFLIGHT=ok` a `HUB=<path>`
+# line follows (empty for an issue without a spec pointer), then zero or more
+# `PART=<path>` lines, one per spec part in resolver order (none for a
+# single-file hub). Paths are repo-relative, unquoted, with any `\r`/`\n`
+# replaced by a space.
 
 set -euo pipefail
 
