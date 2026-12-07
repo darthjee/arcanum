@@ -20,6 +20,7 @@ ARCANUM_REPO_PATH="$(cd "${SCRIPT_DIR}/.." && pwd)"
 source "${SCRIPT_DIR}/origin.sh"
 
 TMP_DIR=""
+# shellcheck disable=SC2329  # invoked via trap
 cleanup() {
   [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]] && rm -rf "$TMP_DIR"
 }
@@ -30,20 +31,30 @@ fail() {
   exit 1
 }
 
-# --- Resolve arcanum's real expected owner/repo, from its actual origin ---
+# --- Resolve arcanum's real expected repo ref, from its actual origin ---
+#
+# Parsed here independently of origin.sh (the code under test). Like
+# get_repo_ref, the expected value is bare owner/repo for a github.com
+# origin and domain-qualified (domain/owner/repo) for any other host.
 
 arcanum_origin=$(git -C "$ARCANUM_REPO_PATH" remote get-url origin 2>/dev/null) || \
   fail "could not resolve arcanum's own origin remote to build the expected value"
 
-if [[ "$arcanum_origin" =~ ^git@ ]]; then
-  expected_repo_path="${arcanum_origin#*:}"
-  expected_repo_path="${expected_repo_path%.git}"
-elif [[ "$arcanum_origin" =~ ^https?:// ]]; then
-  expected_repo_path="${arcanum_origin#*://*/}"
-  expected_repo_path="${expected_repo_path%.git}"
+if [[ "$arcanum_origin" =~ ^git@([^:/]+):(.+)$ ]]; then
+  expected_domain="${BASH_REMATCH[1]}"
+  expected_repo_path="${BASH_REMATCH[2]}"
+elif [[ "$arcanum_origin" =~ ^https?://([^/]+)/(.+)$ ]]; then
+  expected_domain="${BASH_REMATCH[1]}"
+  expected_repo_path="${BASH_REMATCH[2]}"
+elif [[ "$arcanum_origin" =~ ^ssh://([^@/]*@)?([^:/]+)(:[0-9]+)?/(.+)$ ]]; then
+  expected_domain="${BASH_REMATCH[2]}"
+  expected_repo_path="${BASH_REMATCH[4]}"
 else
   fail "unrecognized origin format for arcanum: $arcanum_origin"
 fi
+
+expected_repo_ref="${expected_repo_path%.git}"
+[[ "$expected_domain" == "github.com" ]] || expected_repo_ref="${expected_domain}/${expected_repo_ref}"
 
 # --- Set up a throwaway repo with a different origin ---
 
@@ -58,8 +69,8 @@ resolved=$(
   cd "$TMP_DIR" && get_repo_ref "$ARCANUM_REPO_PATH"
 ) || fail "get_repo_ref with an explicit repo_path exited non-zero"
 
-if [[ "$resolved" != "$expected_repo_path" ]]; then
-  fail "get_repo_ref resolved '$resolved' instead of expected '$expected_repo_path' — ambient cwd (throwaway repo) leaked into resolution"
+if [[ "$resolved" != "$expected_repo_ref" ]]; then
+  fail "get_repo_ref resolved '$resolved' instead of expected '$expected_repo_ref' — ambient cwd (throwaway repo) leaked into resolution"
 fi
 
 if [[ "$resolved" == "fake/throwaway" ]]; then

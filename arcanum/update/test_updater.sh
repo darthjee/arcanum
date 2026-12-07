@@ -17,9 +17,9 @@
 # install_cli.sh outcomes are covered by arcanum/_lib/test_install_cli.sh.
 #
 # Usage: bash arcanum/update/test_updater.sh  (no arguments)
-# Standalone — not wired into any skill's flow. Exit 0 on success (or when
-# jq is missing on the host, with a SKIP message), non-zero with a message
-# on stderr on failure.
+# Standalone — not wired into any skill's flow. Exit 0 on success, 77 with a
+# SKIP message when jq is missing on the host, any other non-zero code with a
+# message on stderr on failure.
 
 set -uo pipefail
 
@@ -35,7 +35,7 @@ fail() {
 
 if [[ -z "$REAL_JQ" ]]; then
   echo "SKIP: jq is required on PATH; test_updater.sh not run" >&2
-  exit 0
+  exit 77
 fi
 
 TMP_DIR=""

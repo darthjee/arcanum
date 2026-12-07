@@ -44,6 +44,13 @@
 # .claude-plugin/types/ folder, which only a live session writes, so
 # `make mod-check` (run locally) is the full gate for it.
 #
+# The `shell-tests` job (test workflow) runs `make shell-test`, which runs
+# every standalone test_*.sh in the repo through
+# scripts/run_shell_tests.sh. It is a separate job so it runs in parallel
+# with the Node suites (no dependency install) and a shell failure shows
+# up under its own name. It attaches no context and sets no env vars, so
+# no publish credentials reach the tests.
+#
 # The `runtime-image` job (test workflow) runs `make core-smoke-runtime` on
 # a machine executor, since the smoke's `--user`/`--read-only`/`--tmpfs`
 # runs need a local Docker daemon (not setup_remote_docker). It builds only
@@ -295,6 +302,17 @@ jobs:
           name: Test the arcanum-next-step mod
           command: claude plugin test arcanum-next-step
 
+  shell-tests:
+    docker:
+      - image: darthjee/circleci_node:0.2.1
+    working_directory: ~/project
+    steps:
+      - checkout:
+          path: ~/project
+      - run:
+          name: Run the standalone shell tests
+          command: make shell-test
+
   runtime-image:
     machine:
       image: ubuntu-2204:current
@@ -355,6 +373,10 @@ workflows:
             tags:
               ignore: /.*/
       - shared-node-floor:
+          filters:
+            tags:
+              ignore: /.*/
+      - shell-tests:
           filters:
             tags:
               ignore: /.*/

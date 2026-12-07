@@ -18,6 +18,10 @@
 # for each, `claude plugin validate`, `tsc -p` and `claude plugin test`,
 # run on the host (the Claude Code CLI must be on PATH), stopping at the
 # first failure.
+#
+# shell-test runs every standalone test_*.sh in the repo through
+# scripts/run_shell_tests.sh, on the host (no docker compose);
+# SHELL_TEST_TIMEOUT overrides the per-test time limit in seconds.
 
 CORE_COMPOSE := docker compose -f core/docker-compose.yml
 CLI_SERVICE := cli
@@ -64,11 +68,13 @@ TYPESCRIPT_VERSION := 5.9.3
 TSC ?= $(shell command -v tsc 2>/dev/null || echo npx --yes -p typescript@$(TYPESCRIPT_VERSION) tsc)
 MOD_TYPES_TSCONFIG := .claude-plugin/types/tsconfig.json
 
+SHELL_TEST_RUNNER := scripts/run_shell_tests.sh
+
 .PHONY: core-test core-lint core-check core-shell core-report core-audit \
 	core-build-runtime core-smoke-runtime docker-parity docker-benchmark \
 	mod-check cli-install cli-lint cli-build cli-test cli-check cli-shell \
 	cli-audit cli-publish-dry-run shared-install shared-lint shared-test shared-check \
-	shared-shell shared-audit
+	shared-shell shared-audit shell-test
 
 core-test:
 	$(CORE_COMPOSE) run --rm core sh -c "yarn install --frozen-lockfile && yarn test"
@@ -186,3 +192,6 @@ mod-check:
 		$(CLAUDE) plugin test "$$dir"; \
 	done
 	@echo "mod-check: ok"
+
+shell-test:
+	$(SHELL_TEST_RUNNER)

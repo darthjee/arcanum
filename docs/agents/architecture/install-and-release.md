@@ -98,7 +98,7 @@ The CLI's version always equals the arcanum version it was released with. The CL
   5. The `npm pack --dry-run` file list is exactly `README.md`, `bin/arcanum`, `dist/arcanum.mjs` and `package.json`.
   6. Mint an npm-audience OIDC token, export it as `NPM_ID_TOKEN`, and run `npm publish` (`publishConfig` pins `access: public` and `tag: latest`).
   7. Poll the registry for up to a minute until the version is visible, then print its `dist.integrity`.
-- **Dry run.** `--dry-run` skips steps 2 and 7, replaces step 6 with `npm publish --dry-run`, and needs no OIDC token and no npm 11. Run it locally with `make cli-publish-dry-run` (inside the `cli` compose service; `VERSION` defaults to `cli/package.json`'s). The script's own regression check is `bash scripts/test_publish_cli_package.sh`, run by hand.
+- **Dry run.** `--dry-run` skips steps 2 and 7, replaces step 6 with `npm publish --dry-run`, and needs no OIDC token and no npm 11. Run it locally with `make cli-publish-dry-run` (inside the `cli` compose service; `VERSION` defaults to `cli/package.json`'s). The script's own regression check is `bash scripts/test_publish_cli_package.sh`, also run in CI by the `shell-tests` job.
 
 ### npm trusted publishing
 

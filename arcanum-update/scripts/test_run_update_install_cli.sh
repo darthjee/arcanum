@@ -11,6 +11,10 @@
 # its arguments) to $STUB_LOG and exits ${STUB_RC:-0}. The real
 # install_cli.sh outcomes are covered by arcanum/_lib/test_install_cli.sh.
 #
+# LIB_FILES below must track the `source` closure of
+# arcanum/_lib/engine_dispatch.sh: when any file in that closure gains a
+# new `source` line, add the sourced file to the list.
+#
 # Usage: bash arcanum-update/scripts/test_run_update_install_cli.sh
 #        (no arguments)
 # Standalone — not wired into any skill's flow. Exit 0 on success,
@@ -28,6 +32,7 @@ LIB_FILES=(
   config_chain.sh
   repo_config.sh
   global_config.sh
+  key_registry.sh
   lock.sh
   origin.sh
 )
