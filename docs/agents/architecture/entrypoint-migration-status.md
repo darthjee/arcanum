@@ -98,11 +98,13 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `monitor-issues-rewrite-queue-push` | `docker` | #586 |
 | `next-step-prompt` | `host-only` | #760 |
 | `permission-grant-add` | `docker` | #328 |
+| `plan-recovery` | `host-only` | #997 |
 | `resolve-and-fetch` | `docker` | #193 |
 | `resolve-id-and-file` | `docker` | #227 |
 | `resolve-plan-paths` | `docker` | #230 |
 | `spawn-issue` | `docker` | #230 |
 | `spec-dialogue` | `host-only` | #962 |
+| `spec-drift` | `native` | #993 |
 | `spec-fold-check` | `native` | #968 |
 | `spec-preflight` | `native` | #994 |
 | `spec-resolve` | `native` | #961 |

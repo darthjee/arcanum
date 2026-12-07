@@ -1,0 +1,32 @@
+[
+  {
+    "id": "001",
+    "type": "instructions",
+    "description_file": "001.md",
+    "instructions_file": "001.instructions.md",
+    "skippable": true,
+    "applies_to": "repo"
+  },
+  {
+    "id": "002",
+    "type": "script",
+    "file": "002.sh",
+    "skippable": true,
+    "applies_to": "repo"
+  },
+  {
+    "id": "003",
+    "type": "script",
+    "file": "003.sh",
+    "skippable": true,
+    "applies_to": "local"
+  },
+  {
+    "id": "004",
+    "type": "instructions",
+    "description_file": "004.md",
+    "instructions_file": "004.instructions.md",
+    "skippable": true,
+    "applies_to": "repo"
+  }
+]

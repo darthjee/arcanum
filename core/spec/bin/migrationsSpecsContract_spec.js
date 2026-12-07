@@ -9,7 +9,7 @@ import { REPO_ROOT } from '../support/utils/runCommand.js';
 // every piece quoted by the instructions appears byte for byte in the
 // init-claude specs.md template.
 
-const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/004.instructions.md');
+const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.6.0/004.instructions.md');
 const DESCRIPTION = path.join(path.dirname(INSTRUCTIONS), '004.md');
 const MANIFEST = path.join(path.dirname(INSTRUCTIONS), 'migrations.json');
 const TEMPLATE = path.join(REPO_ROOT, 'init-claude/templates/specs.md');

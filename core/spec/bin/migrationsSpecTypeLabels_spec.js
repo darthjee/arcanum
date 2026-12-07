@@ -14,8 +14,8 @@ import { REPO_ROOT, runCommand } from '../support/utils/runCommand.js';
 // (spec/support/utils/fakeGhBin.js) first on `PATH` and its
 // `FAKE_GH_CALL_LOG` recording every `gh` invocation — no network.
 
-const SCRIPT_REPO = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/002.sh');
-const SCRIPT_LOCAL = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/003.sh');
+const SCRIPT_REPO = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.6.0/002.sh');
+const SCRIPT_LOCAL = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.6.0/003.sh');
 const REPO_REF = 'darthjee/arcanum-github-fixture';
 const CONFIG = '.claude/state/init-claude-config.json';
 const TYPES = SpecTypeLabels.TYPES;
