@@ -14,8 +14,8 @@ import { createTempDir, removeTempDir } from '../support/utils/tempDir.js';
 const INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.instructions.md');
 const DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.5.0/003.md');
 const MANIFEST = path.join(path.dirname(INSTRUCTIONS), 'migrations.json');
-const REWORD_INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.instructions.md');
-const REWORD_DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.md');
+const REWORD_INSTRUCTIONS = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.6.0/001.instructions.md');
+const REWORD_DESCRIPTION = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.6.0/001.md');
 const REWORD_MANIFEST = path.join(path.dirname(REWORD_INSTRUCTIONS), 'migrations.json');
 const BULLET_PREFIX = '- **Specs** —';
 
