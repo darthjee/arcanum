@@ -161,7 +161,7 @@ Deliberately no "do it yourself" option here — that would recreate the exact b
 
 ### `OUTCOME=spec-blocked REASON="<reason>"`
 
-The plan or fix step failed because the declared spec is not ready (`spec not ready: …`), diverges from the issue in scope (`spec scope divergence: …`), or changed since the plan was written (`spec changed since planning: <path>; …`). For a changed spec, the recovery is `/plan-issue <id>`, run by the user: its stale-plan step re-plans or re-stamps the plan (the reason's hint already says so). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
+The plan or fix step, or a later PR-phase dispatch (for PR comments or failed CI checks), failed because the declared spec is not ready (`spec not ready: …`), diverges from the issue in scope (`spec scope divergence: …`), or changed since the plan was written (`spec changed since planning: <path>; …`). When it comes from the PR phase, through the spec preflight or a scope divergence while handling PR comments or CI failures, it ends the same way, and the PR stays open with any commits already pushed. For a changed spec, the recovery is `/plan-issue <id>`, run by the user: its stale-plan step re-plans or re-stamps the plan (the reason's hint already says so). Ask the user nothing, do not retry, do not requeue and do not change any label. Print the reason (it carries the spec path) so the user sees why the issue was passed over, then:
 
 ```bash
 scripts/queue.sh pop "$REPO_PATH"
