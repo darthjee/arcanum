@@ -493,7 +493,7 @@ Jasmine specs under `core/spec/bin/`, picked up by the `bin/**/*_spec.js` glob i
 
 `core/spec/support/sharedExamples/engineDispatchRouting.js`'s `itRoutesEngineDispatch` takes an optional `docker` callback. When given, it adds a case that seeds `engine.mode=docker` and puts a passthrough fake `docker` first on `PATH`. Every docker-ready command passes one, proving its real shim reaches `docker run` with the mounts and env its `--needs`/`--path-arg` declarations imply.
 
-A spec on `core/bin/arcanum` asserts that a `DispatchFailure` with an exit code in 125–127 exits `1` (see [Exit codes and streams](#exit-codes-and-streams)). `arcanum/_lib/test_engine_dispatch.sh` stays a standalone smoke script; CI doesn't run it.
+A spec on `core/bin/arcanum` asserts that a `DispatchFailure` with an exit code in 125–127 exits `1` (see [Exit codes and streams](#exit-codes-and-streams)). `arcanum/_lib/test_engine_dispatch.sh` stays a standalone smoke script; CI runs it through the `shell-tests` job.
 
 ### Parity specs (local only)
 

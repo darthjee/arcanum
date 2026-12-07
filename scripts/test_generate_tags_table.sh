@@ -2,8 +2,9 @@
 # Regression check for scripts/generate_tags_table.sh's parsing/table logic.
 # Standalone — following the convention set by
 # arcanum/_lib/test_origin_resolution.sh: a plain bash script with a
-# fail() helper, exit non-zero on failure, not wired into any skill's flow
-# or CI. Run by hand: bash scripts/test_generate_tags_table.sh
+# fail() helper, exit non-zero on failure, not wired into any skill's flow.
+# Runs in CI via scripts/run_shell_tests.sh; by hand:
+# bash scripts/test_generate_tags_table.sh
 #
 # Builds small fixture "repos" under a temp dir (each with its own
 # scripts/generate_tags_table.sh copy, so the generator's self-locating
