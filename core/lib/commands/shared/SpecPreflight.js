@@ -19,7 +19,11 @@ const KEY_PREFIX = /^\*\*Spec hub:\*\*\s*/;
  * Output (exit 0 for every verdict): `PREFLIGHT=ok|fail` and
  * `SUMMARY=<summary, empty when ok>`. The summaries start with the prefixes
  * the orchestrators match on (`spec not ready:`, `spec changed since
- * planning:`); only the prefix is a contract.
+ * planning:`); only the prefix is a contract. When the verdict is ok, a
+ * `HUB=` line follows: empty when the issue declares no spec, otherwise the
+ * repo-relative hub path, then one `PART=<repo-relative part path>` line per
+ * part the resolver returned, in order (none for a single-file hub). A `fail`
+ * verdict prints only the first two lines.
  */
 class SpecPreflight {
   /**
@@ -55,9 +59,9 @@ class SpecPreflight {
       throw new Error(USAGE);
     }
 
-    const { summary } = await this.inspect(issueId, planDir);
+    const { summary, result } = await this.inspect(issueId, planDir);
 
-    return SpecPreflight.#format(summary);
+    return SpecPreflight.#format(summary, result);
   }
 
   /**
@@ -146,14 +150,32 @@ class SpecPreflight {
   }
 
   /**
-   * Format the two output lines.
+   * Format the output: the verdict and summary lines, plus the `HUB=` and
+   * `PART=` lines when the verdict is ok.
    * @param {string} summary - the summary, empty when the verdict is ok.
+   * @param {object} result - the resolver's result for the issue's body.
    * @returns {string} the output.
    */
-  static #format(summary) {
-    const verdict = summary === '' ? 'ok' : 'fail';
+  static #format(summary, result) {
+    if (summary !== '') {
+      return `PREFLIGHT=fail\nSUMMARY=${SpecPreflight.#oneLine(summary)}\n`;
+    }
 
-    return `PREFLIGHT=${verdict}\nSUMMARY=${summary.replace(/[\r\n]/g, ' ')}\n`;
+    const hub = result.state === 'ready' ? result.hub : '';
+    const parts = result.state === 'ready' ? result.parts : [];
+    const lines = ['PREFLIGHT=ok', 'SUMMARY=', `HUB=${SpecPreflight.#oneLine(hub)}`,
+      ...parts.map((part) => `PART=${SpecPreflight.#oneLine(part)}`)];
+
+    return `${lines.join('\n')}\n`;
+  }
+
+  /**
+   * Replace any carriage return or newline with a space.
+   * @param {string} value - the text to flatten.
+   * @returns {string} the single-line text.
+   */
+  static #oneLine(value) {
+    return value.replace(/[\r\n]/g, ' ');
   }
 }
 

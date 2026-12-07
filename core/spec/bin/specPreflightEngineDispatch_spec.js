@@ -109,7 +109,7 @@ describe('spec-preflight native-only routing (via the real spec_preflight.sh shi
         await stampPlan();
 
         expect(await runShim(repo.repoPath, '994', PLAN_DIR)).toEqual({
-          stdout: 'PREFLIGHT=ok\nSUMMARY=\n', stderr: '', code: 0
+          stdout: `PREFLIGHT=ok\nSUMMARY=\nHUB=${HUB}\nPART=${PART}\n`, stderr: '', code: 0
         });
       });
 
@@ -169,7 +169,7 @@ describe('spec-preflight native-only routing (via the real spec_preflight.sh shi
 
     it('runs native on the host with the not-docker-ready warning', async () => {
       expect(await runShim(repo.repoPath, '994', PLAN_DIR)).toEqual({
-        stdout: 'PREFLIGHT=ok\nSUMMARY=\n', stderr: notDockerReadyWarning('spec-preflight'), code: 0
+        stdout: 'PREFLIGHT=ok\nSUMMARY=\nHUB=\n', stderr: notDockerReadyWarning('spec-preflight'), code: 0
       });
       expect(runCalls(await fakeDocker.readCalls())).toEqual([]);
     });

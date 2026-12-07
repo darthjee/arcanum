@@ -105,9 +105,9 @@ Check that the spec declared by the issue is still the one the plan was written 
 
 > Resolve `../arcanum/_lib/spec_preflight.sh` relative to the `auto-fix-issue` skill folder (the same convention as `../arcanum/_lib/finish_report.sh`). All the logic lives in the script; this step only branches on its `PREFLIGHT=` line.
 
-On exit `0` it prints `PREFLIGHT=ok|fail` and `SUMMARY=<summary>`:
+On exit `0` it prints `PREFLIGHT=ok|fail` and `SUMMARY=<summary>`, and on `ok` also `HUB=<path>` and zero or more `PART=<path>` lines:
 
-- **`PREFLIGHT=ok`**: continue to Step 3.
+- **`PREFLIGHT=ok`**: keep `HUB` (the `HUB=` value, possibly empty) and the ordered list of `PART=` values as the run's **spec context**, then continue to Step 3. Never parse the plan's `Spec:` line or the hub's `## Parts` yourself: the script already did. The resume rule above re-runs this step, so the spec context is always present for Steps 3 to 5. When `HUB` is empty, Steps 3 to 5 behave exactly as they would without a spec.
 - **`PREFLIGHT=fail`**: **fail with** `spec preflight`, with `--issue <id>`, passing the `SUMMARY` value to `finish_report.sh --summary` **exactly as written**, as the whole summary — do not wrap it in `<step> failed: <short reason>.` or edit it, because `auto-resolve-issue` and `auto-fix-all` recognise spec failures by its prefix (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
 
 If the script exits `1`, **fail with** `spec preflight`, with `--issue <id>`, in the usual `spec preflight failed: <reason>.` form, with the error it printed as the reason (no spec prefix). With `NESTED=true`, add `--nested`.
@@ -134,7 +134,7 @@ Once the above completes successfully, record the step:
 scripts/issue_state.sh "$REPO_PATH" set <id> step agents_listed
 ```
 
-- **No output (empty)** — the plan was not split across agents. Treat `PLAN_FILE` itself as the only unit of work and implement it yourself, following the same development cycle described in [dispatch_agents.md](dispatch_agents.md) (implement, run `scripts/run_checks.sh architect`, commit and push via `scripts/commit_change.sh`). Skip straight to Step 5 once done.
+- **No output (empty)** — the plan was not split across agents. Treat `PLAN_FILE` itself as the only unit of work and implement it yourself, following the same development cycle described in [dispatch_agents.md](dispatch_agents.md) (implement, run `scripts/run_checks.sh architect`, commit and push via `scripts/commit_change.sh`). When `HUB` is non-empty, also read the hub and its parts as described in [dispatch_agents.md](dispatch_agents.md)'s "Spec context" section, and apply the same precedence rule and `Spec over plan:` commit line. If you hit a scope divergence, fail as in Step 4 below. Skip straight to Step 5 once done.
 - **One or more lines** — proceed to Step 4 with this list of agent names.
 
 ## Step 4 — Dispatch specialist agents in parallel
@@ -142,6 +142,8 @@ scripts/issue_state.sh "$REPO_PATH" set <id> step agents_listed
 Read [dispatch_agents.md](dispatch_agents.md) and follow the instructions there to launch one Agent per plan file found in Step 3, all at the same time, each with `subagent_type` equal to its agent name.
 
 If a dispatched specialist reports that it is blocked and cannot complete its plan (or, for an unsplit plan, you cannot complete it yourself), **fail with** `dispatch agents`, with `--issue <id>`, naming the agent in the summary (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+If a blocked specialist's reason starts with `spec scope divergence:` (or you hit one yourself on an unowned plan), **fail with** `dispatch agents` as above, but pass the reason as the whole `--summary`, **verbatim**, instead of the `dispatch agents failed: …` form. When several specialists report one in the same round, keep the prefix once and join the descriptions with `; `, in `list_plan_agents.sh` order. Collapse any newline in a description to a space. Other blocked reports keep the `dispatch agents failed: …` form.
 
 Once all dispatched agents have completed, record the step:
 
@@ -154,6 +156,8 @@ scripts/issue_state.sh "$REPO_PATH" set <id> step agents_dispatched
 Read [review_and_redispatch.md](review_and_redispatch.md) and follow the instructions there to verify the implementation, checks, and shared contracts, re-dispatching any agent whose work is incomplete or incorrect until everything is correct.
 
 If an agent's work is still incomplete or incorrect after re-dispatch (e.g. checks keep failing), **fail with** `review`, with `--issue <id>`, naming the agent in the summary (see [Failed exits](#failed-exits)). With `NESTED=true`, add `--nested` (see [Nested runs](#nested-runs)).
+
+A scope divergence found by the review, or reported by a re-dispatched agent, **fails with** `review` and the same verbatim `spec scope divergence:` summary described in Step 4.
 
 Once the review passes and all work is confirmed correct, record the step:
 
@@ -207,4 +211,7 @@ Whenever a step above says "**fail with** `<step>`", stop the skill right there.
 
 Pass `--issue <id>` only when the id was parsed when the step failed. Then end, with no `--next`.
 
-The one exception to the `<step> failed: <short reason>.` summary form is the `spec preflight` failure with `PREFLIGHT=fail` (see [Step 2b](#step-2b--spec-preflight)): its summary is the script's `SUMMARY`, verbatim.
+There are two exceptions to the `<step> failed: <short reason>.` summary form, and in both the summary is passed verbatim as the whole `--summary`:
+
+- The `spec preflight` failure with `PREFLIGHT=fail` (see [Step 2b](#step-2b--spec-preflight)): its summary is the script's `SUMMARY`.
+- A `spec scope divergence:` failure from Steps 3 to 5 (see [Step 4](#step-4--dispatch-specialist-agents-in-parallel)): its summary is the reported reason(s), starting with `spec scope divergence:`.

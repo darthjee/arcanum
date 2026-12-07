@@ -14,9 +14,19 @@ const USAGE = 'Usage: spec-preflight <repo_path> <issue_id> <plan_dir>';
 /**
  * @param {string} verdict - `ok` or `fail`.
  * @param {string} [summary] - the SUMMARY value.
- * @returns {string} the two output lines.
+ * @param {string} [hub] - the HUB value, printed only for an `ok` verdict.
+ * @param {string[]} [parts] - the PART values, printed only for an `ok` verdict.
+ * @returns {string} the output lines.
  */
-const output = (verdict, summary = '') => `PREFLIGHT=${verdict}\nSUMMARY=${summary}\n`;
+const output = (verdict, summary = '', hub = '', parts = []) => {
+  const lines = [`PREFLIGHT=${verdict}`, `SUMMARY=${summary}`];
+
+  if (verdict === 'ok') {
+    lines.push(`HUB=${hub}`, ...parts.map((part) => `PART=${part}`));
+  }
+
+  return `${lines.join('\n')}\n`;
+};
 
 /**
  * @param {string} hub - the hub the summary names.
@@ -65,6 +75,10 @@ describe('SpecPreflight', () => {
         expect(await command.run('994', PLAN_DIR)).toEqual(output('ok'));
       });
 
+      it('prints an empty HUB line and no PART lines (rule 2)', async () => {
+        expect(await command.run('994', PLAN_DIR)).toEqual('PREFLIGHT=ok\nSUMMARY=\nHUB=\n');
+      });
+
       it('fails when the plan names a spec (rule 3)', async () => {
         plan = { hub: HUB, stamped: null, revision: 'sha256:a', drift: 'unstamped' };
 
@@ -90,13 +104,36 @@ describe('SpecPreflight', () => {
       it('is ok when the revision is unchanged (rule 6a)', async () => {
         plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
 
-        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok'));
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok', '', HUB, [`${TOPIC}/a.md`]));
       });
 
       it('is ok when the plan is unstamped (rule 6b)', async () => {
         plan = { hub: HUB, stamped: null, revision: 'sha256:a', drift: 'unstamped' };
 
-        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok'));
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok', '', HUB, [`${TOPIC}/a.md`]));
+      });
+
+      it('prints the HUB line and the PART lines in resolver order', async () => {
+        result = { state: 'ready', hub: HUB, parts: [`${TOPIC}/storage.md`, `${TOPIC}/api.md`], warnings: [] };
+        plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+
+        expect(await command.run('994', PLAN_DIR)).toEqual([
+          'PREFLIGHT=ok', 'SUMMARY=', `HUB=${HUB}`, `PART=${TOPIC}/storage.md`, `PART=${TOPIC}/api.md`, ''
+        ].join('\n'));
+      });
+
+      it('prints no PART line for a single-file hub', async () => {
+        result = { state: 'ready', hub: HUB, parts: [], warnings: [] };
+        plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+
+        expect(await command.run('994', PLAN_DIR)).toEqual(`PREFLIGHT=ok\nSUMMARY=\nHUB=${HUB}\n`);
+      });
+
+      it('replaces newlines in the paths with a space', async () => {
+        result = { state: 'ready', hub: 'a\nb', parts: ['c\r\nd'], warnings: [] };
+        plan = { hub: 'a\nb', stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+
+        expect(await command.run('994', PLAN_DIR)).toEqual('PREFLIGHT=ok\nSUMMARY=\nHUB=a b\nPART=c  d\n');
       });
 
       it('fails when the revision changed (rule 6c)', async () => {

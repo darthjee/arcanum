@@ -197,12 +197,28 @@ DRIFT=none|changed|unstamped|no_spec|missing
 arcanum/_lib/spec_preflight.sh <repo_path> <issue_id> <plan_dir>
 ```
 
-`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. It fetches the live issue body (the pointer's authority), resolves it, and reads the plan through `SpecDrift`. For every verdict it exits 0 and prints exactly two lines:
+`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. It fetches the live issue body (the pointer's authority), resolves it, and reads the plan through `SpecDrift`. For every verdict it exits 0. Its first two stdout lines are always:
 
 ```text
 PREFLIGHT=ok|fail
 SUMMARY=<summary, empty when ok>
 ```
+
+On `PREFLIGHT=ok` it also prints the spec paths the resolver validated, so a consumer never derives them itself:
+
+- `HUB=<repo-relative hub path>`: the resolver's `result.hub`. Empty when the issue has no pointer (rule 2 below).
+- One `PART=<repo-relative part path>` line per entry of the resolver's `result.parts`, in that order. A single-file hub, and an issue without a pointer, have none.
+- On `PREFLIGHT=fail` neither is printed: the output is exactly the two lines above.
+
+```text
+PREFLIGHT=ok
+SUMMARY=
+HUB=docs/agents/specs/topic/specs.md
+PART=docs/agents/specs/topic/api.md
+PART=docs/agents/specs/topic/storage.md
+```
+
+Paths are written as the resolver returns them, with no quoting; any `\r` or `\n` in them is replaced by a space, as in `SUMMARY`. They exist so the consumer reads only resolver-validated files, never a path taken from issue-body or hub text, and never a second resolver call that could disagree with the preflight.
 
 **Errors** (exit 1, `arcanum: <message>` on stderr): a wrong argument count or a non-numeric issue id, a failed issue fetch, no `plan.md` in `<plan_dir>`, or a hub path read from the plan that is not a hub shape. An invalid pointer in the **issue** is not an error: it is rule 1 below.
 
@@ -224,7 +240,19 @@ Rule 1's summary is byte-identical to the one `auto-plan-issue` builds by hand: 
 
 **The hint** names the supported recovery: `plan-issue`'s stale-plan step, which runs [`plan-recovery`](#stale-plan-recovery) to re-plan or re-stamp the plan against the current spec.
 
-**Who uses it.** `auto-fix-issue` runs it after the branch bootstrap on every run, resumes included (except when the PR is already published), and on `fail` ends with `<SUMMARY>` unchanged as the finish-report summary. The orchestrators (`auto-resolve-issue`, `auto-fix-all`) recognise a failed fix step by the prefix the summary starts with and treat it as `spec-blocked`. The prefixes are the contract: `spec not ready:`, `spec scope divergence:` and `spec changed since planning:`. The text after the prefix, hint included, may change.
+**Who uses it.** `auto-fix-issue` runs it after the branch bootstrap on every run, resumes included (except when the PR is already published), and on `fail` ends with `<SUMMARY>` unchanged as the finish-report summary. On `ok` it keeps `HUB` and `PART` for Steps 3 to 5 (see [`auto-fix-issue` consumption](#auto-fix-issue-consumption)); because the preflight re-runs on every resume, they are always fresh. The orchestrators (`auto-resolve-issue`, `auto-fix-all`) recognise a failed fix step by the prefix the summary starts with and treat it as `spec-blocked`. The prefixes are the contract: `spec not ready:`, `spec scope divergence:` and `spec changed since planning:`. The text after the prefix, hint included, may change.
+
+## `auto-fix-issue` consumption
+
+`auto-fix-issue` consumes the spec in three layers, all through `spec-preflight`, so the skill itself holds no spec logic.
+
+- **Preflight and drift.** Step 2b runs the [fix-step preflight](#fix-step-preflight), which composes the [resolver](#resolver) and the [drift check](#plan-stamp-and-drift-check). A `fail` ends the run before any code changes.
+- **Dispatch context.** When `HUB` is non-empty, every implementer receives the repo-relative hub path and every `PART` path: each specialist on the first dispatch, the architect when it implements an unowned plan itself, the Step 5 review, and every re-dispatch. The implementer reads the hub in full, then the parts its plan's files or steps touch, judged from the hub's description of each part, and reads the part when in doubt. Plans do not list parts per agent. With an empty `HUB` the instructions are unchanged, so an issue without a spec behaves exactly as before.
+- **Precedence.** The spec wins on technical detail. The issue and the plan win on scope.
+- **Technical-detail note.** When an implementer follows the spec over the plan, it records each difference on its own line in the `<optional body>` of `commit_change.sh`: `Spec over plan: <what the plan said> -> <what the spec says, and what was done>`. Nothing is added to the PR body. The Step 5 review checks that every such deviation carries the line.
+- **Scope divergence.** If the plan requires work the spec rules out, or the spec requires work the plan excludes, the implementer stops without committing the divergent work and reports blocked with a single-line reason, `spec scope divergence: <description>`. The skill fails with that reason as the whole finish-report summary, verbatim, the same exception as a `PREFLIGHT=fail` summary. When several implementers report one in the same round, the prefix is kept once and the descriptions are joined with `; `, in `list_plan_agents.sh` order. The architect's own review, or a re-dispatched agent, can raise it too. Commits already pushed by other specialists stay on the branch; recovery is the user's, by re-planning or fixing the spec. The orchestrators already treat the prefix as `spec-blocked`.
+
+PR-comment re-dispatches in `auto-resolve-issue/steps/handle_comment.md` do not carry the spec context yet (follow-up #1000).
 
 ## Stale-plan recovery
 
@@ -303,7 +331,8 @@ Fix and Repoint are the only options that pass `--allow-pointer-change` to the p
 
 **Automation.**
 
-- `auto-plan-issue` is the only automated skill that calls the resolver. `auto-resolve-issue` and `auto-fix-all` drive it and pass its failure on.
+- `auto-plan-issue` calls the resolver directly, and `auto-fix-issue` reaches it through [`spec-preflight`](#fix-step-preflight). `auto-resolve-issue` and `auto-fix-all` drive them and pass their failure on.
+- Automation never asks on a scope divergence: `auto-fix-issue` fails with `spec scope divergence:` instead of the interactive "the consumer asks the user" rule above.
 - On `not_ready` they fail explicitly: they record the reason and the path, the item leaves the queue, and the loop continues with the next id. There is no retry counter, no requeue and no silent continuation. This needs no new bookkeeping and keeps the invariant that automation does not decide under ambiguity.
 - `monitor-issues` and `auto-rewrite-issue` never plan, so they never call the resolver. Only the push guard binds them.
 
@@ -559,6 +588,7 @@ Downstream skills never read a flow value:
 | Consumer | What it reads instead |
 | --- | --- |
 | `discuss-issue`, `plan-issue`, `auto-plan-issue` | The pointer, through the [resolver](#resolver) |
+| `auto-fix-issue` | The pointer, through [`spec-preflight`](#fix-step-preflight) (resolver plus drift) |
 | Spec-driven split | The implementation-split type label plus the pointer, with no flag ([Split reentrancy](#split-reentrancy)) |
 | Automation | The "blocked by" dependencies ([Blocked-by ordering](#blocked-by-ordering)) |
 | Fold | `**Folded by:**` and the fold type label |
