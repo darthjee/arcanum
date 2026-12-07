@@ -14,8 +14,9 @@
 #
 # Usage: bash arcanum/_lib/test_install_cli.sh  (no arguments)
 # Standalone — not wired into any skill's flow, same convention as
-# arcanum/_lib/test_lock.sh. Exit 0 on success, non-zero with a message on
-# stderr on failure.
+# arcanum/_lib/test_lock.sh. Exit 0 on success, 77 with a SKIP message when
+# there is no real node on PATH (the cases before the detection-dependent ones
+# still run), any other non-zero code with a message on stderr on failure.
 
 set -uo pipefail
 
@@ -216,8 +217,8 @@ assert_err "Node 18.20.0 found"
 
 if [[ -z "$REAL_NODE" ]]; then
   echo "SKIP: no real node on PATH; detection-dependent cases not run" >&2
-  echo "ok (partial: no node)"
-  exit 0
+  echo "partial: node-independent cases passed"
+  exit 77
 fi
 
 # ---------------------------------------------------------------------------
