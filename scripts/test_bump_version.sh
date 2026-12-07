@@ -2,7 +2,8 @@
 # Regression check for scripts/bump-version.sh's migration-reference guard
 # and rewrite. Standalone — following the convention set by
 # scripts/test_generate_tags_table.sh: a plain bash script with a fail()
-# helper, exit non-zero on failure, not wired into CI. Run by hand:
+# helper, exit non-zero on failure. Runs in CI through
+# scripts/run_shell_tests.sh (the `shell-tests` job). Run by hand:
 #   bash scripts/test_bump_version.sh
 #
 # Builds fixture "repos" under a temp dir (each with its own

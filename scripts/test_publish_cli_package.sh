@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # Regression check for scripts/publish_cli_package.sh. Standalone, following
 # the convention set by scripts/test_generate_tags_table.sh: a plain bash
-# script with a fail() helper, exit non-zero on failure, not wired into CI.
-# Run by hand:
+# script with a fail() helper, exit non-zero on failure. Runs in CI through
+# scripts/run_shell_tests.sh (the `shell-tests` job). Run by hand:
 #   bash scripts/test_publish_cli_package.sh
 #
 # Builds a fixture "repo" under a temp dir (with its own
 # scripts/publish_cli_package.sh copy, so the script's self-locating
 # REPO_ROOT scopes it to the fixture, and a minimal cli/package.json), and
-# puts stub `npm`, `yarn` and `sleep` executables first on PATH. The stubs
-# log every call and return scripted outputs; the real `node` is used.
+# puts stub `npm`, `yarn`, `sleep` and `circleci` executables first on PATH.
+# The stubs log every call and return scripted outputs; the real `node` is
+# used. No real `circleci` CLI on the host is ever called.
 # Cases:
 #   1. Non-bare tag: exits 1.
 #   2. Version mismatch: exits 1, nothing installed or published.
 #   3. npm too old on a real publish: exits 1 (a dry run accepts it).
 #   4. Token env var on a real publish: exits 1.
-#   5. OIDC variable missing on a real publish: exits 1.
+#   5. No circleci CLI on a real publish: exits 1, nothing published.
 #   6. Already published: exits 0, no install and no publish.
 #   7. Dry run: `npm publish --dry-run`, no `npm view`.
 #   8. Wrong pack file list: exits 1 and prints both lists.
-#   9. Happy path: publish called once, verify retried until visible.
-#  10. Verify timeout: exits 1 with a registry-lag message.
+#   9. Happy path: OIDC token minted with the npm audience, publish called
+#      once, verify retried until visible.
+#  10. Verify timeout: exits 0 with a registry-lag warning.
 
 set -uo pipefail
 
@@ -87,10 +89,27 @@ echo "${stub} \$*" >> "${CALL_LOG}"
 exit 0
 EOF
 done
+# circleci stub: only mints the (fake) OIDC token.
+cat > "${BIN_DIR}/circleci" <<EOF
+#!/usr/bin/env bash
+echo "circleci \$*" >> "${CALL_LOG}"
+[[ "\$1 \$2 \$3" == "run oidc get" ]] || exit 1
+echo "fake-id-token"
+EOF
 chmod +x "${BIN_DIR}/"*
 
+# A PATH with no circleci at all: only the stubs and the tools the script
+# needs up to its circleci check, since a real circleci may share a
+# directory with those tools (e.g. Homebrew's bin).
+NO_CIRCLECI_BIN="${TMP_DIR}/bin-no-circleci"
+mkdir -p "$NO_CIRCLECI_BIN"
+cp "${BIN_DIR}/npm" "${BIN_DIR}/yarn" "${BIN_DIR}/sleep" "$NO_CIRCLECI_BIN/"
+ln -s "$(command -v bash)" "${NO_CIRCLECI_BIN}/bash"
+ln -s "$(command -v dirname)" "${NO_CIRCLECI_BIN}/dirname"
+ln -s "$(node -p 'process.execPath')" "${NO_CIRCLECI_BIN}/node"
+
 # run_publish [VAR=value...] -- <args...>
-# Runs the fixture script with a clean token/OIDC environment, the defaults
+# Runs the fixture script with a clean token environment, the defaults
 # below, and any VAR=value overrides. Sets RUN_STATUS.
 run_publish() {
   local overrides=()
@@ -101,12 +120,11 @@ run_publish() {
   shift
   : > "$CALL_LOG"
   rm -f "$VIEW_COUNT_FILE"
-  env -u NPM_TOKEN -u NODE_AUTH_TOKEN -u CIRCLE_OIDC_TOKEN -u CIRCLE_OIDC_TOKEN_V2 \
+  env -u NPM_TOKEN -u NODE_AUTH_TOKEN -u NPM_ID_TOKEN \
     PATH="${BIN_DIR}:${PATH}" \
     FAKE_NPM_VERSION="11.5.1" \
     FAKE_VIEW_VISIBLE_FROM="0" \
     FAKE_PACK_JSON="$GOOD_PACK_JSON" \
-    CIRCLE_OIDC_TOKEN_V2="fake-oidc" \
     ${overrides[@]+"${overrides[@]}"} \
     "${REPO}/scripts/publish_cli_package.sh" "$@" > "$OUT" 2> "$ERR"
   RUN_STATUS=$?
@@ -171,16 +189,12 @@ for var in NPM_TOKEN NODE_AUTH_TOKEN; do
   assert_not_contains "$ERR" "secret" "${var} set"
 done
 
-# --- Case 5: OIDC variable missing on a real publish ---
-run_publish CIRCLE_OIDC_TOKEN_V2= -- "$VERSION"
-assert_status 1 "OIDC missing"
-assert_contains "$ERR" "No CircleCI OIDC token" "OIDC missing"
-assert_contains "$ERR" "trusted-publisher bootstrap" "OIDC missing"
-assert_not_contains "$CALL_LOG" "npm publish" "OIDC missing"
-
-# The legacy CIRCLE_OIDC_TOKEN is accepted too.
-run_publish CIRCLE_OIDC_TOKEN_V2= CIRCLE_OIDC_TOKEN="fake-oidc" FAKE_VIEW_VISIBLE_FROM=1 -- "$VERSION"
-assert_status 0 "legacy OIDC variable"
+# --- Case 5: no circleci CLI on a real publish ---
+run_publish PATH="$NO_CIRCLECI_BIN" -- "$VERSION"
+assert_status 1 "no circleci"
+assert_contains "$ERR" "No circleci CLI" "no circleci"
+assert_contains "$ERR" "trusted-publisher bootstrap" "no circleci"
+assert_not_contains "$CALL_LOG" "npm publish" "no circleci"
 
 # --- Case 6: already published ---
 run_publish FAKE_VIEW_VISIBLE_FROM=1 -- "$VERSION"
@@ -190,7 +204,7 @@ assert_not_contains "$CALL_LOG" "yarn install" "already published"
 assert_not_contains "$CALL_LOG" "npm publish" "already published"
 
 # --- Case 7: dry run (no token/OIDC requirement, no registry lookups) ---
-run_publish CIRCLE_OIDC_TOKEN_V2= NPM_TOKEN=secret -- "$VERSION" --dry-run
+run_publish NPM_TOKEN=secret -- "$VERSION" --dry-run
 assert_status 0 "dry run"
 [[ "$(count_calls "npm publish --dry-run")" == 1 ]] || fail "dry run: expected one npm publish --dry-run: $(cat "$CALL_LOG")"
 [[ "$(count_calls "npm publish")" == 0 ]] || fail "dry run: real npm publish called: $(cat "$CALL_LOG")"
@@ -212,6 +226,7 @@ assert_not_contains "$CALL_LOG" "npm publish" "wrong pack list"
 run_publish FAKE_VIEW_VISIBLE_FROM=4 -- "$VERSION"
 assert_status 0 "happy path"
 [[ "$(count_calls "npm publish")" == 1 ]] || fail "happy path: expected one npm publish: $(cat "$CALL_LOG")"
+assert_contains "$CALL_LOG" 'circleci run oidc get --claims {"aud": "npm:registry.npmjs.org"}' "happy path"
 [[ "$(count_calls "npm view arcanum-cli@${VERSION} version")" == 4 ]] \
   || fail "happy path: expected 4 version lookups: $(cat "$CALL_LOG")"
 [[ "$(count_calls "sleep 5")" == 2 ]] || fail "happy path: expected 2 sleeps: $(cat "$CALL_LOG")"
@@ -223,9 +238,9 @@ order="$(grep -E '^(yarn|npm (pack|publish))' "$CALL_LOG" | tr '\n' '|')"
 
 # --- Case 10: verify timeout ---
 run_publish FAKE_VIEW_VISIBLE_FROM=0 -- "$VERSION"
-assert_status 1 "verify timeout"
+assert_status 0 "verify timeout"
 assert_contains "$ERR" "registry lag" "verify timeout"
 [[ "$(count_calls "npm publish")" == 1 ]] || fail "verify timeout: expected one npm publish: $(cat "$CALL_LOG")"
-[[ "$(count_calls "sleep 5")" == 12 ]] || fail "verify timeout: expected 12 sleeps: $(cat "$CALL_LOG")"
+[[ "$(count_calls "sleep 5")" == 60 ]] || fail "verify timeout: expected 60 sleeps: $(cat "$CALL_LOG")"
 
 echo "OK: all publish_cli_package.sh checks passed"
