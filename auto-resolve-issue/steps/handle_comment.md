@@ -26,7 +26,7 @@ For each comment, before doing anything else, read its body and judge whether it
 - A **question or clarification request** — no code change is implied; the owner is asking something or making an observation. Skip "Choosing the responsible agent(s)" and "Dispatching" below for this comment and go straight to "Replying to a question" instead.
 - An **actionable request** — a code change, fix, or feature is being asked for. Proceed exactly as described in "Choosing the responsible agent(s)" below, unchanged.
 
-When a single `commented` batch contains a mix of both, route each comment independently — some replied to directly, others dispatched-and-committed — then return to "Monitor the PR" only once, after every comment in the batch has been handled.
+When a single `commented` batch contains a mix of both, route each comment independently — some replied to directly, others dispatched-and-committed — then return to "Monitor the PR" only once, after every comment in the batch has been handled. Handle every question first ("Replying to a question"), and only then run the [spec preflight](#spec-preflight-and-context) and dispatch the actionable comments, so a spec failure never leaves a question unanswered.
 
 ## Choosing the responsible agent(s)
 
@@ -38,6 +38,76 @@ For each comment (or failed check-run name):
 4. If **no** agent seems responsible, treat the comment/failure yourself as architect.
 5. If **one or more** agents are responsible, proceed to dispatch.
 
+## Spec preflight and context
+
+This section applies to every dispatch in this file, and to the CI-failure branches of [process_one_issue.md](process_one_issue.md), which link here.
+
+### When
+
+Run the preflight once per batch (a `commented` batch, or one CI-failure round), right before that batch's first dispatch, and only when the batch has at least one actionable item. Never run it once per comment. In a mixed batch, every question has already been answered (see "Question vs. actionable" above) before the preflight runs. A batch with only questions never runs it.
+
+It also covers the case where you (architect) handle an item yourself: run it before that work too.
+
+### How
+
+Resolve `PLAN_DIR`:
+
+```bash
+../../auto-fix-issue/scripts/resolve_plan_paths.sh "$REPO_PATH" docs/agents/issues docs/agents/plans <id>
+```
+
+Then run the preflight:
+
+```bash
+../../arcanum/_lib/spec_preflight.sh "$REPO_PATH" <id> <PLAN_DIR>
+```
+
+> Resolve both paths relative to this file's directory (`auto-resolve-issue/steps/`). All the logic lives in the scripts. Branch only on the `PREFLIGHT=` line, and never parse the plan's `Spec:` line or the hub yourself.
+
+Run it whether or not the issue declares a spec. Don't add a separate "does the issue declare a spec?" check: an issue without a spec gets `PREFLIGHT=ok` with an empty `HUB=`, and the dispatch instructions stay unchanged.
+
+On exit `0` the preflight prints `PREFLIGHT=ok|fail` and `SUMMARY=<summary>`, and on `ok` also `HUB=<path>` (possibly empty) and zero or more `PART=<path>` lines.
+
+### Branches
+
+- **`PREFLIGHT=fail`**: dispatch nothing for the batch, and do none of its work yourself. Report this to whichever caller in [process_one_issue.md](process_one_issue.md) read this file, with `SUMMARY` exactly as written:
+
+  ```text
+  OUTCOME=spec-blocked REASON="<SUMMARY>"
+  ```
+
+  This covers `spec not ready: …` and `spec changed since planning: …`, including a spec edited while the PR is open. Recovery is left to the user (`/plan-issue <id>`).
+- **`spec_preflight.sh` exits `1`** (or `resolve_plan_paths.sh` exits non-zero): dispatch nothing, and report:
+
+  ```text
+  OUTCOME=blocked AGENT=architect ACTION="spec preflight failed: <error>"
+  ```
+
+  with the error the script printed.
+- **`PREFLIGHT=ok`**: keep `HUB` and the ordered `PART` list as the batch's **spec context**, then continue to "Dispatching" below.
+
+### Context
+
+When `HUB` is empty, append nothing: every dispatch instruction stays as it is.
+
+When `HUB` is non-empty, append the [Spec context](../../auto-fix-issue/steps/dispatch_agents.md#spec-context) block from `auto-fix-issue/steps/dispatch_agents.md` to every dispatch instruction in the batch. Substitute the literal `HUB` path and every `PART` path as text, as that section says: the spawned agent has no memory of this conversation. That section is the one source for the reading rule and the base precedence. Don't copy or rewrite it here. When you (architect) handle an item yourself, the same reading rule and precedence apply to your own work.
+
+For **comment** dispatches only (not CI-failure ones), also append this paragraph after the Spec context block:
+
+> This task is an explicit request from the PR owner, so for this task the owner's comment wins over the spec on technical detail. Do what the comment asks, and record each difference from the spec as its own line in the `<optional body>` of `commit_change.sh`, as `Comment over spec: <what the spec says> -> <what the comment asked, and what was done>`. Where the comment says nothing, the spec still wins over the plan, recorded as `Spec over plan:` lines as described above. Scope is unchanged: if the comment asks for work the spec rules out, or the spec requires work the issue or plan excludes, do not commit that work. Stop and report blocked with a single-line reason, `spec scope divergence: <description>`.
+
+The same comment precedence applies when you (architect) handle a comment yourself. A failed check-run has no owner request, so CI-failure dispatches use the Spec context block alone, with its `Spec over plan:` rule unchanged.
+
+### Scope divergence
+
+If any dispatched agent (or you, as architect) reports `spec scope divergence: <description>`, stop the batch the same way as a blocked dispatch (see "If a dispatch is blocked" below), and report to the caller:
+
+```text
+OUTCOME=spec-blocked REASON="spec scope divergence: <description>"
+```
+
+with the reason verbatim. When several agents in the batch report one, keep the `spec scope divergence:` prefix once and join the descriptions with a semicolon and a space, e.g. `spec scope divergence: <d1>; <d2>`. Collapse any newline in a description to a space. Commits already pushed from the batch stay on the branch, and the PR stays open.
+
 ## Dispatching
 
 Launch the responsible agent(s) in parallel (single message, multiple Agent tool calls when there is more than one), each with:
@@ -45,6 +115,7 @@ Launch the responsible agent(s) in parallel (single message, multiple Agent tool
 - `subagent_type`: the agent's own name as reported by `list_agents.sh`.
 - The full comment body (or failed check-run name plus instruction to inspect the CI logs for it) as the task.
 - The relevant plan file path(s) under `docs/agents/plans/<issue_dir>/` for context.
+- When `HUB` is non-empty, the spec context from [Spec preflight and context](#spec-preflight-and-context): the Spec context block with the literal paths substituted, plus the comment-precedence paragraph for comment dispatches.
 - The instruction to implement the feedback (or fix the failure), run the full local dev/test/lint cycle, and commit **and push** via:
 
   ```bash
@@ -76,7 +147,7 @@ up to whichever caller in [process_one_issue.md](process_one_issue.md) read this
 
 ## After dispatching
 
-Wait for every dispatched agent (and your own work, if any) to report back, confirming tests/lint passed and the commit hash. Then:
+Wait for every dispatched agent (and your own work, if any) to report back, confirming tests/lint passed and the commit hash. If any of them reported `spec scope divergence: …`, don't resume: report `OUTCOME=spec-blocked` to the caller as described in [Scope divergence](#scope-divergence). Likewise, a `PREFLIGHT=fail` already ended the batch with `OUTCOME=spec-blocked` before any dispatch. A `spec-blocked` outcome always goes to the caller in [process_one_issue.md](process_one_issue.md) instead of resuming monitoring. Otherwise:
 
 - From the **comment** branch of [process_one_issue.md](process_one_issue.md): return to the top of that file to resume monitoring.
 - From the **CI-failure** branch of [process_one_issue.md](process_one_issue.md): return to its `wait_ci.sh` step to re-check.
@@ -96,4 +167,4 @@ For each comment judged a question/clarification above:
    (resolve `scripts/reply_comment.sh` relative to the `auto-fix-all` skill folder — it is not next to this step file). The script wraps the reply body in the `auto-fix-all/templates/reply.tmpl.md` template on its own; you never read or pass that template yourself.
 4. No commit, no push, and no CI wait for a question reply — nothing changed in the working tree.
 
-Once every comment in the batch — questions replied to, actionable ones dispatched-and-committed — has been handled, return to "Monitor the PR" (top of [process_one_issue.md](process_one_issue.md)) to resume monitoring.
+Once every comment in the batch — questions replied to, actionable ones dispatched-and-committed — has been handled, return to "Monitor the PR" (top of [process_one_issue.md](process_one_issue.md)) to resume monitoring, unless the batch's actionable comments ended with `OUTCOME=spec-blocked` or `OUTCOME=blocked`, which goes to the caller instead.
