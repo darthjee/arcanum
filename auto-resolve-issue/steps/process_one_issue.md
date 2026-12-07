@@ -24,6 +24,8 @@ or
 OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"
 ```
 
+(`REASON` is the nested run's `FINISH_SUMMARY` in Steps 3 and 4, or the verbatim `spec_preflight.sh` `SUMMARY` or `spec scope divergence: …` reason when the spec failure comes from the PR phase.)
+
 or
 
 ```text
@@ -90,6 +92,8 @@ Read [../../auto-fix-issue/steps/run.md](../../auto-fix-issue/steps/run.md) and 
 If the block has `FINISH_STATUS=failed`, the implementation step failed: stop processing this issue immediately and report it at the top level, the same way a blocked step is reported elsewhere in this file — do not continue to Step 5:
 
 - If `FINISH_SUMMARY` starts with `spec not ready:`, `spec scope divergence:` or `spec changed since planning:` (the declared spec is not ready, the spec and the issue diverge in scope, or the spec changed since the plan was written), report `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"`. This is a spec failure, not a blocked dispatch: the coordinator passes it on without asking anything. The issue keeps its `working` tag (the swap in Step 3 has already happened), the same as a fix-step `blocked`.
+
+  `OUTCOME=spec-blocked` can also come later, from the PR phase: the spec preflight or a `spec scope divergence:` report in "If CI `failed`", in the shipit `failed` branch, or in "If `commented`" below. There too the issue keeps its `working` tag, and the PR stays open with any commits already pushed.
 - Any other failure keeps `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"`.
 
 Otherwise, record the issue's title (from the issue file) and the PR number from the block's `FINISH_PR` — you will need them below.
@@ -198,9 +202,11 @@ Report `OUTCOME=merged`. Done — stop here.
 
 #### If CI `failed`
 
-Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names: dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder).
+Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names. Before dispatching, run [handle_comment.md](handle_comment.md#spec-preflight-and-context)'s **"Spec preflight and context"** once for this round. Then dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder). When `HUB` is non-empty, append the Spec context block to each instruction as that section describes, without the comment-precedence paragraph: a failed check-run has no owner request, so the `Spec over plan:` rule applies unchanged.
 
-If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level.
+If the preflight or any agent's `spec scope divergence: …` report ends the round with `OUTCOME=spec-blocked REASON="<reason>"` (see that section), stop immediately and report that same outcome at the top level, with the reason verbatim.
+
+If the preflight reports `OUTCOME=blocked AGENT=architect ACTION="spec preflight failed: <error>"`, or a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level.
 
 After all agents commit, go back to step 2 above (`wait_ci.sh`) to re-check.
 
@@ -251,7 +257,7 @@ Reached only from "Check for pre-approval" above, when `has-shipit-label` exits 
 
    Report `OUTCOME=merged`. Done — stop here.
 
-   First output line `failed`: subsequent lines are the failed check-run names, CI never reached a merge attempt. Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names: dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder). If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level. After all agents commit, go back to step 2 above (`wait_ci_and_merge.sh`, not `wait_ci.sh`) to re-check.
+   First output line `failed`: subsequent lines are the failed check-run names, CI never reached a merge attempt. Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names. Before dispatching, run [handle_comment.md](handle_comment.md#spec-preflight-and-context)'s **"Spec preflight and context"** once for this round. Then dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder). When `HUB` is non-empty, append the Spec context block to each instruction as that section describes, without the comment-precedence paragraph: a failed check-run has no owner request, so the `Spec over plan:` rule applies unchanged. If the preflight or any agent's `spec scope divergence: …` report ends the round with `OUTCOME=spec-blocked REASON="<reason>"`, stop immediately and report that same outcome at the top level, with the reason verbatim. If the preflight reports `OUTCOME=blocked AGENT=architect ACTION="spec preflight failed: <error>"`, or a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level. After all agents commit, go back to step 2 above (`wait_ci_and_merge.sh`, not `wait_ci.sh`) to re-check.
 
    First output line `pending`: CI is not decided yet and nothing was merged. Run step 2 above (`wait_ci_and_merge.sh`) again immediately, with the same arguments.
 
@@ -263,6 +269,6 @@ The lines after the first are the new comments, one per `---`-separated block �
 
 Read [handle_comment.md](handle_comment.md) and follow its instructions, carrying `REPO_PATH` forward unchanged, to dispatch each comment to the right agent(s) and apply the feedback. Some comments may be pure questions, replied to directly with no code change; others are actionable and result in a commit — see `handle_comment.md` for how it routes each.
 
-If `handle_comment.md` reports `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` instead of completing normally, stop processing this issue immediately and report that same outcome at the top level — do not return to "Monitor the PR".
+If `handle_comment.md` reports `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` or `OUTCOME=spec-blocked REASON="<reason>"` instead of completing normally, stop processing this issue immediately and report that same outcome at the top level, with the reason verbatim — do not return to "Monitor the PR". A `spec-blocked` outcome here comes from the batch's spec preflight or a `spec scope divergence:` report (see [handle_comment.md](handle_comment.md#spec-preflight-and-context)).
 
 After all comments are handled, go back to "Monitor the PR" above (block on the monitor step again) to resume monitoring.
