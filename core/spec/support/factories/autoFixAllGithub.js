@@ -2,6 +2,7 @@ import AutoFixAllGithub from '../../../lib/commands/auto-fix-all/AutoFixAllGithu
 import BranchCleanup from '../../../lib/utils/git/BranchCleanup.js';
 import RepoContext from '../../../lib/context/RepoContext.js';
 import RepoContextFactory from '../../../lib/context/RepoContextFactory.js';
+import SafeBranch from '../../../lib/commands/shared/SafeBranch.js';
 
 export const REPO = 'darthjee/arcanum';
 export const TOKEN = 'fake-token';
@@ -11,7 +12,7 @@ export const REPO_PATH = '/fake/repo';
  * Build a fake `execFileAsync`, answering `git branch --show-current`
  * with `branch`, and every other `git` call successfully unless its
  * joined argv contains one of `failOn`'s substrings (in which case it
- * rejects) — used by `cleanupBranch`'s 4-command git sequence.
+ * rejects) — used, among others, by `cleanupBranch`'s git sequence.
  * @param {object} [opts] - behavior overrides.
  * @param {string} [opts.branch] - the current branch's name.
  * @param {string[]} [opts.failOn] - argv substrings that should reject.
@@ -88,7 +89,8 @@ export function fakeGithubFetch({
 
 /**
  * Build an `AutoFixAllGithub` wired through a fake-backed
- * `RepoContext` + `RepoContextFactory` + `BranchCleanup`. The flat
+ * `RepoContext` + `RepoContextFactory` + `BranchCleanup` (with its
+ * `SafeBranch`). The flat
  * override keys (`repoPath`/`origin`/`githubToken`/`issueStateService`/
  * `configChain`) feed the `RepoContext`; `execFileAsync`/`fetchFn`/
  * `timeoutMs` feed the factory; any other key (e.g.
@@ -117,7 +119,10 @@ export function createAutoFixAllGithub(overrides = {}) {
 
   return new AutoFixAllGithub(repoContext, {
     repoContextFactory: new RepoContextFactory({ execFileAsync, fetchFn, timeoutMs }),
-    branchCleanup: new BranchCleanup(repoContext, { execFileAsync }),
+    branchCleanup: new BranchCleanup(repoContext, {
+      execFileAsync,
+      safeBranch: new SafeBranch(repoContext, { execFileAsync })
+    }),
     ...rest
   });
 }

@@ -2,6 +2,7 @@ import BranchCleanup from '../../utils/git/BranchCleanup.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import PrOperations from '../../utils/github/PrOperations.js';
 import RepoContextFactory from '../../context/RepoContextFactory.js';
+import SafeBranch from '../shared/SafeBranch.js';
 import TagMutationService, { defaultIssueTaggerFactory } from '../../services/TagMutationService.js';
 
 /**
@@ -42,7 +43,8 @@ class AutoFixAllGithub {
    *   rebuilt per call.
    * @param {BranchCleanup} [deps.branchCleanup] - delegate for
    *   `cleanupBranch`. Defaults to a `BranchCleanup` built off the
-   *   injected `repoContext`.
+   *   injected `repoContext`, releasing through a `SafeBranch` bound to
+   *   the same context.
    */
   constructor(repoContext, {
     repoContextFactory = new RepoContextFactory(),
@@ -52,7 +54,9 @@ class AutoFixAllGithub {
     this._repoContext = repoContext;
     this._repoContextFactory = repoContextFactory;
     this._issueTaggerFactory = issueTaggerFactory;
-    this._branchCleanup = branchCleanup ?? new BranchCleanup(this._repoContext);
+    this._branchCleanup = branchCleanup ?? new BranchCleanup(this._repoContext, {
+      safeBranch: new SafeBranch(this._repoContext)
+    });
   }
 
   /**
@@ -132,9 +136,10 @@ class AutoFixAllGithub {
   }
 
   /**
-   * `github.sh cleanup-branch` — see `BranchCleanup#cleanupBranch`.
+   * `github.sh cleanup-branch` — releases to the safe branch, then
+   * deletes the issue branch; see `BranchCleanup#cleanupBranch`.
    * @param {string} id - the numeric issue id.
-   * @returns {Promise<string>} the concatenated git stdout.
+   * @returns {Promise<string>} the `BRANCH=<safe branch>\n...` output.
    */
   cleanupBranch(id) {
     return this._branchCleanup.cleanupBranch(id);

@@ -1,10 +1,13 @@
 import path from 'node:path';
-import { expectGhNeedsRun } from '../../support/factories/engineDispatchDockerSetup.js';
+import {
+  HTTPS_NOT_ALLOWED, expectGhNeedsRun, nativeCommandFailed
+} from '../../support/factories/engineDispatchDockerSetup.js';
 import { seedGithubLikeRepo } from '../../support/factories/githubParitySetup.js';
 import { itRoutesGhEngineDispatch } from '../../support/sharedExamples/ghEngineDispatchRouting.js';
 import { itRoutesRemoteEngineDispatch } from '../../support/sharedExamples/remoteEngineDispatchRouting.js';
 import { seedEngineMode } from '../../support/utils/engineMode.js';
 import { createFakeGhBin } from '../../support/utils/fakeGhBin.js';
+import { SSH_REMOTE_FAILURE } from '../../support/utils/fakeSshBin.js';
 import { createGitFixtureRepo } from '../../support/utils/gitFixtureRepo.js';
 import { REPO_ROOT, runCommand } from '../../support/utils/runCommand.js';
 import { createTempDir, removeTempDir } from '../../support/utils/tempDir.js';
@@ -49,8 +52,9 @@ const REPO_REF = 'darthjee/arcanum-github-fixture';
 //
 // Docker batch 4 (issue #748): cleanup-branch declares
 // `--needs=global-config,gitconfig,remote`; its case runs in a
-// `createRemoteNeedsWorld`, where the (tolerated) remote branch delete
-// fails offline and the local cleanup still succeeds in every mode.
+// `createRemoteNeedsWorld`, where the safe-branch release's `git fetch`
+// fails offline, so every mode stops before deleting anything (issue
+// #1007).
 describe('auto-fix-all-github engine_dispatch routing (via the real github.sh shim)', () => {
   /**
    * Builds a github.com-shaped fixture repo's pr-state invocation, with a
@@ -189,23 +193,24 @@ describe('auto-fix-all-github engine_dispatch routing (via the real github.sh sh
   });
 
   /**
-   * Asserts cleanup-branch's outcome: back on `main` at `origin/main`,
-   * with the local `issue-7` branch deleted.
-   * @param {string} stderr - the expected stderr.
+   * Asserts cleanup-branch stopped at its safe-branch release (`git
+   * fetch -p` cannot reach the remote), keeping the local `issue-7`
+   * branch.
+   * @param {{code: number, stderr: string}} expected - the failure.
    * @returns {(result: object, ctx: {repoPath: string}) => Promise<void>} the assertion.
    */
-  const expectBranchCleaned = (stderr) => async (result, { repoPath: cleanedRepo }) => {
-    const head = (await runCommand(['git', '-C', cleanedRepo, 'rev-parse', '--short', 'HEAD'], cleanedRepo)).stdout.trim();
-    const branches = (await runCommand(['git', '-C', cleanedRepo, 'branch', '--list', 'issue-7'], cleanedRepo)).stdout;
+  const expectReleaseFailed = ({ code, stderr }) => async (result, { repoPath: keptRepo }) => {
+    const branches = (await runCommand(['git', '-C', keptRepo, 'branch', '--list', 'issue-7'], keptRepo)).stdout;
 
-    expect(result).toEqual({
-      stdout: `Your branch is up to date with 'origin/main'.\nHEAD is now at ${head} seed\n` +
-        `Deleted branch issue-7 (was ${head}).\n`,
-      stderr,
-      code: 0
-    });
-    expect(branches).toEqual('');
+    expect(result).toEqual({ stdout: '', stderr, code });
+    expect(branches).toEqual('  issue-7\n');
   };
+
+  /**
+   * @param {string} stderr - `git fetch`'s own stderr.
+   * @returns {{code: number, stderr: string}} core/bin/arcanum's failure.
+   */
+  const nativeFetchFailure = (stderr) => ({ code: 1, stderr: nativeCommandFailed('git fetch -p', stderr) });
 
   itRoutesRemoteEngineDispatch('cleanup-branch', SHIM_SCRIPT, {
     command: 'auto-fix-all-github-cleanup-branch',
@@ -217,10 +222,10 @@ describe('auto-fix-all-github engine_dispatch routing (via the real github.sh sh
 
       return { args: ['cleanup-branch', repo.repoPath, '7'] };
     },
-    shell: expectBranchCleaned('Already on \'main\'\n'),
-    native: expectBranchCleaned(''),
-    docker: expectBranchCleaned(''),
-    https: expectBranchCleaned('')
+    shell: expectReleaseFailed({ code: 128, stderr: SSH_REMOTE_FAILURE }),
+    native: expectReleaseFailed(nativeFetchFailure(SSH_REMOTE_FAILURE)),
+    docker: expectReleaseFailed(nativeFetchFailure(SSH_REMOTE_FAILURE)),
+    https: expectReleaseFailed(nativeFetchFailure(HTTPS_NOT_ALLOWED))
   });
 
   describe('pr-state (engine.mode unset)', () => {

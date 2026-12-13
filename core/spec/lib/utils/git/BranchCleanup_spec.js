@@ -2,101 +2,107 @@ import BranchCleanup from '../../../../lib/utils/git/BranchCleanup.js';
 import { createRepoContextMock } from '../../../support/factories/repoContextFactory.js';
 
 const REPO_PATH = '/fake/repo';
+const USAGE = 'Usage: github.sh cleanup-branch <repo_path> <id>';
+const DELETED = 'Deleted branch issue-5 (was def456).\n';
 
 /**
- * Build a fake `execFileAsync`, resolving every `git` call
- * successfully unless its joined argv contains one of `failOn`'s
- * substrings (in which case it rejects) — used by `cleanupBranch`'s
- * 4-command git sequence.
+ * Build the two fake collaborators of `cleanupBranch`, both recording
+ * into one shared `calls` log so their relative order can be asserted.
+ * Every `git` call succeeds (`branch -D` printing `DELETED`) unless its
+ * joined argv contains one of `failOn`'s substrings.
  * @param {object} [opts] - behavior overrides.
  * @param {string[]} [opts.failOn] - argv substrings that should reject.
- * @returns {Function} a jasmine spy usable as `execFileAsync`.
+ * @param {Error} [opts.checkoutError] - makes `checkout` reject with it.
+ * @returns {{calls: string[], execFileAsync: Function, safeBranch: object}} the fakes.
  */
-function fakeExecFileAsync({ failOn = [] } = {}) {
-  return jasmine.createSpy('execFileAsync').and.callFake(async (cmd, args) => {
+function fakeDeps({ failOn = [], checkoutError } = {}) {
+  const calls = [];
+  const execFileAsync = jasmine.createSpy('execFileAsync').and.callFake(async (cmd, args, options) => {
     const joined = args.join(' ');
+
+    calls.push(`${cmd} ${joined}`);
+    expect(options).toEqual({ cwd: REPO_PATH });
 
     if (failOn.some((pattern) => joined.includes(pattern))) {
       throw new Error(`fake exec failure: git ${joined}`);
     }
 
-    return { stdout: '', stderr: '' };
+    return { stdout: args[1] === '-D' ? DELETED : '', stderr: '' };
   });
+  const safeBranch = {
+    checkout: jasmine.createSpy('checkout').and.callFake(async () => {
+      calls.push('safeBranch.checkout');
+      if (checkoutError) throw checkoutError;
+
+      return 'origin/develop';
+    })
+  };
+
+  return { calls, execFileAsync, safeBranch };
 }
 
 describe('BranchCleanup', () => {
-  function newBranchCleanup({ repoContext = createRepoContextMock({ repoPath: REPO_PATH }), ...rest } = {}) {
-    return new BranchCleanup(repoContext, { execFileAsync: fakeExecFileAsync(), ...rest });
+  function newBranchCleanup({ repoContext = createRepoContextMock({ repoPath: REPO_PATH }), ...deps } = {}) {
+    return new BranchCleanup(repoContext, { ...fakeDeps(), ...deps });
   }
 
   describe('#cleanupBranch', () => {
     it('rejects when id is missing', async () => {
       const branchCleanup = newBranchCleanup();
 
-      await expectAsync(branchCleanup.cleanupBranch()).toBeRejectedWithError(
-        'Usage: github.sh cleanup-branch <repo_path> <id>'
-      );
+      await expectAsync(branchCleanup.cleanupBranch()).toBeRejectedWithError(USAGE);
     });
 
-    it('rejects when the context has no repoPath', async () => {
+    it('rejects when the context has no repoPath, without releasing anything', async () => {
+      const { safeBranch, execFileAsync } = fakeDeps();
       const repoContext = createRepoContextMock({ repoPath: '' });
-      const branchCleanup = newBranchCleanup({ repoContext });
+      const branchCleanup = newBranchCleanup({ repoContext, safeBranch, execFileAsync });
 
-      await expectAsync(branchCleanup.cleanupBranch('5')).toBeRejectedWithError(
-        'Usage: github.sh cleanup-branch <repo_path> <id>'
-      );
+      await expectAsync(branchCleanup.cleanupBranch('5')).toBeRejectedWithError(USAGE);
+      expect(safeBranch.checkout).not.toHaveBeenCalled();
+      expect(execFileAsync).not.toHaveBeenCalled();
     });
 
-    it('runs the remote delete, checkout, reset, and local delete, in order', async () => {
-      const execFileAsync = fakeExecFileAsync();
-      const branchCleanup = newBranchCleanup({ execFileAsync });
+    it('releases to the safe branch, then deletes the remote and local branch, in order', async () => {
+      const deps = fakeDeps();
+      const branchCleanup = newBranchCleanup(deps);
 
-      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo('');
-
-      const calls = execFileAsync.calls.allArgs().map(([cmd, args]) => `${cmd} ${args.join(' ')}`);
-
-      expect(calls).toEqual([
+      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo(`BRANCH=origin/develop\n${DELETED}`);
+      expect(deps.calls).toEqual([
+        'safeBranch.checkout',
         'git push origin --delete issue-5',
-        'git checkout main',
-        'git reset --hard origin/main',
+        'git show-ref --verify --quiet refs/heads/issue-5',
         'git branch -D issue-5'
       ]);
     });
 
-    it('forwards git checkout/reset --hard/branch -D\'s own stdout (unredirected in the shell script)', async () => {
-      const execFileAsync = jasmine.createSpy('execFileAsync').and.callFake(async (cmd, args) => {
-        if (args[0] === 'checkout') {
-          return { stdout: 'Your branch is up to date with \'origin/main\'.\n', stderr: '' };
-        }
+    it('propagates a release failure without deleting anything', async () => {
+      const checkoutError = new Error('dirty tree');
+      const deps = fakeDeps({ checkoutError });
+      const branchCleanup = newBranchCleanup(deps);
 
-        if (args[0] === 'reset') {
-          return { stdout: 'HEAD is now at abc123 seed\n', stderr: '' };
-        }
-
-        if (args[0] === 'branch' && args[1] === '-D') {
-          return { stdout: 'Deleted branch issue-5 (was def456).\n', stderr: '' };
-        }
-
-        return { stdout: '', stderr: '' };
-      });
-      const branchCleanup = newBranchCleanup({ execFileAsync });
-
-      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo(
-        'Your branch is up to date with \'origin/main\'.\nHEAD is now at abc123 seed\nDeleted branch issue-5 (was def456).\n'
-      );
+      await expectAsync(branchCleanup.cleanupBranch('5')).toBeRejectedWith(checkoutError);
+      expect(deps.execFileAsync).not.toHaveBeenCalled();
     });
 
-    it('tolerates a failed remote branch delete, still running the rest of the sequence', async () => {
-      const execFileAsync = fakeExecFileAsync({ failOn: ['push origin --delete'] });
-      const branchCleanup = newBranchCleanup({ execFileAsync });
+    it('tolerates a failed remote branch delete', async () => {
+      const deps = fakeDeps({ failOn: ['push origin --delete'] });
+      const branchCleanup = newBranchCleanup(deps);
 
-      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo('');
-      expect(execFileAsync).toHaveBeenCalledTimes(4);
+      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo(`BRANCH=origin/develop\n${DELETED}`);
     });
 
-    it('rejects when the checkout step fails (not tolerated)', async () => {
-      const execFileAsync = fakeExecFileAsync({ failOn: ['checkout main'] });
-      const branchCleanup = newBranchCleanup({ execFileAsync });
+    it('skips the local delete when the branch does not exist', async () => {
+      const deps = fakeDeps({ failOn: ['show-ref'] });
+      const branchCleanup = newBranchCleanup(deps);
+
+      await expectAsync(branchCleanup.cleanupBranch('5')).toBeResolvedTo('BRANCH=origin/develop\n');
+      expect(deps.calls).not.toContain('git branch -D issue-5');
+    });
+
+    it('rejects when the local delete itself fails (not tolerated)', async () => {
+      const deps = fakeDeps({ failOn: ['branch -D'] });
+      const branchCleanup = newBranchCleanup(deps);
 
       await expectAsync(branchCleanup.cleanupBranch('5')).toBeRejected();
     });
