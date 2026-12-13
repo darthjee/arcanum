@@ -7,7 +7,7 @@ You are the coordinator. Your job is the things the `architect` agent cannot do 
 
 This is the single-issue form of `auto-fix-all`: the same per-issue pipeline, with no queue. The issues folder is always `docs/agents/issues` and the plans folder is always `docs/agents/plans`.
 
-No script lives in this skill folder. `../auto-fix-all/scripts/github.sh` is the `auto-fix-all` skill folder's `scripts/github.sh`, and `../arcanum/_lib/finish_report.sh` is the shared report script; both paths are relative to this (`auto-resolve-issue`) skill folder.
+No script lives in this skill folder. `../auto-fix-all/scripts/github.sh` is the `auto-fix-all` skill folder's `scripts/github.sh`, `../arcanum/_lib/finish_report.sh` is the shared report script, and `../arcanum/_lib/checkout_safe_branch.sh` is the shared safe-branch release script; all paths are relative to this (`auto-resolve-issue`) skill folder.
 
 ## Step 1 — Resolve REPO_PATH
 
@@ -58,13 +58,13 @@ On failure, do not spawn anything, do not call `ScheduleWakeup`, do not change a
 
 ## Step 4 — Spawn the architect
 
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
+> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged RELEASED=`<true|false>`, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report and proceed to Step 5.
 
 ## Step 5 — React to the outcome
 
-### `OUTCOME=merged`
+### `OUTCOME=merged RELEASED=<true|false>`
 
 The PR number is not part of this outcome. Resolve it if you don't already have it from an earlier outcome of this run:
 
@@ -73,6 +73,8 @@ The PR number is not part of this outcome. Resolve it if you don't already have 
 ```
 
 End with the closing report (Step 6) using `--status success --summary "Issue #<id> resolved; PR merged." --issue <id> --pr <n>`. No next-step offer.
+
+The pipeline has already released the working tree to the safe branch after its cleanup, so do not release it here. When `RELEASED=false`, use `--summary "Issue #<id> resolved; PR merged; working tree release refused (uncommitted tracked changes)."` instead.
 
 ### `OUTCOME=pending PR_NUMBER=<n>`
 
@@ -132,7 +134,30 @@ This is the third point where you ask the user something. `REASON=stuck` means a
 
 ## Step 6 — Closing report
 
-Every exit of this skill (the `success`, `declined` and `failed` paths above) ends with:
+Every exit of this skill (the `success`, `declined` and `failed` paths above) ends with the closing report below.
+
+First, on the non-success exits, release the working tree to the configured safe branch:
+
+```bash
+../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
+```
+
+The release applies to:
+
+- `declined`: Stop after `closed`, `blocked` or `ci-stuck`;
+- `failed`: `spec-blocked`, and any other failed exit reached after the pipeline bootstrapped `issue-<id>`.
+
+If it exits non-zero, do not force it (no retry, stash, discard or `checkout -f`): append `"; working tree release refused (uncommitted tracked changes)"` to the summary. A refused release does not change the status. The `spec-blocked` summary must still **start** with the verbatim reason, because callers match on its prefix, so only append the note.
+
+No other path releases here:
+
+- the `success` exit: the pipeline already released after its cleanup;
+- the Step 2 and Step 3 exits on a first invocation: nothing was bootstrapped yet. A Step 3 exit on a `ScheduleWakeup` re-entry comes after the bootstrap, so it releases;
+- `OUTCOME=pending`, Retry and Reimplement: these are not exits.
+
+The release leaves any open PR and the `issue-<id>` branch in place, so the user can `git checkout issue-<id>` to continue by hand.
+
+Then end with:
 
 ```bash
 ../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill auto-resolve-issue --status success|declined|failed --summary "<one line>" [--issue <id>] [--pr <n>]

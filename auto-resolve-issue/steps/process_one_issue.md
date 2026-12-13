@@ -3,7 +3,7 @@
 You are the **architect**, processing a single issue id (`<id>`, given in `ARGUMENTS`) for the per-issue pipeline (run by `auto-resolve-issue`, and by `auto-fix-all` for each queued issue). Run this entire file to completion and then report one of:
 
 ```text
-OUTCOME=merged
+OUTCOME=merged RELEASED=<true|false>
 ```
 
 or
@@ -139,7 +139,9 @@ scripts/github.sh cleanup-branch "$REPO_PATH" <id>
 
 > Resolve `scripts/github.sh` relative to the `auto-fix-all` skill folder.
 
-Report `OUTCOME=merged`. Done — stop here.
+Then follow [Release after merge](#release-after-merge).
+
+Report `OUTCOME=merged RELEASED=<true|false>`. Done — stop here.
 
 ### If `closed`
 
@@ -198,7 +200,9 @@ scripts/github.sh cleanup-branch "$REPO_PATH" <id>
 
 > Resolve `scripts/github.sh` relative to the `auto-fix-all` skill folder.
 
-Report `OUTCOME=merged`. Done — stop here.
+Then follow [Release after merge](#release-after-merge).
+
+Report `OUTCOME=merged RELEASED=<true|false>`. Done — stop here.
 
 #### If CI `failed`
 
@@ -255,7 +259,9 @@ Reached only from "Check for pre-approval" above, when `has-shipit-label` exits 
 
    > Resolve `scripts/github.sh` relative to the `auto-fix-all` skill folder.
 
-   Report `OUTCOME=merged`. Done — stop here.
+   Then follow [Release after merge](#release-after-merge).
+
+   Report `OUTCOME=merged RELEASED=<true|false>`. Done — stop here.
 
    First output line `failed`: subsequent lines are the failed check-run names, CI never reached a merge attempt. Read [handle_comment.md](handle_comment.md)'s **"Choosing the responsible agent(s)"** section and apply the same agent-selection approach to the failed check-run names. Before dispatching, run [handle_comment.md](handle_comment.md#spec-preflight-and-context)'s **"Spec preflight and context"** once for this round. Then dispatch the responsible specialist agent(s) (or yourself, as architect, if none seem responsible) in parallel with the instruction to investigate the CI failure, fix it, run the full dev cycle locally, and commit via `../../auto-fix-issue/scripts/commit_change.sh` (resolved relative to the `auto-fix-issue` skill folder). When `HUB` is non-empty, append the Spec context block to each instruction as that section describes, without the comment-precedence paragraph: a failed check-run has no owner request, so the `Spec over plan:` rule applies unchanged. If the preflight or any agent's `spec scope divergence: …` report ends the round with `OUTCOME=spec-blocked REASON="<reason>"`, stop immediately and report that same outcome at the top level, with the reason verbatim. If the preflight reports `OUTCOME=blocked AGENT=architect ACTION="spec preflight failed: <error>"`, or a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level. After all agents commit, go back to step 2 above (`wait_ci_and_merge.sh`, not `wait_ci.sh`) to re-check.
 
@@ -272,3 +278,18 @@ Read [handle_comment.md](handle_comment.md) and follow its instructions, carryin
 If `handle_comment.md` reports `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` or `OUTCOME=spec-blocked REASON="<reason>"` instead of completing normally, stop processing this issue immediately and report that same outcome at the top level, with the reason verbatim — do not return to "Monitor the PR". A `spec-blocked` outcome here comes from the batch's spec preflight or a `spec scope divergence:` report (see [handle_comment.md](handle_comment.md#spec-preflight-and-context)).
 
 After all comments are handled, go back to "Monitor the PR" above (block on the monitor step again) to resume monitoring.
+
+## Release after merge
+
+Reached only from the merged paths above, right after `cleanup-branch` (so after `issue-<id>` is deleted). Release the working tree to the configured safe branch:
+
+```bash
+../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
+```
+
+> Resolve `../arcanum/_lib/checkout_safe_branch.sh` relative to the `auto-resolve-issue` skill folder.
+
+- **Exits 0**: set `RELEASED=true`.
+- **Exits non-zero**: set `RELEASED=false`. The release was refused or failed: do not retry, stash, discard or `checkout -f`.
+
+The release is best-effort and never changes the outcome from `merged`. This pipeline is run by top-level coordinators (`auto-resolve-issue`, `auto-fix-all`), so it releases here; the nested `auto-new-issue`, `auto-plan-issue` and `auto-fix-issue` runs inside it never release.
