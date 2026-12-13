@@ -281,15 +281,9 @@ After all comments are handled, go back to "Monitor the PR" above (block on the 
 
 ## Release after merge
 
-Reached only from the merged paths above, right after `cleanup-branch` (so after `issue-<id>` is deleted). Release the working tree to the configured safe branch:
-
-```bash
-../arcanum/_lib/checkout_safe_branch.sh "$REPO_PATH"
-```
-
-> Resolve `../arcanum/_lib/checkout_safe_branch.sh` relative to the `auto-resolve-issue` skill folder.
+Reached only from the merged paths above, right after `cleanup-branch`. It already releases the working tree to the configured safe branch itself, before deleting `issue-<id>`, so run no other release call here. Set `RELEASED` from the exit code of that `cleanup-branch` call:
 
 - **Exits 0**: set `RELEASED=true`.
-- **Exits non-zero**: set `RELEASED=false`. The release was refused or failed: do not retry, stash, discard or `checkout -f`.
+- **Exits non-zero**: set `RELEASED=false`. Typically it refused because tracked files are dirty, and nothing was deleted. Do not retry, stash, discard or `checkout -f`.
 
 The release is best-effort and never changes the outcome from `merged`. This pipeline is run by top-level coordinators (`auto-resolve-issue`, `auto-fix-all`), so it releases here; the nested `auto-new-issue`, `auto-plan-issue` and `auto-fix-issue` runs inside it never release.
