@@ -7,7 +7,8 @@
 #   pr-number <repo_path>               Print the PR number (no '#') for the current branch
 #   pr-state <repo_path>                Print STATE=<OPEN|MERGED|CLOSED> for the current branch's PR
 #   pr-merge <repo_path> [model_email]  Squash-merge the current branch's PR, print its URL
-#   cleanup-branch <repo_path> <id>     Delete the issue's remote and local branch, switch back to main
+#   cleanup-branch <repo_path> <id>     Release to the safe branch (refusing on dirty tracked files),
+#                                       then delete the issue's remote and local branch
 #   has-label <repo_path> <id> <name>   Exit 0 if GitHub issue <id> has a label equal to <name>
 #                                       (case-insensitive, whole name, literal match); exit 1
 #                                       if none matches (or on usage error); exit 2 if the
@@ -36,6 +37,8 @@ source "${SCRIPT_DIR}/../../arcanum/_lib/tag_mutate.sh"
 source "${SCRIPT_DIR}/../../arcanum/_lib/repo_path.sh"
 # shellcheck source=../../arcanum/_lib/merge_body.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/merge_body.sh"
+# shellcheck source=../../arcanum/_lib/safe_branch.sh
+source "${SCRIPT_DIR}/../../arcanum/_lib/safe_branch.sh"
 
 # --- Commands ---
 
@@ -179,15 +182,17 @@ cmd_cleanup_branch() {
 
   local branch="issue-${id}"
 
+  # Release to the safe branch first: it exits 1 on uncommitted changes to
+  # tracked files, so nothing gets deleted unless the release succeeded.
+  safe_branch_checkout
+
   # Delete remote branch — tolerate "not found" (may already be gone)
   git push origin --delete "$branch" 2>/dev/null || true
 
-  # Switch back to main and reset to origin
-  git checkout main
-  git reset --hard origin/main
-
-  # Delete local branch
-  git branch -D "$branch"
+  # Delete local branch — tolerate its absence
+  if git show-ref --verify --quiet "refs/heads/${branch}"; then
+    git branch -D "$branch"
+  fi
 }
 
 cmd_has_label() {
@@ -260,7 +265,7 @@ case "${1:-}" in
     echo "  pr-number <repo_path>               Print the PR number (no '#') for the current branch" >&2
     echo "  pr-state <repo_path>                Print STATE=<OPEN|MERGED|CLOSED> for the current branch's PR" >&2
     echo "  pr-merge <repo_path> [model_email]  Squash-merge the current branch's PR, print its URL" >&2
-    echo "  cleanup-branch <repo_path> <id>     Delete the issue's remote and local branch, switch back to main" >&2
+    echo "  cleanup-branch <repo_path> <id>     Release to the safe branch (refusing on dirty tracked files), then delete the issue's remote and local branch" >&2
     echo "  has-label <repo_path> <id> <name>   Exit 0 if GitHub issue <id> has a label equal to <name> (case-insensitive, literal); exit 1 if none matches, exit 2 if labels could not be determined" >&2
     echo "  has-shipit-label <repo_path> <id>   Alias for 'has-label <repo_path> <id> shipit'" >&2
     echo "  add-tag <repo_path> <id> <tag>      Add a single tag to GitHub issue <id>, mapped to a real GitHub label via arcanum/_lib/tags.sh" >&2
