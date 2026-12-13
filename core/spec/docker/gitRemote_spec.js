@@ -134,7 +134,7 @@ describe('git remote commands docker parity', () => {
   });
 
   describeParityRepos('auto-fix-all-github-cleanup-branch', (getWorld) => {
-    itMatchesNativeInDockerWithRemote('deletes the remote and local issue branch', getWorld, {
+    itMatchesNativeInDockerWithRemote('releases to the safe branch and deletes the issue branch', getWorld, {
       command: 'auto-fix-all-github-cleanup-branch',
       dispatchArgs: remoteDispatch(
         'auto-fix-all-github-cleanup-branch', path.join(AUTO_FIX_ALL_DIR, 'github_shell_cleanup_branch.sh'),
@@ -147,6 +147,7 @@ describe('git remote commands docker parity', () => {
       },
       check: ({ native, nativeInspected }) => {
         expect(native.code).toEqual(0);
+        expect(native.stdout).toContain('BRANCH=origin/main\nDeleted branch issue-7 ');
         expect(nativeInspected).not.toContain('refs/heads/issue-7');
       }
     });

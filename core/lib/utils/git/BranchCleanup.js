@@ -16,54 +16,88 @@ class BranchCleanup {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context — the sole source of `repoPath` for
    *   `cleanupBranch`.
-   * @param {object} [deps] - injectable collaborators, for testing.
+   * @param {object} deps - injectable collaborators.
+   * @param {{checkout: () => Promise<string>}} deps.safeBranch - the
+   *   release-to-safe-branch helper (`commands/shared/SafeBranch.js`),
+   *   injected by the caller since `utils/` may not import from
+   *   `commands/`.
    * @param {Function} [deps.execFileAsync] - promisified `execFile`.
    */
-  constructor(repoContext, { execFileAsync = defaultExecFileAsync } = {}) {
+  constructor(repoContext, { safeBranch, execFileAsync = defaultExecFileAsync } = {}) {
     this._repoContext = repoContext;
     this._execFileAsync = execFileAsync;
+    this._safeBranch = safeBranch;
   }
 
   /**
-   * Native implementation of `github.sh cleanup-branch`: deletes the
-   * issue's remote and local `issue-<id>` branch, then switches back to
-   * `main` and resets it to `origin/main`. No `gh`/REST calls — plain
-   * `git`, mirroring the shell version exactly, including the fact that
-   * the shell script never redirects `git checkout main` (whose own
-   * `Your branch is up to date with 'origin/main'.` status line prints
-   * to stdout when `main` tracks `origin/main`, as it does here — its
-   * `Switched to branch 'main'` line prints to stderr instead, and so
-   * needs no forwarding), `git reset --hard`'s (`HEAD is now at <sha>
-   * <subject>`), or `git branch -D`'s (`Deleted branch <branch> (was
-   * <sha>).`) own stdout — all three leak straight through to
-   * `cmd_cleanup_branch`'s own stdout, so this forwards them too, for
-   * byte-identical parity. The remote-delete step tolerates failure
-   * (matching the shell's `|| true`, e.g. when the remote branch is
-   * already gone); every other step is not tolerant of failure.
+   * Native implementation of `github.sh cleanup-branch`, mirroring the
+   * shell version's order: releases the working tree to the safe branch
+   * (`safeBranch.checkout`), then deletes the issue's remote and local
+   * `issue-<id>` branch. No `gh`/REST calls — plain `git`; local `main`
+   * is never checked out or reset.
+   *
+   * The release comes first, so a dirty tracked-file working tree (or a
+   * failed fetch/checkout) propagates uncaught before anything is
+   * deleted. The remote delete tolerates failure (matching the shell's
+   * `|| true`, e.g. when the remote branch is already gone) and the local
+   * delete is skipped when the branch does not exist.
    * @param {string} id - the numeric issue id.
-   * @returns {Promise<string>} the concatenated stdout of `git checkout
-   *   main`, `git reset --hard origin/main`, and `git branch -D
-   *   <branch>`.
+   * @returns {Promise<string>} `BRANCH=<safe branch>\n`, followed by
+   *   `git branch -D`'s own stdout (`Deleted branch <branch> (was
+   *   <sha>).`) when the local branch existed.
    */
   async cleanupBranch(id) {
     if (!this._repoContext?.repoPath || !id) {
       throw new Error('Usage: github.sh cleanup-branch <repo_path> <id>');
     }
 
-    const { repoPath } = this._repoContext;
     const branch = `issue-${id}`;
+    const safeBranch = await this._safeBranch.checkout();
 
+    await this._deleteRemoteBranch(branch);
+
+    const deletedOutput = await this._deleteLocalBranch(branch);
+
+    return `BRANCH=${safeBranch}\n${deletedOutput}`;
+  }
+
+  /**
+   * @param {string} branch - the branch to delete on `origin`; failure
+   *   is tolerated.
+   * @returns {Promise<void>} resolves once attempted.
+   */
+  async _deleteRemoteBranch(branch) {
     try {
-      await this._execFileAsync('git', ['push', 'origin', '--delete', branch], { cwd: repoPath });
+      await this._git(['push', 'origin', '--delete', branch]);
     } catch {
       // tolerate failure — matches the shell's `|| true`.
     }
+  }
 
-    const { stdout: checkoutStdout } = await this._execFileAsync('git', ['checkout', 'main'], { cwd: repoPath });
-    const { stdout: resetStdout } = await this._execFileAsync('git', ['reset', '--hard', 'origin/main'], { cwd: repoPath });
-    const { stdout: branchStdout } = await this._execFileAsync('git', ['branch', '-D', branch], { cwd: repoPath });
+  /**
+   * @param {string} branch - the local branch to delete.
+   * @returns {Promise<string>} `git branch -D`'s stdout, or `''` when
+   *   there is no such local branch.
+   */
+  async _deleteLocalBranch(branch) {
+    try {
+      await this._git(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
+    } catch {
+      return '';
+    }
 
-    return `${checkoutStdout}${resetStdout}${branchStdout}`;
+    const { stdout } = await this._git(['branch', '-D', branch]);
+
+    return stdout;
+  }
+
+  /**
+   * @param {string[]} args - the `git` arguments.
+   * @returns {Promise<{stdout: string, stderr: string}>} the result of
+   *   running them in the target repo.
+   */
+  _git(args) {
+    return this._execFileAsync('git', args, { cwd: this._repoContext.repoPath });
   }
 }
 

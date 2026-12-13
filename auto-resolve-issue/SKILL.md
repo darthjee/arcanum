@@ -74,7 +74,7 @@ The PR number is not part of this outcome. Resolve it if you don't already have 
 
 End with the closing report (Step 6) using `--status success --summary "Issue #<id> resolved; PR merged." --issue <id> --pr <n>`. No next-step offer.
 
-The pipeline has already released the working tree to the safe branch after its cleanup, so do not release it here. When `RELEASED=false`, use `--summary "Issue #<id> resolved; PR merged; working tree release refused (uncommitted tracked changes)."` instead.
+The pipeline has already released the working tree to the safe branch as part of its cleanup, so do not release it here. When `RELEASED=false`, use `--summary "Issue #<id> resolved; PR merged; working tree release refused (uncommitted tracked changes)."` instead.
 
 ### `OUTCOME=pending PR_NUMBER=<n>`
 
@@ -99,7 +99,8 @@ This is one of the three points where you ask the user something. The spawned ar
   ../auto-fix-all/scripts/github.sh cleanup-branch "$REPO_PATH" <id>
   ```
 
-  Then go back to Step 4. The fresh `architect` finds no `issue-<id>` branch and creates a clean one from `main`.
+  - **Exit 0**: the working tree is already parked on the safe branch. Go back to Step 4. The fresh `architect` finds no `issue-<id>` branch and creates a clean one from `main`.
+  - **Non-zero**: do **not** go back to Step 4, because the branch bootstrap would reuse the rejected `issue-<id>`. Relay the stderr of `cleanup-branch` to the user, then end with the closing report (Step 6) using `--status failed --summary "cleanup-branch refused for issue #<id> (uncommitted changes to tracked files?); Reimplement not started." --issue <id> --pr <n>`.
 - **Stop**: end with the closing report (Step 6) using `--status declined --summary "PR #<n> for issue #<id> was closed without merging; stopped." --issue <id> --pr <n>`.
 
 ### `OUTCOME=blocked AGENT=<agent> ACTION=<description>`
@@ -151,9 +152,9 @@ If it exits non-zero, do not force it (no retry, stash, discard or `checkout -f`
 
 No other path releases here:
 
-- the `success` exit: the pipeline already released after its cleanup;
+- the `success` exit: the pipeline already released as part of its cleanup;
 - the Step 2 and Step 3 exits on a first invocation: nothing was bootstrapped yet. A Step 3 exit on a `ScheduleWakeup` re-entry comes after the bootstrap, so it releases;
-- `OUTCOME=pending`, Retry and Reimplement: these are not exits.
+- `OUTCOME=pending`, Retry and a Reimplement that goes back to Step 4: these are not exits. A Reimplement stopped by a non-zero `cleanup-branch` is a `failed` exit, so it releases.
 
 The release leaves any open PR and the `issue-<id>` branch in place, so the user can `git checkout issue-<id>` to continue by hand.
 

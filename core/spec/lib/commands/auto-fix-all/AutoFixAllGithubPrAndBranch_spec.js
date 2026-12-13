@@ -83,18 +83,21 @@ describe('AutoFixAllGithub (PR & branch subcommands)', () => {
       );
     });
 
-    it('runs the remote delete, checkout, reset, and local delete, in order', async () => {
+    it('releases to the safe branch, then deletes the remote and local branch, in order', async () => {
       const execFileAsync = fakeGitExecFileAsync();
       const github = createAutoFixAllGithub({ execFileAsync });
 
-      await expectAsync(github.cleanupBranch('5')).toBeResolvedTo('');
+      await expectAsync(github.cleanupBranch('5')).toBeResolvedTo('BRANCH=origin/main\n');
 
       const calls = execFileAsync.calls.allArgs().map(([cmd, args]) => `${cmd} ${args.join(' ')}`);
 
       expect(calls).toEqual([
+        'git diff --quiet --exit-code',
+        'git diff --cached --quiet --exit-code',
+        'git fetch -p',
+        'git checkout origin/main',
         'git push origin --delete issue-5',
-        'git checkout main',
-        'git reset --hard origin/main',
+        'git show-ref --verify --quiet refs/heads/issue-5',
         'git branch -D issue-5'
       ]);
     });

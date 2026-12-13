@@ -100,7 +100,7 @@ Wait for the agent to finish, then parse `OUTCOME` from its report, and proceed 
 
 ### `OUTCOME=merged RELEASED=<true|false>`
 
-The pipeline has already released the working tree to the safe branch after its cleanup, so do not release it here. When `RELEASED=false`, remember it for `<id>`, so Step 4's summary lists it as `merged (working tree release refused)`. Then pop the id:
+The pipeline has already released the working tree to the safe branch as part of its cleanup, so do not release it here. When `RELEASED=false`, remember it for `<id>`, so Step 4's summary lists it as `merged (working tree release refused)`. Then pop the id:
 
 ```bash
 scripts/queue.sh pop "$REPO_PATH"
@@ -144,7 +144,8 @@ This is one of the three points in the whole pipeline where you ask the user som
   scripts/github.sh cleanup-branch "$REPO_PATH" <id>
   ```
 
-  Then go back to Step 2 (the id stays at the front of the queue; a fresh `architect` agent will find no existing `issue-<id>` branch and create a genuinely clean one from `main` via `process_one_issue.md`).
+  - **Exit 0**: the working tree is already parked on the safe branch. Go back to Step 2 (the id stays at the front of the queue; a fresh `architect` agent will find no existing `issue-<id>` branch and create a genuinely clean one from `main` via `process_one_issue.md`).
+  - **Non-zero**: do **not** go back to Step 2 and do **not** pop the id. Tell the user that `cleanup-branch` refused (relay its stderr), and stop the loop: no `ScheduleWakeup` and no handoff. A dirty tree would affect every later issue too.
 - **Skip** — follow [Release before a skip](#release-before-a-skip), then run `scripts/queue.sh pop "$REPO_PATH"` and go back to Step 2.
 
 ### `OUTCOME=blocked AGENT=<agent> ACTION=<description>`
