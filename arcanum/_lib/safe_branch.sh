@@ -49,10 +49,7 @@ safe_branch_get() {
 #   3. `git checkout "$(safe_branch_get)"` — lands on a detached HEAD
 #      (e.g. "origin/main" is a remote-tracking ref, not a local
 #      branch); no local tracking branch is created or needed, since
-#      callers never commit while parked here. git's own stdout (e.g.
-#      "Your branch is up to date with ..." when the safe branch is a
-#      local branch) is discarded, so stdout carries only step 4's line,
-#      like the native `SafeBranch#checkout`.
+#      callers never commit while parked here.
 #   4. Prints `BRANCH=<resolved branch>` on success.
 safe_branch_checkout() {
   if ! git diff --quiet --exit-code || ! git diff --cached --quiet --exit-code; then
@@ -64,7 +61,7 @@ safe_branch_checkout() {
 
   local branch
   branch="$(safe_branch_get)"
-  git checkout "$branch" >/dev/null
+  git checkout "$branch"
 
   echo "BRANCH=${branch}"
 }

@@ -184,7 +184,11 @@ cmd_cleanup_branch() {
 
   # Release to the safe branch first: it exits 1 on uncommitted changes to
   # tracked files, so nothing gets deleted unless the release succeeded.
-  safe_branch_checkout
+  # Its stdout is discarded because git prints "Your branch is up to date
+  # with ..." when the safe branch is a local branch, and native discards
+  # that; the BRANCH= line is printed here instead.
+  safe_branch_checkout >/dev/null
+  echo "BRANCH=$(safe_branch_get)"
 
   # Delete remote branch — tolerate "not found" (may already be gone)
   git push origin --delete "$branch" 2>/dev/null || true
