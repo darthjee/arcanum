@@ -172,5 +172,21 @@ describe('PrChecker', () => {
 
       await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo(null);
     });
+
+    it('returns "passed\\n" immediately for an empty set when ciConfigured is false', async () => {
+      const { prChecker, prOperations } = newChecker({ checkRuns: [] });
+
+      await expectAsync(
+        prChecker.pollOnce(PR_NUMBER, [], { ...TIMING, ciConfigured: false })
+      ).toBeResolvedTo('passed\n');
+      expect(prOperations.commitDate).not.toHaveBeenCalled();
+    });
+
+    it('still falls through to the cap-based wait when ciConfigured is true (the default)', async () => {
+      const { prChecker, prOperations } = newChecker({ commitDate: OLD });
+
+      await expectAsync(prChecker.pollOnce(PR_NUMBER, [], TIMING)).toBeResolvedTo('timeout\n');
+      expect(prOperations.commitDate).toHaveBeenCalledWith(SHA);
+    });
   });
 });

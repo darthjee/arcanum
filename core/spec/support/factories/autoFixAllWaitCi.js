@@ -136,11 +136,14 @@ export function newWaitCi(overrides = {}) {
  * @param {object} [opts] - the configured values.
  * @param {Array} [opts.ignoredPatterns] - the ignored check patterns.
  * @param {number} [opts.capMinutes] - the overall pending cap.
+ * @param {boolean} [opts.ciConfigured] - whether the target repo has CI
+ *   set up at all.
  * @returns {object} a stub `RepoConfig`.
  */
-export const stubRepoConfig = ({ ignoredPatterns = [], capMinutes = 60 } = {}) => ({
+export const stubRepoConfig = ({ ignoredPatterns = [], capMinutes = 60, ciConfigured = true } = {}) => ({
   getIgnoredCheckPatterns: jasmine.createSpy('getIgnoredCheckPatterns').and.resolveTo(ignoredPatterns),
-  getCiTimeoutMinutes: jasmine.createSpy('getCiTimeoutMinutes').and.resolveTo(capMinutes)
+  getCiTimeoutMinutes: jasmine.createSpy('getCiTimeoutMinutes').and.resolveTo(capMinutes),
+  getCiConfigured: jasmine.createSpy('getCiConfigured').and.resolveTo(ciConfigured)
 });
 
 export const NOW = Date.parse('2026-01-01T12:00:00Z');

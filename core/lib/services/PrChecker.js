@@ -11,7 +11,9 @@ const PASSING_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
  * request's current head commit and its check-runs, filters out ignored
  * check-runs, then decides `passed`/`failed`/`stuck`/`timeout`/undecided
  * (`null`). The per-call deadline is not its concern — that loop lives in
- * `AutoFixAllWaitCi#run`.
+ * `AutoFixAllWaitCi#run`. When the target repo has no CI configured
+ * (`ciConfigured: false`) and no check-run was ever registered, `passed`
+ * is decided immediately, bypassing the cap — see `#pollOnce`.
  * Mirrors `PrOperations`/`IssueStateService`'s constructor-injection DI
  * convention.
  */
@@ -49,10 +51,16 @@ class PrChecker {
    *   `timeout` is reported, in milliseconds (unbounded by default).
    * @param {Function} [timing.nowFn] - the current epoch time in
    *   milliseconds (`Date.now` by default).
+   * @param {boolean} [timing.ciConfigured] - whether the target repo has
+   *   CI set up at all (`true` by default). When `false` and the head
+   *   commit's filtered check-runs are empty, `passed` is reported
+   *   immediately, without fetching the commit date or waiting on the
+   *   cap — a repo with no CI configured would otherwise never produce
+   *   any check-run and the poll would hang until `timeout`.
    * @returns {Promise<string|null>} the final `passed`/`failed`/`stuck`/
    *   `timeout` output once decided, or `null` to keep polling.
    */
-  async pollOnce(prNumber, ignoredPatterns, { capMs = Infinity, nowFn = Date.now } = {}) {
+  async pollOnce(prNumber, ignoredPatterns, { capMs = Infinity, nowFn = Date.now, ciConfigured = true } = {}) {
     const sha = await this._safeFetcher.run(() => this._prOperations.headSha(prNumber));
 
     if (sha === null) {
@@ -74,6 +82,10 @@ class PrChecker {
     }
 
     if (filtered.length === 0) {
+      if (!ciConfigured) {
+        return this._outcome('passed');
+      }
+
       const committedAt = await this._commitTime(sha);
 
       return this._exceedsCap(committedAt, { capMs, nowFn }) ? this._outcome('timeout') : null;

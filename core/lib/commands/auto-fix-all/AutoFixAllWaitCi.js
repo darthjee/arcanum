@@ -118,8 +118,9 @@ class AutoFixAllWaitCi {
     const ignoredPatterns = await this._repoConfig.getIgnoredCheckPatterns();
     const prNumber = Number((await this._prOperations().prNumber()).trim());
     const capMs = (await this._repoConfig.getCiTimeoutMinutes()) * MS_PER_MINUTE;
+    const ciConfigured = await this._repoConfig.getCiConfigured();
 
-    return this._poll(prNumber, ignoredPatterns, capMs);
+    return this._poll(prNumber, ignoredPatterns, capMs, ciConfigured);
   }
 
   /**
@@ -127,14 +128,16 @@ class AutoFixAllWaitCi {
    * @param {number} prNumber - the pull request number.
    * @param {Array} ignoredPatterns - the ignored check-run patterns.
    * @param {number} capMs - the overall pending cap, in milliseconds.
+   * @param {boolean} ciConfigured - whether the target repo has CI set up
+   *   at all — see `PrChecker#pollOnce`'s `ciConfigured` option.
    * @returns {Promise<string>} the decided output, or `pending\n`.
    */
-  async _poll(prNumber, ignoredPatterns, capMs) {
+  async _poll(prNumber, ignoredPatterns, capMs, ciConfigured) {
     const prChecker = this._prChecker();
     const start = this._now();
 
     for (;;) {
-      const outcome = await prChecker.pollOnce(prNumber, ignoredPatterns, { capMs, nowFn: this._now });
+      const outcome = await prChecker.pollOnce(prNumber, ignoredPatterns, { capMs, nowFn: this._now, ciConfigured });
 
       if (outcome !== null) {
         return outcome;

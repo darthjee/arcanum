@@ -71,3 +71,21 @@ export async function seedLocalIgnoredCheckPatterns(repo, patterns) {
     JSON.stringify({ 'auto-fix-all': { ignored_check_patterns: patterns } })
   );
 }
+
+/**
+ * Seeds `.claude/state/arcanum-config.json`'s
+ * `auto-fix-all.ci_configured` under `repo.repoPath` (issue #1011).
+ * @param {{repoPath: string}} repo - the fixture repo.
+ * @param {boolean} ciConfigured - whether the target repo has CI set up
+ *   at all.
+ * @returns {Promise<void>} resolves once written.
+ */
+export async function seedLocalCiConfigured(repo, ciConfigured) {
+  const dir = path.join(repo.repoPath, '.claude', 'state');
+
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    path.join(dir, 'arcanum-config.json'),
+    JSON.stringify({ 'auto-fix-all': { ci_configured: ciConfigured } })
+  );
+}
