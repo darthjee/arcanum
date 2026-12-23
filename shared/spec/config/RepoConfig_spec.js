@@ -234,6 +234,54 @@ describe('RepoConfig', () => {
     });
   });
 
+  describe('#getCiConfigured', () => {
+    const setting = (value) => ({ 'auto-fix-all': { ci_configured: value } });
+
+    it('defaults to true when the config file is absent', async () => {
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
+    });
+
+    it('reads the repo value when set to false', async () => {
+      await writeJson(repoFile(), setting(false));
+
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(false);
+    });
+
+    it('reads the repo value when set to true', async () => {
+      await writeJson(repoFile(), setting(true));
+
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
+    });
+
+    it('lets the local value override the repo one', async () => {
+      await writeJson(localFile(), setting(false));
+      await writeJson(repoFile(), setting(true));
+
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(false);
+    });
+
+    it('ignores a value set only in the global config, a tier keys.json does not allow', async () => {
+      await writeJson(globalFile(), setting(false));
+
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
+    });
+
+    for (const [label, value] of [['non-boolean string', 'false'], ['a number', 0], ['null', null]]) {
+      it(`defaults to true when the value is ${label}`, async () => {
+        await writeJson(repoFile(), setting(value));
+
+        await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
+      });
+    }
+
+    it('defaults to true when the config file is malformed JSON', async () => {
+      await mkdir(path.dirname(repoFile()), { recursive: true });
+      await writeFile(repoFile(), '{not valid json');
+
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
+    });
+  });
+
   describe('with an injected ConfigChain', () => {
     it('reads both keys through it', async () => {
       const configChain = jasmine.createSpyObj('ConfigChain', ['read']);
@@ -267,6 +315,10 @@ describe('RepoConfig', () => {
 
     it('reads auto-fix-all.ci_timeout_minutes, a registered key', async () => {
       await expectAsync(repoConfig.getCiTimeoutMinutes()).toBeResolvedTo(60);
+    });
+
+    it('reads auto-fix-all.ci_configured, a registered key', async () => {
+      await expectAsync(repoConfig.getCiConfigured()).toBeResolvedTo(true);
     });
   });
 });

@@ -106,6 +106,19 @@ describe('keys.json', () => {
       });
     });
 
+    it('registers auto-fix-all.ci_configured without a wizard prompt', () => {
+      const ciConfigured = keys.keys.find((item) => item.key === 'auto-fix-all.ci_configured');
+
+      expect(ciConfigured).toEqual({
+        key: 'auto-fix-all.ci_configured',
+        type: 'boolean',
+        tiers: ['repo', 'local'],
+        default_tier: 'repo',
+        default: true,
+        description: 'Whether the repo has CI set up; set to false to declare the repo has no CI at all'
+      });
+    });
+
     it('sets default_tier only on the email, split flow and CI keys', () => {
       const withDefault = keys.keys.filter((item) => 'default_tier' in item).map((item) => [item.key, item.default_tier]);
 
@@ -115,7 +128,8 @@ describe('keys.json', () => {
         ['arcanum-split-issue.spec_flow', 'repo'],
         ['arcanum-split-issue.ask_spec_flow', 'repo'],
         ['auto-fix-all.ignored_check_patterns', 'repo'],
-        ['auto-fix-all.ci_timeout_minutes', 'repo']
+        ['auto-fix-all.ci_timeout_minutes', 'repo'],
+        ['auto-fix-all.ci_configured', 'repo']
       ]);
     });
 
