@@ -33,7 +33,10 @@
 #
 # Output: first line is "passed", "failed", "stuck", "pending" or
 # "timeout"; exit code 0 for all of them — see wait_ci_shell.sh's own
-# header for the full behavior contract.
+# header for the full behavior contract, including the
+# "auto-fix-all.ci_configured" config key that short-circuits a
+# zero-check-run head commit straight to "passed" instead of waiting
+# out the overall cap.
 
 set -euo pipefail
 

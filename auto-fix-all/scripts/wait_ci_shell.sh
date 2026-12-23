@@ -25,6 +25,17 @@
 #   pending - the poll is still undecided and this call's deadline has
 #             elapsed; run the script again to keep waiting.
 #
+# When the current head commit has zero check-runs on the very first
+# poll (no CI configured on the target repo at all) and the config key
+# "auto-fix-all.ci_configured" (boolean, default true) resolves to
+# false, the poll short-circuits straight to "passed" instead of
+# waiting out the overall cap via the head commit's committer date —
+# see commit_older_than_cap. With the default (true, or the key unset
+# or not a valid boolean literal), zero check-runs are treated exactly
+# as before: undecided until the commit is older than the cap, then
+# "timeout". The key is read via config_chain_read, same tiers/precedence
+# as ignored_check_patterns/ci_timeout_minutes below.
+#
 # Env: ARCANUM_WAIT_CI_DEADLINE_SECONDS is the per-call deadline in
 # seconds (default 540, also used when the value is not a non-negative
 # integer). 0 means a single poll.
@@ -66,6 +77,13 @@ timeout_minutes=$(config_chain_read "." auto-fix-all ci_timeout_minutes)
 [[ "$timeout_minutes" =~ ^[0-9]+$ ]] && ((10#$timeout_minutes >= 1)) || timeout_minutes=60
 CAP_SECONDS=$((10#$timeout_minutes * 60))
 
+ci_configured_json=$(config_chain_read "." auto-fix-all ci_configured)
+if [[ "$ci_configured_json" == "false" ]]; then
+  ci_configured=false
+else
+  ci_configured=true
+fi
+
 DEADLINE_SECONDS="${ARCANUM_WAIT_CI_DEADLINE_SECONDS:-540}"
 [[ "$DEADLINE_SECONDS" =~ ^[0-9]+$ ]] || DEADLINE_SECONDS=540
 DEADLINE_SECONDS=$((10#$DEADLINE_SECONDS))
@@ -88,9 +106,10 @@ PR_NUMBER=$(gh pr view -R "$REPO_REF" "$branch" --json number -q '.number' 2>/de
 }
 
 # Classifies one poll's filtered check-runs. First output line is
-# "failed", "stuck", "passed", "timeout", "undecided" or "use-commit-date"
-# (no started_at to measure the cap from); the following lines are the
-# run names belonging to that outcome.
+# "failed", "stuck", "passed", "timeout", "undecided", "no-checks" (zero
+# check-runs at all) or "use-commit-date" (no started_at to measure the
+# cap from); the following lines are the run names belonging to that
+# outcome.
 # shellcheck disable=SC2016  # $cap/$runs are jq variables
 CLASSIFY_FILTER='
   def completed_as(conclusions):
@@ -103,6 +122,7 @@ CLASSIFY_FILTER='
   | if ($failed | length) > 0 then "failed", $failed[]
     elif ($stuck | length) > 0 then "stuck", $stuck[]
     elif ($runs | length) > 0 and all($runs[]; completed_as(["success", "neutral", "skipped"])) then "passed"
+    elif ($runs | length) == 0 then "no-checks"
     elif ($starts | length) == 0 then "use-commit-date", $unfinished[]
     elif now - ($starts | min) > $cap then "timeout", $unfinished[]
     else "undecided"
@@ -142,6 +162,14 @@ poll_once() {
   case "$outcome" in
     failed | stuck | passed | timeout)
       printf '%s\n' "$result"
+      ;;
+    no-checks)
+      if [[ "$ci_configured" == false ]]; then
+        echo "passed"
+      else
+        commit_older_than_cap "$sha" || return 1
+        echo "timeout"
+      fi
       ;;
     use-commit-date)
       commit_older_than_cap "$sha" || return 1

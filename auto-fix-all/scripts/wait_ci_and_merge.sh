@@ -34,7 +34,10 @@
 #
 # Output: first line is "passed" (merged), "failed", "stuck", "pending"
 # or "timeout" (nothing merged) — see wait_ci_and_merge_shell.sh's own
-# header for the full behavior contract.
+# header for the full behavior contract, including the
+# "auto-fix-all.ci_configured" config key that short-circuits a
+# zero-check-run head commit straight to an immediate merge instead of
+# waiting out the overall cap.
 
 set -euo pipefail
 
