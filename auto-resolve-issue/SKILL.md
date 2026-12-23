@@ -123,12 +123,21 @@ The plan or fix step, or a later PR-phase dispatch (for PR comments or failed CI
 
 ### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
 
-This is the third point where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open. Ask with `AskUserQuestion`:
+This is the third point where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open. Ask with `AskUserQuestion`, picking the message for whether `CHECKS` is empty:
 
-> CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`, or "none reported" if `CHECKS` is empty). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
->
-> 1. Retry (after ignoring or resolving the check)
-> 2. Stop
+- **`CHECKS` is non-empty** (named check-runs are stuck or timed out):
+
+  > CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
+  >
+  > 1. Retry (after ignoring or resolving the check)
+  > 2. Stop
+
+- **`CHECKS` is empty** (`REASON=timeout`, no check-run was ever registered on the PR's head commit):
+
+  > CI for PR #`<n>` (issue `<id>`) never reported any checks on its head commit. If this repository genuinely has no CI configured, set `auto-fix-all.ci_configured: false` (e.g. via `arcanum config`) so future `shipit` PRs resolve immediately instead of waiting. What would you like to do?
+  >
+  > 1. Retry (after setting `ci_configured: false`, or once CI starts reporting)
+  > 2. Stop
 
 - **Retry**: go back to Step 4. The fresh `architect` resumes on the existing `issue-<id>` branch/PR.
 - **Stop**: end with the closing report (Step 6) using `--status declined --summary "CI <reason> on PR #<n> for issue #<id>; stopped." --issue <id> --pr <n>`.

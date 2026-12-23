@@ -125,6 +125,14 @@
       "description": "Minutes CI may stay pending before wait_ci reports timeout"
     },
     {
+      "key": "auto-fix-all.ci_configured",
+      "type": "boolean",
+      "tiers": ["repo", "local"],
+      "default_tier": "repo",
+      "default": true,
+      "description": "Whether the repo has CI set up; set to false to declare the repo has no CI at all"
+    },
+    {
       "key": "auto-fix-all.clear_context",
       "type": "boolean",
       "tiers": ["global", "local"],

@@ -92,6 +92,8 @@ describe('keys.json defaults drift', () => {
       new RepoConfig(createRepoContextMock({ repoPath })).getIgnoredCheckPatterns(),
     'auto-fix-all.ci_timeout_minutes': async () =>
       new RepoConfig(createRepoContextMock({ repoPath })).getCiTimeoutMinutes(),
+    'auto-fix-all.ci_configured': async () =>
+      new RepoConfig(createRepoContextMock({ repoPath })).getCiConfigured(),
     'auto-fix-all.clear_context': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'auto-fix-all.finish_on_empty_queue': async () => JSON.parse(BOOLEAN_KEY_DEFAULT),
     'auto-fix-all.queue.blocked_policy': async () => DEFAULT_BLOCKED_POLICY,

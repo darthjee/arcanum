@@ -77,6 +77,18 @@ class RepoConfig {
 
     return Number.isInteger(minutes) && minutes >= 1 ? minutes : DEFAULT_CI_TIMEOUT_MINUTES;
   }
+
+  /**
+   * @returns {Promise<boolean>} the configured `auto-fix-all.ci_configured`,
+   *   defaulting to `true` when absent, unreadable, not a boolean, or set
+   *   only in a tier `keys.json` does not allow.
+   */
+  async getCiConfigured() {
+    const { repoPath } = this._repoContext;
+    const configured = await this._configChain.read(repoPath, 'auto-fix-all', 'ci_configured');
+
+    return typeof configured === 'boolean' ? configured : true;
+  }
 }
 
 export default RepoConfig;

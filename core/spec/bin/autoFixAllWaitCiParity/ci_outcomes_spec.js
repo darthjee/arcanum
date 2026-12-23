@@ -1,6 +1,7 @@
 import {
   seedGithubLikeRepo,
   seedIgnoredCheckPatterns,
+  seedLocalCiConfigured,
   seedLocalCiTimeout,
   seedLocalIgnoredCheckPatterns,
   SHELL_SCRIPT
@@ -286,6 +287,16 @@ describe('auto-fix-all-wait-ci parity (shell vs. native) — ci outcomes', () =>
 
     it('stays pending on both sides under the default cap', async () => {
       expectBoth(await runBothSides(scenarioEnv(scenario)), 'pending\n');
+    });
+  });
+
+  describe('a configured auto-fix-all.ci_configured of false (issue #1011)', () => {
+    const scenario = { checkRuns: [] };
+
+    it('reports "passed\\n" on both sides on the very first poll, with no check-runs registered', async () => {
+      const results = await runBothSides(scenarioEnv(scenario), (repo) => seedLocalCiConfigured(repo, false));
+
+      expectBoth(results, 'passed\n');
     });
   });
 });

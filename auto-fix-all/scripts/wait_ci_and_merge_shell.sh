@@ -27,8 +27,11 @@
 # exceeded the overall cap; any unfinished run names follow) or
 # "pending" (this call's deadline elapsed; run the script again to keep
 # waiting). ARCANUM_WAIT_CI_DEADLINE_SECONDS and the
-# "auto-fix-all.ci_timeout_minutes" config key apply as described in
-# wait_ci_shell.sh.
+# "auto-fix-all.ci_timeout_minutes"/"auto-fix-all.ci_configured" config
+# keys apply as described in wait_ci_shell.sh — in particular, with
+# "ci_configured" set to false, a zero-check-run head commit (no CI set
+# up on the target repo) merges immediately on the very first poll
+# instead of waiting out the overall cap.
 #
 # A hard failure of the merge call itself (e.g. a `gh`/API error after
 # CI already passed) is not folded into this outcome
