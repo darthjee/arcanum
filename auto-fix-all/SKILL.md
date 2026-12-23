@@ -174,12 +174,21 @@ and go back to Step 2. In Step 4's summary, list the id as `skipped (spec blocke
 
 ### `OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<names>"`
 
-This is the third point in the pipeline where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open.
+This is the third point in the pipeline where you ask the user something. `REASON=stuck` means a check-run needs action outside the pipeline; `REASON=timeout` means CI stayed undecided past the `auto-fix-all.ci_timeout_minutes` cap. The PR is left open. Pick the message for whether `CHECKS` is empty:
 
-> CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`, or "none reported" if `CHECKS` is empty). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
->
-> 1. Retry (after ignoring or resolving the check)
-> 2. Skip this issue and move on to the next one
+- **`CHECKS` is non-empty** (named check-runs are stuck or timed out):
+
+  > CI for PR #`<n>` (issue `<id>`) did not finish: `<reason>` (checks: `<names>`). To unblock it, add an `auto-fix-all.ignored_check_patterns` entry for the check (e.g. via `arcanum config`) or resolve the check on the CI provider. What would you like to do?
+  >
+  > 1. Retry (after ignoring or resolving the check)
+  > 2. Skip this issue and move on to the next one
+
+- **`CHECKS` is empty** (`REASON=timeout`, no check-run was ever registered on the PR's head commit):
+
+  > CI for PR #`<n>` (issue `<id>`) never reported any checks on its head commit. If this repository genuinely has no CI configured, set `auto-fix-all.ci_configured: false` (e.g. via `arcanum config`) so future `shipit` PRs resolve immediately instead of waiting. What would you like to do?
+  >
+  > 1. Retry (after setting `ci_configured: false`, or once CI starts reporting)
+  > 2. Skip this issue and move on to the next one
 
 - **Retry** — go back to Step 2 and re-spawn a fresh `architect` agent for the same `<id>`, which resumes on the existing `issue-<id>` branch/PR.
 - **Skip** — follow [Release before a skip](#release-before-a-skip), then run `scripts/queue.sh pop "$REPO_PATH"` and go back to Step 2, same as the `blocked` branch's skip option above.
