@@ -10,7 +10,7 @@ Finish the spec generation for #1014. The hub and its two parts are already comm
 
 #1015 is the first sub-issue of the Flow A split of #1014. It decides structure only: the part layout, the initial fold map, `Status: Drafting`, the `**Folded by:**` placeholder and the index row. The design answers belong to the two enhancement sub-issues.
 
-Spec: [Spec: Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Spec: Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:b4bf62a6432b2d0c0bc4b66f52ee207b91059369844d017ccc19a5f15cc82eeb`
 The spec wins on technical detail; the issue on scope.
 
