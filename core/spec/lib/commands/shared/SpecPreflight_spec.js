@@ -107,6 +107,13 @@ describe('SpecPreflight', () => {
         expect(await command.run('994', PLAN_DIR)).toEqual(output('ok', '', HUB, [`${TOPIC}/a.md`]));
       });
 
+      it('is ok when the revision is unchanged, even with the Spec Generation label (rule 6a)', async () => {
+        plan = { hub: HUB, stamped: 'sha256:a', revision: 'sha256:a', drift: 'none' };
+        getIssue.and.callFake(async () => ({ body, labels: [{ name: 'Spec Generation' }] }));
+
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok', '', HUB, [`${TOPIC}/a.md`]));
+      });
+
       it('is ok when the plan is unstamped (rule 6b)', async () => {
         plan = { hub: HUB, stamped: null, revision: 'sha256:a', drift: 'unstamped' };
 
@@ -237,6 +244,85 @@ describe('SpecPreflight', () => {
         await command.run('994', PLAN_DIR);
 
         expect(drift.check).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('the Spec Generation exemption', () => {
+      let repo;
+      let resolve;
+      let labels;
+
+      /**
+       * What `auto-plan-issue` builds by hand from `spec-resolve`'s output.
+       * @returns {Promise<string>} the summary.
+       */
+      const byHand = async () => {
+        const lines = Object.fromEntries((await resolve.run('994')).trimEnd().split('\n')
+          .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+        const link = lines.SOURCE_LINE.match(/\]\(([^)\s]+)\)/);
+
+        return `spec not ready: ${lines.REASON} at ${link ? link[1] : lines.HUB}; ${lines.MESSAGE}`;
+      };
+
+      beforeEach(async () => {
+        repo = await createSpecRepo();
+        labels = [{ name: 'Spec Generation' }];
+        getIssue = jasmine.createSpy('getIssue').and.callFake(async () => ({ body, labels }));
+
+        const githubIssueService = new GithubIssueService();
+
+        spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue });
+        command = new SpecPreflight({ repoPath: repo.repoPath }, { githubIssueService, drift });
+        resolve = new SpecResolve({ repoPath: repo.repoPath }, { githubIssueService });
+      });
+
+      afterEach(async () => {
+        await repo.cleanup();
+      });
+
+      it('is ok for a spec that never existed (the fix)', async () => {
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('ok'));
+        expect(drift.check).not.toHaveBeenCalled();
+      });
+
+      it('still fails for a spec that was folded/deleted', async () => {
+        await repo.write(HUB, '# Spec\n');
+        await repo.commit('add hub');
+        await repo.git('rm', '--quiet', HUB);
+        await repo.commit('remove hub');
+
+        const expected = await byHand();
+
+        expect(expected).toContain('spec not ready: missing at ');
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', expected));
+      });
+
+      it('still fails for a partial spec', async () => {
+        await repo.write(HUB, '# Spec\n\n## Parts\n\n- [a](a.md)\n');
+        await repo.commit('add hub');
+
+        const expected = await byHand();
+
+        expect(expected).toContain('spec not ready: partial at ');
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', expected));
+      });
+
+      it('still fails for an invalid pointer', async () => {
+        body = `**Spec hub:** [${HUB}](${OTHER_HUB})`;
+
+        const expected = await byHand();
+
+        expect(expected).toContain('spec not ready: invalid at ');
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', expected));
+      });
+
+      it('does not exempt a missing spec without the label (regression guard)', async () => {
+        labels = [];
+
+        const expected = await byHand();
+
+        expect(expected).toContain('spec not ready: missing at ');
+        expect(await command.run('994', PLAN_DIR)).toEqual(output('fail', expected));
       });
     });
 
