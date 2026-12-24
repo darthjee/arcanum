@@ -197,7 +197,7 @@ DRIFT=none|changed|unstamped|no_spec|missing
 arcanum/_lib/spec_preflight.sh <repo_path> <issue_id> <plan_dir>
 ```
 
-`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. It fetches the live issue body (the pointer's authority), resolves it, and reads the plan through `SpecDrift`. For every verdict it exits 0. Its first two stdout lines are always:
+`<plan_dir>` is repo-relative, as `resolve_plan_paths.sh` prints `PLAN_DIR`. It fetches the live issue body (the pointer's authority) and its labels, resolves the body, and reads the plan through `SpecDrift`. The labels are read for one exemption only (rule 1b below). For every verdict it exits 0. Its first two stdout lines are always:
 
 ```text
 PREFLIGHT=ok|fail
@@ -227,6 +227,7 @@ Paths are written as the resolver returns them, with no quoting; any `\r` or `\n
 | # | Issue pointer | Plan | Verdict | `SUMMARY` |
 | --- | --- | --- | --- | --- |
 | 1 | `not_ready` | any | `fail` | `spec not ready: <REASON> at <path>; <MESSAGE>` |
+| 1b | `not_ready` (`missing`, hub evidence `history: none`), issue carries the `Spec Generation` label | not read | `ok` | empty |
 | 2 | `none` | no `Spec:` line | `ok` | empty |
 | 3 | `none` | `Spec:` line | `fail` | `spec changed since planning: <plan hub><hint>` |
 | 4 | `ready` | no `Spec:` line | `fail` | `spec changed since planning: <issue hub><hint>` |
@@ -236,7 +237,11 @@ Paths are written as the resolver returns them, with no quoting; any `\r` or `\n
 | 6c | `ready`, same hub | drift `changed` | `fail` | `spec changed since planning: <issue hub><hint>` |
 | 6d | `ready`, same hub | drift `missing` | `fail` | `spec changed since planning: <issue hub><hint>` |
 
+Row 1b takes precedence over row 1 for this one case: a `not_ready`/`missing` result whose hub has no git history at all, on an issue tagged `Spec Generation`, is not a failure — it is the request to generate that very spec.
+
 Rule 1's summary is byte-identical to the one `auto-plan-issue` builds by hand: `<REASON>` and `<MESSAGE>` are `spec-resolve`'s `REASON=` and `MESSAGE=`, and `<path>` is the link target of the pointer line. The plan is not read for rule 1. An unstamped plan passes (6b): there is no migration of existing plans.
+
+**The generation exemption (1b)** is a four-part test: `result.state === 'not_ready'`, `reason: 'missing'`, the hub's git evidence `history: 'none'`, and the issue carries the `Spec Generation` label (see [issue-tags.md#spec-type-labels](issue-tags.md#spec-type-labels) for where that label is defined). It is exactly this narrow: it never covers `partial`, `invalid`, `history: 'deleted'` (a folded or renamed spec) or `history: 'unknown'`. It self-tightens the moment the hub exists on disk, because the next preflight call then resolves `ready` and falls through to rows 2–6 unchanged.
 
 **The hint** names the supported recovery: `plan-issue`'s stale-plan step, which runs [`plan-recovery`](#stale-plan-recovery) to re-plan or re-stamp the plan against the current spec.
 
