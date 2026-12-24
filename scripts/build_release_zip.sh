@@ -64,6 +64,7 @@ EXCLUDES=(
   "core/.jscpd.json"
   "core/docker-compose.yml"
   "shared/eslint.config.mjs"
+  "shared/.jscpd.json"
   "arcanum-next-step/tsconfig.json"
   "arcanum-next-step/hooks/test-support.ts"
   "arcanum-next-step/hooks/*.test.ts"

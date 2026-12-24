@@ -13,6 +13,7 @@
 # The shared-* targets do the same for the shared/ package (the `shared`
 # compose service). shared/ has no build step, so shared-test only runs
 # the specs (under c8); shared-check runs lint then test.
+# shared-duplication prints the JSCPD duplication report.
 #
 # mod-check gates the Claude Code mods shipped with arcanum (MOD_DIRS):
 # for each, `claude plugin validate`, `tsc -p` and `claude plugin test`,
@@ -74,7 +75,7 @@ SHELL_TEST_RUNNER := scripts/run_shell_tests.sh
 	core-build-runtime core-smoke-runtime docker-parity docker-benchmark \
 	mod-check cli-install cli-lint cli-build cli-test cli-check cli-shell \
 	cli-audit cli-publish-dry-run shared-install shared-lint shared-test shared-check \
-	shared-shell shared-audit shell-test
+	shared-duplication shared-shell shared-audit shell-test
 
 core-test:
 	$(CORE_COMPOSE) run --rm core sh -c "yarn install --frozen-lockfile && yarn test"
@@ -126,6 +127,9 @@ shared-test:
 	$(CORE_COMPOSE) run --rm $(SHARED_SERVICE) sh -c "$(YARN_INSTALL) && yarn test"
 
 shared-check: shared-lint shared-test
+
+shared-duplication:
+	$(CORE_COMPOSE) run --rm $(SHARED_SERVICE) sh -c "$(YARN_INSTALL) && yarn duplication"
 
 shared-shell:
 	$(CORE_COMPOSE) run --rm $(SHARED_SERVICE) sh
