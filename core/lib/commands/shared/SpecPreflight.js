@@ -10,6 +10,8 @@ const ID_PATTERN = /^[0-9]+$/;
 
 const KEY_PREFIX = /^\*\*Spec hub:\*\*\s*/;
 
+const GENERATION_LABEL = 'Spec Generation';
+
 /**
  * Native-only `spec-preflight` entrypoint: the check `auto-fix-issue` runs
  * before changing code. It compares the spec the issue declares now with the
@@ -87,6 +89,10 @@ class SpecPreflight {
     );
 
     if (result.state === 'not_ready') {
+      if (SpecPreflight.#isExemptGeneration(result, issue)) {
+        return { verdict: 'ok', summary: '', result, plan: null };
+      }
+
       return { verdict: 'not_ready', summary: SpecPreflight.#notReady(result, invalidDetail), result, plan: null };
     }
 
@@ -113,6 +119,20 @@ class SpecPreflight {
     }
 
     return '';
+  }
+
+  /**
+   * Whether a `not_ready`, hub-missing result is exempt because the issue is
+   * itself the request to generate that spec: the hub has no history yet,
+   * and the issue carries the `Spec Generation` label.
+   * @param {object} result - the resolver's `not_ready` result.
+   * @param {object} issue - the raw GitHub issue, as `getIssue` returns it.
+   * @returns {boolean} whether the `not_ready` verdict is exempt.
+   */
+  static #isExemptGeneration(result, issue) {
+    return result.reason === 'missing'
+      && result.evidence[result.hub]?.history === 'none'
+      && (issue.labels ?? []).some((label) => label.name === GENERATION_LABEL);
   }
 
   /**
