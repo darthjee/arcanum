@@ -12,7 +12,7 @@ You own all of `shared/`:
 
 - `shared/lib/` — the lib's source (the shared config surface: `ConfigChain`, `RepoConfig`, `RepoConfigWriter`, `ConfigError`, `AgentEmail`, `KeyRegistry`, `keys.json`, `Lock`, `LockTimeoutError`, `RepoPath`).
 - `shared/spec/` — its specs.
-- `shared/package.json`, `shared/yarn.lock`, `shared/eslint.config.mjs` and `shared/README.md`.
+- `shared/package.json`, `shared/yarn.lock`, `shared/eslint.config.mjs`, `shared/.jscpd.json` and `shared/README.md`.
 
 Your scope rule is "code consumed by both `core/` and `cli/`". New code that both consumers need goes into `shared/`, not into `core/lib`.
 

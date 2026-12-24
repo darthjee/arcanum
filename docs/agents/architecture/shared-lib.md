@@ -86,11 +86,12 @@ See [Install & Release Pipeline](install-and-release.md) and [Docker Engine](doc
 
 ## Tooling and CI
 
-- **The package.** `shared/package.json` (`@arcanum/shared`, `private: true`) has zero runtime dependencies. Jasmine, c8, ESLint and its plugins are devDependencies, locked in its own `yarn.lock`. It uses `"type": "module"` and the same `engines.node` floor as `core/` (`>=22.13.0`).
+- **The package.** `shared/package.json` (`@arcanum/shared`, `private: true`) has zero runtime dependencies. Jasmine, c8, ESLint, its plugins and JSCPD (`jscpd`) are devDependencies, locked in its own `yarn.lock`. It uses `"type": "module"` and the same `engines.node` floor as `core/` (`>=22.13.0`).
 - **Dev container.** A `shared` service in `core/docker-compose.yml`, working in `shared/`, with its own `shared_node_modules` volume.
-- **Makefile.** `make shared-install`, `shared-lint`, `shared-test`, `shared-check` (lint, then test), `shared-shell` and `shared-audit`, mirroring the `cli-*` targets. There is no build step.
+- **Makefile.** `make shared-install`, `shared-lint`, `shared-test`, `shared-check` (lint, then test), `shared-shell` and `shared-audit`, mirroring the `cli-*` targets, plus `shared-duplication` (the JSCPD report over `shared/lib/`, not part of `shared-check`). There is no build step.
+- **Duplication.** `yarn duplication` runs JSCPD with `shared/.jscpd.json`, which mirrors `core/.jscpd.json`. It is informational only and never fails the build.
 - **CircleCI.** The `test` workflow runs two jobs from `shared/`:
-  - `shared`: install, lint, specs with coverage, a non-blocking partial Codacy upload and a non-blocking `yarn audit`;
+  - `shared`: install, lint, a non-blocking duplication report, specs with coverage, a non-blocking partial Codacy upload and a non-blocking `yarn audit`;
   - `shared-node-floor`: the specs again on `cimg/node:22.13.0`, because the CLI ships this code to users on the floor.
 - **Codacy.** `test` (core) and `shared` each upload a partial lcov report (`report --partial`), after rewriting `SF:` paths to be relative to the repo root. The `coverage-final` job, which requires both, sends Codacy's `final` call. Every upload is non-blocking.
 
