@@ -8,7 +8,7 @@ Refine the pipeline spec's autonomous flow part with the decisions recorded in t
 ## Context
 #1014 makes `auto-fix-all` run enhance, discuss, plan and implement unattended. The spec's `autonomous-flow.md` still holds only open questions.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:b4bf62a6432b2d0c0bc4b66f52ee207b91059369844d017ccc19a5f15cc82eeb`
 The spec wins on technical detail; the issue on scope.
 
