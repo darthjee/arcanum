@@ -44,7 +44,7 @@ Uncertainty alone, several valid options, or missing implementation detail are n
 - They reference the existing checklist and drafting steps rather than copying them. Shared pieces are split out of the interactive steps where needed, without changing interactive behavior.
 - They use the same label transitions and push guard as the interactive skills (`Enhancing` then `Created`; then `Refined`), and never pass `--allow-pointer-change`.
 - They never split the issue or spawn new issues. Tangential concerns go under `## Follow-ups` in the issue body.
-- Each ends with `OUTCOME=done`, or `OUTCOME=blocked` with the questions, for the per-issue pipeline to consume. The final names are aligned with [Blocker handling](blocker-handling.md) and must not collide with the existing `blocked AGENT=` outcome.
+- Each ends with `OUTCOME=done`, or `OUTCOME=needs-input` with the questions, for the per-issue pipeline to consume (see [Blocker handling](blocker-handling.md)).
 - Ownership of the two new root folders follows the existing skill folders: `skill-writer` for the markdown, `scripter` for scripts.
 
 ## Resume from phase

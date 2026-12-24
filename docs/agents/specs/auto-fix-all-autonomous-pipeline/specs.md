@@ -1,6 +1,6 @@
 # Spec: Auto-fix-all autonomous pipeline
 
-- **Status:** Drafting
+- **Status:** Ready
 - **Origin:** #1014
 - **Folded by:** the sub-issue of #1014 that carries the fold type label
 
