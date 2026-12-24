@@ -8,7 +8,7 @@ Write the issue's decisions into the spec. This is a documentation-only change i
 ## Context
 This is the last spec enhancement of #1014 (#1016 is closed), so the hub moves to `Ready`.
 
-Spec: [Spec: Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Spec: Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:b557e14c2ce267f9b80bb94989cefb7581912a9c17b1aff060f58e766306e940`
 The spec wins on technical detail; the issue on scope.
 
