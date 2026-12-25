@@ -49,6 +49,7 @@ build_fixture_repo() {
     "${repo}/core/spec" "${repo}/docs/agents/issues" "${repo}/docs/agents/plans/1-x" \
     "${repo}/cli"
   cp "$BUMP_SCRIPT" "${repo}/scripts/bump-version.sh"
+  cp -R "${SCRIPT_DIR}/bump-version" "${repo}/scripts/bump-version"
   local stub
   for stub in generate_tags_table.sh generate_entrypoint_migration_status.sh; do
     printf '#!/usr/bin/env bash\nexit 0\n' > "${repo}/scripts/${stub}"
