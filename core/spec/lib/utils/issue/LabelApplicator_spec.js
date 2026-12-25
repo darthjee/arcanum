@@ -97,6 +97,18 @@ describe('LabelApplicator', () => {
       });
     });
 
+    describe('Needs Input carryover', () => {
+      it('drops Needs Input from the parent labels', async () => {
+        const execFileAsync = await runApply({ parentLabels: ['Needs Input', 'Bug'] });
+
+        const editCall = execFileAsync.calls.all().find((call) => call.args[1][1] === 'edit');
+
+        expect(editCall.args[1]).toEqual([
+          'issue', 'edit', '42', '-R', REPO_REF, '--add-label', 'Bug', '--add-label', 'Spawned'
+        ]);
+      });
+    });
+
     describe('spec type labels', () => {
       it('strips type labels (any casing) and pipeline tags, keeping Feature and Spawned', async () => {
         const execFileAsync = await runApply({

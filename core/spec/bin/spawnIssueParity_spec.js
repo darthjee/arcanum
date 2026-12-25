@@ -165,7 +165,7 @@ describe('spawn-issue parity (shell vs. native)', () => {
   // success path itself needs the real GitHub API (see the header), so
   // the carryover filter is compared directly, offline.
   describe('parent label carryover filter', () => {
-    const PARENT_LABELS = ['Epic', 'Bug', 'Feature', 'Split', 'Planning', 'Spawned', 'Ready'];
+    const PARENT_LABELS = ['Epic', 'Bug', 'Feature', 'Split', 'Planning', 'Spawned', 'Ready', 'Needs Input'];
 
     it('drops Epic (and every other pipeline label) on both sides', async () => {
       const script = `source "${TAGS_SH}"; for label in "$@"; do ` +
