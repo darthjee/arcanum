@@ -86,14 +86,14 @@ git -C "$WORK" push --quiet origin main:release/1.2.4
 refused "remote release branch" "release/1.2.4 already exists on origin" --patch
 
 new_fixture open-pr
-STUB_PR_LIST='[{"headRefName":"release/3.0.0","isCrossRepository":false,"url":"https://example/pr/7"}]' \
-  refused "open release PR" "https://example/pr/7" --patch
+STUB_PR_LIST='[{"headRefName":"release/3.0.0","isCrossRepository":false,"url":"https://github.com/darthjee/arcanum/pull/7","baseRefName":"main","headRefOid":"0000000"}]' \
+  refused "open release PR" "https://github.com/darthjee/arcanum/pull/7" --patch
 assert_contains "gh gets the repository" "pr list -R darthjee/arcanum" "$(cat "$GH_LOG")"
 STUB_PR_LIST_STATUS=1 refused "failing PR query" "could not list" --patch
 STUB_PR_LIST='{}' refused "unexpected PR query answer" "could not read" --patch
 
 new_fixture ignored-prs
-STUB_PR_LIST='[{"headRefName":"release/3.0.0","isCrossRepository":true,"url":"u"},{"headRefName":"release/v3","isCrossRepository":false,"url":"u"}]' \
+STUB_PR_LIST='[{"headRefName":"release/3.0.0","isCrossRepository":true,"url":"u","baseRefName":"main","headRefOid":"0000000"},{"headRefName":"release/v3","isCrossRepository":false,"url":"u","baseRefName":"main","headRefOid":"0000000"}]' \
   run_release --patch --dry-run
 assert_eq "fork and non-release PRs are ignored" 0 "$STATUS"
 
