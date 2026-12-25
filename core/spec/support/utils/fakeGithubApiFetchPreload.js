@@ -424,6 +424,7 @@ if (mode === 'success') {
   // other GET is a 404), and `PATCH .../issues/<id>` answers 200 after
   // writing its JSON payload to `FAKE_FETCH_PATCH_FILE`, so a spec can
   // assert exactly what was pushed (or that nothing was).
+  // `FAKE_FETCH_PATCH_FAIL=1` makes the PATCH answer 422 instead.
   const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
   const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
   const patchFile = process.env.FAKE_FETCH_PATCH_FILE;
@@ -434,6 +435,10 @@ if (mode === 'success') {
     }
 
     if (options.method === 'PATCH') {
+      if (process.env.FAKE_FETCH_PATCH_FAIL === '1') {
+        return new Response(JSON.stringify({ message: 'Validation Failed' }), { status: 422 });
+      }
+
       writeFileSync(patchFile, options.body);
 
       return new Response('{}', { status: 200 });

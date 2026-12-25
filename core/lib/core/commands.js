@@ -24,7 +24,8 @@
  *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
  *     `-spec-flow-draft` / `-spec-flow-link` trio and the native-only
  *     `arcanum-split-issue-spec-split-mode` / `-spec-coverage` pair, on
- *     `issue-body-push`,
+ *     `issue-body-push`, on the native-only `blocking-questions-*` trio
+ *     (write / read / resume),
  *     on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
@@ -474,6 +475,9 @@ export const COMMANDS = {
     validateRepoPath: false
   },
   'issue-body-push': { module: 'commands/shared/IssueBodyPush.js', method: 'run', context: 'repo' },
+  'blocking-questions-read': { module: 'commands/shared/BlockingQuestions.js', method: 'read', context: 'repo' },
+  'blocking-questions-resume': { module: 'commands/shared/BlockingQuestions.js', method: 'resume', context: 'repo' },
+  'blocking-questions-write': { module: 'commands/shared/BlockingQuestions.js', method: 'write', context: 'repo' },
   'issue-state': {
     module: 'commands/shared/IssueState.js',
     method: 'run',
