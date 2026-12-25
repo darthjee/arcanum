@@ -58,6 +58,9 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `auto-new-issue-commit-issue` | `docker` | #230 |
 | `auto-plan-issue-auto-next` | `host-only` | #760 |
 | `auto-plan-issue-commit-plan` | `docker` | #230 |
+| `blocking-questions-read` | `native` | #1027 |
+| `blocking-questions-resume` | `native` | #1027 |
+| `blocking-questions-write` | `native` | #1027 |
 | `checkout-safe-branch` | `docker` | #230 |
 | `discuss-issue-confirm` | `docker` | #230 |
 | `discuss-issue-render-issue` | `docker` | #230 |
@@ -86,9 +89,6 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `init-claude-write-label-config-replace` | `docker` | #594 |
 | `issue-blockers` | `native` | #966 |
 | `issue-body-push` | `native` | #964 |
-| `blocking-questions-write` | `native` | #1027 |
-| `blocking-questions-read` | `native` | #1027 |
-| `blocking-questions-resume` | `native` | #1027 |
 | `issue-state` | `docker` | #230 |
 | `list-agents` | `docker` | #230 |
 | `monitor-issues-config-get` | `docker` | #586 |
@@ -111,3 +111,4 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `spec-fold-check` | `native` | #968 |
 | `spec-preflight` | `native` | #994 |
 | `spec-resolve` | `native` | #961 |
+| `trusted-comments` | `native` | #1028 |
