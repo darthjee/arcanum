@@ -43,7 +43,7 @@ Each prompt reads one line from stdin. Only `y` or `yes` (any case) continues; a
 
 ## Interrupted releases
 
-The script **cannot resume** a release: once the branch or the pull request exists, the preflight refuses to start again. Finish it by hand or abandon it. The failure message prints the pull request, the merge commit (when there is one) and the commands.
+**With the release pull request open, run the script again with the same version** (`X.Y.Z`, or `--patch` / `--minor` / `--major`, which computes the same version while `main` has not moved). It resumes that pull request instead of bumping again. The other cases, a branch with no pull request and a merged, untagged release, are finished by hand or abandoned. The failure message prints the pull request, the merge commit (when there is one) and the commands.
 
 In the commands below, `V` is the version.
 
@@ -51,15 +51,28 @@ In the commands below, `V` is the version.
 
 The bump, the push or `gh pr create` failed.
 
-- **Finish:** push the branch if needed (`git push -u origin release/V`), open the pull request (`gh pr create --base main --head release/V --title "Bump version to V"`) and continue as for an open one. Do this only if the bump commit is complete.
+- **Finish:** push the branch if needed (`git push -u origin release/V`), open the pull request (`gh pr create --base main --head release/V --title "Bump version to V"`) and [run the script again](#pull-request-open). Do this only if the bump commit is complete.
 - **Abandon:** `git switch main`, then `git branch -D release/V` and, if it was pushed, `git push origin --delete release/V`. A failed bump may leave changes in the tree; discard them first.
 
 ### Pull request open
 
-- **Finish:** once CI is green, check that `main` has not moved since the branch was created (`git fetch origin && git rev-parse release/V^ origin/main` prints the same commit twice). Then `gh pr merge <url> --squash --match-head-commit <head sha>` and continue with [Merged, not tagged](#merged-not-tagged).
-- **Abandon:** `gh pr close <url>`, `git push origin --delete release/V` and `git branch -D release/V`, then run the script again.
+CI failed, a wait timed out, a confirmation was declined or the terminal closed.
 
-If `main` moved, abandon: the new commits were not part of the bump (a migration added to `next/`, for instance, would not be rolled into the version).
+- **Resume:** run `scripts/release.sh V` again. It waits for green CI, asks before the merge, waits for CI on `main` and asks before the tag, as in a fresh run (`--yes` skips both prompts). The exit codes are the same, so a run stops with `3` while CI is still red. For a flaky check, rerun it, then run the script again.
+- **Abandon:** `gh pr close <url>`, `git push origin --delete release/V` and `git branch -D release/V` (if the local branch exists), then run the script again.
+
+The script resumes only when all of these hold:
+
+- exactly one release pull request is open, and its version is the one asked for;
+- it is open, targets `main` and comes from this repository (pull requests from forks are ignored), and its branch is exactly `release/V`;
+- the branch holds exactly one commit on top of the current `origin/main`, with the subject `Bump version to V`, and `arcanum.version` on it is `V`;
+- `--dry-run` is not given.
+
+Otherwise it exits `1` without creating, pushing, merging or closing anything, and prints the pull request, the reason and how to go on. The usual preconditions (clean tree, current version tagged) still apply. The local release branch is neither needed nor touched.
+
+So a CI fix is **not** pushed to the release branch: merge it into `main`, then close the pull request, delete the branch and start over. The same goes for any other move of `main`, since the new commits were not part of the bump (a migration added to `next/`, for instance, would not be rolled into the version).
+
+To finish by hand instead: once CI is green, check that `main` has not moved since the branch was created (`git fetch origin && git rev-parse origin/release/V^ origin/main` prints the same commit twice). Then `gh pr merge <url> --squash --match-head-commit <head sha>` and continue with [Merged, not tagged](#merged-not-tagged).
 
 If it is unclear whether the merge happened, check with `gh pr view <url> --json state,mergeCommit`.
 

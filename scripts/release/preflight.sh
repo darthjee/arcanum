@@ -9,7 +9,7 @@
 #                (args.sh)
 # Globals set:   CURRENT_VERSION, VERSION, REMOTE_REFS
 # Functions used from other files:
-#   fail (args.sh), release_branch_name, parse_release_branch (summary.sh)
+#   fail (args.sh), release_branch_name (summary.sh)
 
 # Keep the bump's tools in step with scripts/bump-version/checks.sh.
 REQUIRED_TOOLS="git gh jq find grep sed awk tac mktemp"
@@ -53,12 +53,12 @@ resolve_version() {
   esac
 }
 
+# What holds for a fresh release and for a resumed one. A fresh one also needs
+# check_no_release_branch; open release pull requests are resume.sh's.
 check_release_preconditions() {
   REMOTE_REFS="$(git ls-remote origin)" || fail 1 "could not list origin's refs; try again."
   check_current_version_released
   check_target_version
-  check_no_open_release_pr
-  check_no_release_branch
 }
 
 # Prints the SHA of <ref> on origin, or nothing when it is not there.
@@ -100,24 +100,6 @@ check_target_version() {
     || fail 1 "version ${VERSION} is not greater than the current ${CURRENT_VERSION}; pick a higher one."
   [[ -z "$(remote_sha "refs/tags/${VERSION}")" ]] \
     || fail 1 "the tag ${VERSION} already exists on origin; pick another version."
-}
-
-# Fails when a release PR from this repository is open, for any version. Fork
-# PRs are ignored, and branch names only go through the strict parser.
-check_no_open_release_pr() {
-  local json lines branch url
-  json="$(gh pr list -R "$REPO_SLUG" --state open --limit 1000 \
-    --json headRefName,isCrossRepository,url)" \
-    || fail 1 "could not list the open pull requests; try again."
-  lines="$(jq -r 'if type != "array" then error("not a list") else .[] end
-    | select(.isCrossRepository == false) | [.headRefName, .url] | @tsv' <<<"$json")" \
-    || fail 1 "could not read the list of open pull requests."
-
-  while IFS=$'\t' read -r branch url; do
-    if parse_release_branch "$branch" >/dev/null; then
-      fail 1 "a release pull request is already open: ${url} . Merge or close it first."
-    fi
-  done <<<"$lines"
 }
 
 check_no_release_branch() {

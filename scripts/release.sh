@@ -7,8 +7,10 @@
 # the PR, polls it until green, squash merges it after a confirmation, waits
 # for CI on the merge commit and, after a second confirmation, pushes the tag,
 # which publishes (--dry-run stops after the local commit). --yes skips both
-# confirmations. See `release.sh --help` for the arguments and exit codes, and
-# docs/agents/release-runbook.md to finish an interrupted release.
+# confirmations. With the release pull request already open, running again with
+# the same version resumes it, from waiting for CI on. See `release.sh --help`
+# for the arguments and exit codes, and docs/agents/release-runbook.md to
+# finish an interrupted release.
 #
 # The parts are in scripts/release/. They are all sourced before the first
 # checkout, and the last line makes bash read nothing more from this file, so
@@ -36,6 +38,8 @@ source "${SCRIPT_DIR}/release/pr.sh"
 source "${SCRIPT_DIR}/release/confirm.sh"
 # shellcheck source=scripts/release/merge.sh
 source "${SCRIPT_DIR}/release/merge.sh"
+# shellcheck source=scripts/release/resume.sh
+source "${SCRIPT_DIR}/release/resume.sh"
 # shellcheck source=scripts/release/main_ci.sh
 source "${SCRIPT_DIR}/release/main_ci.sh"
 # shellcheck source=scripts/release/tags.sh
@@ -49,11 +53,15 @@ main() {
   run_preflight
   resolve_version
   check_release_preconditions
+  resume_release_pr
 
-  create_release_branch
-  [[ "$DRY_RUN" -eq 0 ]] || return 0
+  if [[ "$RESUMING" -eq 0 ]]; then
+    check_no_release_branch
+    create_release_branch
+    [[ "$DRY_RUN" -eq 0 ]] || return 0
+    open_pr
+  fi
 
-  open_pr
   set_open_pr_hint
   wait_for_green
   merge_release_pr
