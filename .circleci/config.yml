@@ -4,8 +4,23 @@
 # a GitHub token with `repo` scope, so this job can create/update the
 # GitHub Release and upload the release zip asset for the pushed tag.
 #
-# Triggered only on tag pushes matching the repo's semver tag convention
-# (bare X.Y.Z, no "v" prefix — e.g. 0.9.10).
+# The `release` workflow is triggered only on tag pushes matching the
+# repo's semver tag convention (bare X.Y.Z, no "v" prefix — e.g. 0.9.10).
+#
+# Release gate: `release` first runs the check jobs (test, checks,
+# mod-checks, cli, cli-node-floor, shared, shared-node-floor, shell-tests,
+# runtime-image) on the tagged commit, and `build-and-release` requires all
+# of them. `publish-image` and `publish-cli` require `build-and-release`, so
+# nothing is published if a check fails. `coverage-final` is not part of
+# `release`. A new check job must be added to both workflows and to the
+# `requires:` of `build-and-release`.
+#
+# Credentials: GH_TOKEN and DOCKERHUB_* are CircleCI project env vars (no
+# contexts), so every job receives them. Each check job calls the
+# `drop-publish-credentials` command right after checkout, which unsets them
+# (through $BASH_ENV) before any repository or third-party code runs. This
+# prevents accidental use; it is not a security boundary. The publish jobs
+# keep them.
 #
 # Talks to the GitHub REST API directly via curl (see scripts/
 # upload_release_asset.sh) rather than through the `gh` CLI. `gh` auto-
@@ -48,8 +63,9 @@
 # every standalone test_*.sh in the repo through
 # scripts/run_shell_tests.sh. It is a separate job so it runs in parallel
 # with the Node suites (no dependency install) and a shell failure shows
-# up under its own name. It attaches no context and sets no env vars, so
-# no publish credentials reach the tests.
+# up under its own name. The project env vars do reach this job, so, like
+# every check job, it drops the publish credentials before running the tests
+# (see "Credentials" above).
 #
 # The `runtime-image` job (test workflow) runs `make core-smoke-runtime` on
 # a machine executor, since the smoke's `--user`/`--read-only`/`--tmpfs`
@@ -84,9 +100,19 @@
 # `shared/lib/...`). The `coverage-final` job, which requires both, then
 # sends Codacy's `final` call to merge them for the commit. All uploads
 # are non-blocking. If `test` or `shared` fails, `coverage-final` is
-# skipped and that commit's coverage is never finalized (accepted).
+# skipped and that commit's coverage is never finalized (accepted). On tag
+# pipelines (`release` workflow, CIRCLE_TAG set) the partial uploads are
+# skipped.
 
 version: 2.1
+
+commands:
+  drop-publish-credentials:
+    description: Unset the publish credentials for the remaining steps of a check job.
+    steps:
+      - run:
+          name: Drop publish credentials
+          command: echo 'unset GH_TOKEN DOCKERHUB_USERNAME DOCKERHUB_TOKEN' >> "$BASH_ENV"
 
 jobs:
   build-and-release:
@@ -162,6 +188,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -173,7 +200,10 @@ jobs:
           command: sed -i -E 's#^SF:(.*/core/)?lib/#SF:core/lib/#' coverage/lcov.info
       - run:
           name: Upload partial coverage to Codacy (non-blocking)
-          command: bash <(curl -Ls https://coverage.codacy.com/get.sh) report --partial -r coverage/lcov.info || true
+          command: |
+            if [ -z "${CIRCLE_TAG:-}" ]; then
+              bash <(curl -Ls https://coverage.codacy.com/get.sh) report --partial -r coverage/lcov.info || true
+            fi
 
   checks:
     docker:
@@ -182,6 +212,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -205,6 +236,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -228,6 +260,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -245,6 +278,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -262,7 +296,10 @@ jobs:
           command: sed -i -E 's#^SF:(.*/shared/)?lib/#SF:shared/lib/#' coverage/lcov.info
       - run:
           name: Upload partial coverage to Codacy (non-blocking)
-          command: bash <(curl -Ls https://coverage.codacy.com/get.sh) report --partial -r coverage/lcov.info || true
+          command: |
+            if [ -z "${CIRCLE_TAG:-}" ]; then
+              bash <(curl -Ls https://coverage.codacy.com/get.sh) report --partial -r coverage/lcov.info || true
+            fi
       - run:
           name: Dependency audit (non-blocking)
           command: yarn audit || true
@@ -274,6 +311,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install dependencies
           command: yarn install --frozen-lockfile
@@ -296,6 +334,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Install the Claude Code CLI
           command: npm i -g @anthropic-ai/claude-code@2.1.302
@@ -313,6 +352,7 @@ jobs:
     steps:
       - checkout:
           path: ~/project
+      - drop-publish-credentials
       - run:
           name: Run the standalone shell tests
           command: make shell-test
@@ -322,6 +362,7 @@ jobs:
       image: ubuntu-2204:current
     steps:
       - checkout
+      - drop-publish-credentials
       - run:
           name: Build and smoke-test the runtime image
           command: make core-smoke-runtime
@@ -329,26 +370,46 @@ jobs:
 workflows:
   release:
     jobs:
-      - build-and-release:
-          filters:
+      - test:
+          filters: &release-filters
             branches:
               ignore: /.*/
             tags:
               only: /^\d+\.\d+\.\d+$/
+      - checks:
+          filters: *release-filters
+      - mod-checks:
+          filters: *release-filters
+      - cli:
+          filters: *release-filters
+      - cli-node-floor:
+          filters: *release-filters
+      - shared:
+          filters: *release-filters
+      - shared-node-floor:
+          filters: *release-filters
+      - shell-tests:
+          filters: *release-filters
+      - runtime-image:
+          filters: *release-filters
+      - build-and-release:
+          requires:
+            - test
+            - checks
+            - mod-checks
+            - cli
+            - cli-node-floor
+            - shared
+            - shared-node-floor
+            - shell-tests
+            - runtime-image
+          filters: *release-filters
       - publish-image:
           requires: [build-and-release]
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /^\d+\.\d+\.\d+$/
+          filters: *release-filters
       - publish-cli:
           requires: [build-and-release]
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /^\d+\.\d+\.\d+$/
+          filters: *release-filters
 
   test:
     jobs:
