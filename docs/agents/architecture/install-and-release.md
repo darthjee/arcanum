@@ -13,6 +13,18 @@ CI, lint and test tooling is dev-only too and listed in `EXCLUDES`: `.circleci/`
 
 After the zip is uploaded, the same `release` workflow also publishes the multi-arch runtime Docker image `darthjee/arcanum:<version>` (job `publish-image`), used by `engine.mode=docker`. See [Docker Engine → Distribution and versioning](docker-engine.md#distribution-and-versioning). In parallel, it publishes the `arcanum-cli` npm package (job `publish-cli`); see [npm package (arcanum-cli)](#npm-package-arcanum-cli).
 
+## Release gate
+
+Nothing is published unless the tagged commit passes the checks. The `release` workflow first runs every check job of the `test` workflow on the tag: `test`, `checks`, `mod-checks`, `cli`, `cli-node-floor`, `shared`, `shared-node-floor`, `shell-tests` and `runtime-image`. `build-and-release` requires all of them, and `publish-image` and `publish-cli` require `build-and-release`. All jobs of the workflow share the same filters (bare `X.Y.Z` tags only, no branches).
+
+`coverage-final` is left out, and on a tag `test` and `shared` skip their Codacy partial upload (`CIRCLE_TAG` is set), so a release pipeline reports no coverage.
+
+**Drift check.** The two workflows list their jobs separately. `scripts/test_circleci_release_gate.sh`, run by the `shell-tests` job (`make shell-test`), fails when a job of the `test` workflow (other than `coverage-final`) is missing from `release` or from `build-and-release`'s `requires`, or does not call `drop-publish-credentials`, and when a publish job does not require `build-and-release`. A new check job must therefore be added to both workflows.
+
+**Credentials.** `GH_TOKEN`, `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are CircleCI project env vars, with no contexts (the owner's choice), so every job receives them. Each check job calls the `drop-publish-credentials` command right after `checkout`, which appends an `unset` of the three to `$BASH_ENV`, so later steps (dependency installs, tests, third-party code) do not see them. This prevents accidental use; it is not a security boundary. The publish jobs keep them.
+
+**Re-runs.** The check jobs have no side effects, so re-running them is safe. A flaky check blocks the release until CircleCI's "Rerun workflow from failed" passes it; no new tag is needed.
+
 ## npm package (arcanum-cli)
 
 The same `release` workflow publishes the `arcanum-cli` npm package (the `cli/` client, see [Arcanum CLI](arcanum-cli.md)) as `arcanum-cli@<version>`, on every release tag.
@@ -115,7 +127,7 @@ The CLI's version always equals the arcanum version it was released with. The CL
 
 ### Failure and recovery
 
-- **Order.** `build-and-release` runs first, so a failed npm publish leaves a GitHub release with no matching CLI. That is the safe direction: arcanum installs work as before, and the CLI is optional.
+- **Order.** The check jobs run first (see [Release gate](#release-gate)): if one fails, nothing is published. Among the publish jobs, `build-and-release` runs first, so a failed npm publish leaves a GitHub release with no matching CLI. That is the safe direction: arcanum installs work as before, and the CLI is optional.
 - **Partial publish is impossible.** `npm publish` uploads one tarball in one request: the version either exists or it does not.
 - **Auth failure before the bootstrap.** A release tagged before the bootstrap fails `publish-cli` at the publish step (npm `E404`/`E403`/`ENEEDAUTH`). Do the bootstrap, then use CircleCI's "Rerun workflow from failed". The same applies if the trusted-publisher entry is removed or no longer matches the job.
 - **Registry lag.** The verify step polls the registry for up to five minutes after the publish. If the version is still not visible, it prints a "registry lag" warning and the job still succeeds, since `npm publish` already succeeded. Check the version later with `npm view arcanum-cli@X.Y.Z version`.
