@@ -13,7 +13,7 @@ Main plan: [plan.md](plan.md)
 - **Migration status:** one `"native"` entry per entrypoint in `arcanum/_lib/migration-status.json`.
 - **Output and exit codes:** passed through unchanged by the shim, as defined under "Input and output" in the issue.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:6b3b27623d8ec11d099885662fa6296f0b04aaaa414933a1a46b581fff46d82a`
 The spec wins on technical detail; the issue on scope.
 
