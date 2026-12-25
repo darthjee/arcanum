@@ -1,3 +1,5 @@
+import FenceScanner from '../issue/FenceScanner.js';
+
 /**
  * The literal key that opens a canonical spec-hub pointer line.
  * @type {string}
@@ -19,12 +21,6 @@ const HUB_PATTERN = /^docs\/agents\/specs\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\.md|\/spe
 
 /** The allowlist root every hub path must live under. */
 const SPECS_ROOT = 'docs/agents/specs/';
-
-/** A CommonMark fence opener: up to three spaces, then 3+ backticks or tildes. */
-const FENCE_OPEN_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-
-/** A CommonMark fence closer: up to three spaces, a fence run, then only whitespace. */
-const FENCE_CLOSE_PATTERN = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 /** An ATX H1 line. */
 const H1_PATTERN = /^# /;
@@ -166,64 +162,9 @@ class SpecHubPointer {
    * @returns {number[]} the matching line indexes.
    */
   static #matchIndexes(lines) {
-    const indexes = [];
-    let fence = null;
+    const { outside } = FenceScanner.scan(lines);
 
-    lines.forEach((line, index) => {
-      if (fence) {
-        if (SpecHubPointer.#closesFence(line, fence)) {
-          fence = null;
-        }
-        return;
-      }
-
-      fence = SpecHubPointer.#openFence(line);
-      if (!fence && KEY_PATTERN.test(line)) {
-        indexes.push(index);
-      }
-    });
-
-    return indexes;
-  }
-
-  /**
-   * The fence a line opens, if any.
-   * @param {string} line - a body line.
-   * @returns {(null|{char: string, length: number})} the opened fence.
-   */
-  static #openFence(line) {
-    const opener = FENCE_OPEN_PATTERN.exec(line);
-
-    if (!opener) {
-      return null;
-    }
-
-    const [, run, info] = opener;
-    const char = run[0];
-
-    if (char === '`' && info.includes('`')) {
-      return null;
-    }
-
-    return { char, length: run.length };
-  }
-
-  /**
-   * Whether a line closes the given open fence.
-   * @param {string} line - a body line.
-   * @param {{char: string, length: number}} fence - the open fence.
-   * @returns {boolean} true when the line closes the fence.
-   */
-  static #closesFence(line, fence) {
-    const closer = FENCE_CLOSE_PATTERN.exec(line);
-
-    if (!closer) {
-      return false;
-    }
-
-    const run = closer[1];
-
-    return run[0] === fence.char && run.length >= fence.length;
+    return lines.flatMap((line, index) => (outside[index] && KEY_PATTERN.test(line) ? [index] : []));
   }
 
   /**
