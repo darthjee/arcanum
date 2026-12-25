@@ -368,6 +368,52 @@ describe('IssueClient', () => {
     });
   });
 
+  describe('#listIssueComments', () => {
+    /**
+     * @param {Array<unknown>} pages - the JSON body of each page.
+     * @returns {jasmine.Spy} a `fetch` serving them by `page`.
+     */
+    const serve = (pages) => jasmine.createSpy().and.callFake(async (url) => ({
+      ok: true,
+      json: async () => pages[Number(new URL(url).searchParams.get('page')) - 1]
+    }));
+
+    it('reads page after page until a short page, keeping the order', async () => {
+      const page = (from, count) => Array.from({ length: count }, (_, index) => ({ id: from + index }));
+      const fetchFn = serve([page(1, 100), page(101, 100), page(201, 2)]);
+
+      const result = await newClient(fetchFn).listIssueComments('10');
+
+      expect(result.map(({ id }) => id)).toEqual(page(1, 202).map(({ id }) => id));
+      expect(fetchFn.calls.allArgs().map(([url]) => url)).toEqual([1, 2, 3].map((number) => (
+        `https://api.github.com/repos/${REPO}/issues/10/comments?per_page=100&page=${number}`
+      )));
+      expect(fetchFn.calls.allArgs().every(([, options]) => options.method === undefined)).toBeTrue();
+    });
+
+    it('returns an empty list for an issue without comments', async () => {
+      await expectAsync(newClient(serve([[]])).listIssueComments('10')).toBeResolvedTo([]);
+    });
+
+    it('throws the documented error when a later page fails', async () => {
+      const full = Array.from({ length: 100 }, (_, index) => ({ id: index }));
+      const fetchFn = jasmine.createSpy().and.returnValues(
+        Promise.resolve({ ok: true, json: async () => full }),
+        Promise.resolve({ ok: false })
+      );
+
+      await expectAsync(newClient(fetchFn).listIssueComments('10')).toBeRejectedWithError(
+        `Error: could not list comments of #10 in ${REPO}`
+      );
+    });
+
+    it('throws rather than report no comments when the response is not a list', async () => {
+      await expectAsync(newClient(serve([{ message: 'odd' }])).listIssueComments('10')).toBeRejectedWithError(
+        `Error: could not list comments of #10 in ${REPO}`
+      );
+    });
+  });
+
   describe('#addLabel', () => {
     it('POSTs the label with the auth + content-type headers', async () => {
       const fetchFn = jasmine.createSpy().and.resolveTo({ ok: true });

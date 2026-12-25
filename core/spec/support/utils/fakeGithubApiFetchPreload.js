@@ -102,6 +102,14 @@ if (mode === 'success') {
   const blockedByFail = process.env.FAKE_FETCH_BLOCKED_BY_FAIL === '1';
   const BLOCKED_BY_URL = /\/issues\/(\d+)\/dependencies\/blocked_by/;
 
+  // `FAKE_FETCH_ISSUE_COMMENTS` is a JSON object mapping an issue id to
+  // the array of `GET .../issues/<id>/comments` objects, served as one
+  // page; ids it omits have no comments.
+  // `FAKE_FETCH_ISSUE_COMMENTS_FAIL=1` makes that call answer HTTP 500.
+  const comments = JSON.parse(process.env.FAKE_FETCH_ISSUE_COMMENTS || '{}');
+  const commentsFail = process.env.FAKE_FETCH_ISSUE_COMMENTS_FAIL === '1';
+  const COMMENTS_URL = /\/issues\/(\d+)\/comments\?/;
+
   globalThis.fetch = async (url, options = {}) => {
     const blockedByMatch = typeof url === 'string' ? url.match(BLOCKED_BY_URL) : null;
 
@@ -111,6 +119,16 @@ if (mode === 'success') {
       }
 
       return new Response(JSON.stringify(blockedBy[blockedByMatch[1]] ?? []), { status: 200 });
+    }
+
+    const commentsMatch = typeof url === 'string' ? url.match(COMMENTS_URL) : null;
+
+    if (commentsMatch && options.method === undefined) {
+      if (commentsFail) {
+        return new Response(JSON.stringify({ message: 'server error' }), { status: 500 });
+      }
+
+      return new Response(JSON.stringify(comments[commentsMatch[1]] ?? []), { status: 200 });
     }
 
     if (options.method === undefined) {
