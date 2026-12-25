@@ -21,6 +21,8 @@ This applies to every step, including the `enhance-issue` files referenced below
 
 Every path ends through [Finish](#finish). Never stop earlier.
 
+A blocker found in **any** step (not only Step 6, e.g. a `not_ready` spec or a scope contradiction in Step 4) goes straight to [Finish](#finish): skip every remaining step.
+
 ## Step 1 — Resolve the id and mark it
 
 Parse the id from `ARGUMENTS` (`99` or `#99`). With no numeric id, go to [Finish](#finish) as a failure of `parse id`.
@@ -73,6 +75,8 @@ The live body is the source of truth; an existing local file never wins.
 
 It prints `TITLE=`, `FILE=`, `DOMAIN=` and `REPO=`, and overwrites the draft. A non-zero exit is a failure of `github.sh fetch`. From here on use this `FILE` and this exact `TITLE`. If Step 1 named a different file, it is a stale draft: clean it up too.
 
+When the issue body is empty, the fetched draft holds the literal `null`. A draft that is only `null` (ignoring surrounding whitespace) is empty: empty `FILE` before going on, so `null` is never pushed.
+
 ## Step 4 — Resolve the spec
 
 ```bash
@@ -107,8 +111,10 @@ On a blocker ([decision_rules.md](decision_rules.md#what-counts-as-a-blocker)), 
 Follow [publish.md](../../enhance-issue/steps/publish.md), section 1 only:
 
 ```bash
-../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> "$REPO_PATH/<FILE>" --title "<TITLE>"
+../../arcanum/_lib/issue_body_push.sh "$REPO_PATH" <id> "$REPO_PATH/<FILE>" --title '<TITLE>'
 ```
+
+The title is author-controlled and this runs unattended: always pass it single-quoted, never double-quoted or bare, so the shell never expands it. Escape each `'` inside it as `'\''`.
 
 A non-zero exit is a failure of `issue_body_push.sh`. Keep any `WARNING=` lines for the summary. On success run:
 
@@ -116,7 +122,7 @@ A non-zero exit is a failure of `issue_body_push.sh`. Keep any `WARNING=` lines 
 ../../enhance-issue/scripts/github.sh mark-created "$REPO_PATH" <id>
 ```
 
-It is best-effort. Derive the **created change** from its output as that section describes. Then go to [Finish](#finish) as done.
+It is best-effort. If it exits non-zero or warns that it could not add the `created` tag, it failed: there is no **created change**, so report none. Otherwise derive the **created change** from its output as that section describes. Either way, go to [Finish](#finish) as done.
 
 ## Finish
 
