@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Per-repo migrations for scripts/bump-version.sh: the next/ roll-over, the
 # stale-reference guard and the reference rewrite.
 # Meant to be sourced, not run.

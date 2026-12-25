@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Generated docs for scripts/bump-version.sh: runs the generators into
 # temporary files before anything is written, and installs them later.
 # Meant to be sourced, not run.

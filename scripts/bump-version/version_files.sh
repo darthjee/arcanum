@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Writes the new version into the files that carry it, for
 # scripts/bump-version.sh.
 # Meant to be sourced, not run.

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # No-op detection and pre-write checks for scripts/bump-version.sh: everything
 # that must hold before the first file is modified.
 # Meant to be sourced, not run.

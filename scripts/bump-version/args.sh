@@ -1,3 +1,6 @@
+# shellcheck shell=bash
+# Globals set here are read by the other parts.
+# shellcheck disable=SC2034
 # Argument handling for scripts/bump-version.sh: usage and version validation.
 # Meant to be sourced, not run.
 #
