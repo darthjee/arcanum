@@ -1,6 +1,6 @@
 import GitHubTransport from './GitHubTransport.js';
 
-/** Entries per page when listing issues; a shorter page is the last one. */
+/** Entries per page when listing issues or comments; a shorter page is the last one. */
 const PAGE_SIZE = 100;
 
 /**
@@ -211,6 +211,40 @@ class IssueClient {
 
       if (entries.length < PAGE_SIZE) {
         return issues;
+      }
+    }
+  }
+
+  /**
+   * Read-only: every comment of issue `id`, oldest first, read page by
+   * page until a page holds fewer than 100 entries. A response that is
+   * not a list is a failure, never "no comments".
+   * @param {string} id - the issue id.
+   * @returns {Promise<object[]>} the parsed comments, in GitHub's order
+   *   (each with `user.login`, `author_association`, `created_at` and
+   *   `body`).
+   * @throws {Error} `Error: could not list comments of #<id> in <repo>`
+   *   when any page fails.
+   */
+  async listIssueComments(id) {
+    const { repo } = await this._transport.repo();
+    const failure = () => new Error(`Error: could not list comments of #${id} in ${repo}`);
+    const comments = [];
+
+    for (let page = 1; ; page += 1) {
+      const entries = await this._transport.requestJson(
+        `/repos/${repo}/issues/${id}/comments?per_page=${PAGE_SIZE}&page=${page}`,
+        { failure }
+      );
+
+      if (!Array.isArray(entries)) {
+        throw failure();
+      }
+
+      comments.push(...entries);
+
+      if (entries.length < PAGE_SIZE) {
+        return comments;
       }
     }
   }

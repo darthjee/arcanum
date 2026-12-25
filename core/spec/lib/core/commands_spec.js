@@ -86,7 +86,8 @@ const REPO_CONTEXT_COMMANDS = [
   'spec-drift',
   'spec-fold-check',
   'spec-preflight',
-  'spec-resolve'
+  'spec-resolve',
+  'trusted-comments'
 ];
 
 describe('COMMANDS', () => {
