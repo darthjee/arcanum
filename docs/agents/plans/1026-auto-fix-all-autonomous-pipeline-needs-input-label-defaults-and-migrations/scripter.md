@@ -11,7 +11,7 @@ Main plan: [plan.md](plan.md)
 - `001.sh run` output: `Created 'Needs Input' label on <owner/repo>.` or `'Needs Input' label already present on <owner/repo>.`
 - `002.sh run` output: `No .claude/state/init-claude-config.json; skipping.`, `'Needs Input' already present in .claude/state/init-claude-config.json.` or `Added 'Needs Input:d93f0b' to .claude/state/init-claude-config.json.`
 
-Spec: [Spec: Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Spec: Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:6b3b27623d8ec11d099885662fa6296f0b04aaaa414933a1a46b581fff46d82a`
 The spec wins on technical detail; the issue on scope.
 

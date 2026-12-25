@@ -5,7 +5,7 @@ Issue: [1026-auto-fix-all-autonomous-pipeline-needs-input-label-defaults-and-mig
 ## Overview
 Define the `Needs Input` label: add it to the shell and native tag tables and default label lists, and provision it in existing repos with two pending migrations. Nothing applies or removes the label yet.
 
-Spec: [Spec: Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Spec: Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:6b3b27623d8ec11d099885662fa6296f0b04aaaa414933a1a46b581fff46d82a`
 The spec wins on technical detail; the issue on scope.
 
