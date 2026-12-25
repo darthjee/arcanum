@@ -6,11 +6,15 @@
 # Nothing here reaches GitHub. Meant to be sourced, not run.
 #
 # Globals read:  SCRIPT_DIR (the test)
-# Globals set:   TMP_DIR, WORK, ORIGIN, GH_LOG, OUTPUT, STATUS, FAILURES
+# Globals set:   TMP_DIR, WORK, ORIGIN, GH_LOG, VIEWS_DIR, OUTPUT, STATUS,
+#                FAILURES
 #
 # The stubbed bump writes its argument to arcanum.version; STUB_BUMP=fail or
 # STUB_BUMP=noop change that. The stubbed gh logs each call to GH_LOG and reads
-# STUB_AUTH_STATUS, STUB_PR_LIST and STUB_PR_LIST_STATUS.
+# STUB_AUTH_STATUS, STUB_PR_LIST, STUB_PR_LIST_STATUS and
+# STUB_PR_CREATE_STATUS. Its n-th "pr view" answers with the file VIEWS_DIR/n
+# (the last one repeats): "FAIL" fails the query, and __HEAD__ becomes the
+# pushed release commit.
 
 FAILURES=0
 TMP_DIR="$(mktemp -d)" || exit 1
@@ -28,6 +32,22 @@ case "$1 $2" in
   "pr list")
     printf '%s\n' "${STUB_PR_LIST:-[]}"
     exit "${STUB_PR_LIST_STATUS:-0}"
+    ;;
+  "pr create")
+    [[ "${STUB_PR_CREATE_STATUS:-0}" -eq 0 ]] || exit "$STUB_PR_CREATE_STATUS"
+    echo "https://github.com/darthjee/arcanum/pull/99"
+    ;;
+  "pr view")
+    count=$(($(cat "${VIEWS_DIR}/count" 2>/dev/null || echo 0) + 1))
+    echo "$count" >"${VIEWS_DIR}/count"
+    file="${VIEWS_DIR}/${count}"
+    while [[ ! -f "$file" ]]; do
+      count=$((count - 1))
+      file="${VIEWS_DIR}/${count}"
+    done
+    [[ "$(cat "$file")" != "FAIL" ]] || exit 1
+    head="$(git --git-dir="$STUB_ORIGIN" for-each-ref --format='%(objectname)' refs/heads/release)"
+    sed "s/__HEAD__/${head}/g" "$file"
     ;;
   *)
     echo "unexpected gh call: $*" >&2
@@ -68,6 +88,10 @@ new_fixture() {
   WORK="${TMP_DIR}/$1/work"
   ORIGIN="${TMP_DIR}/$1/origin.git"
   : >"$GH_LOG"
+  VIEWS_DIR="${TMP_DIR}/$1/views"
+  STUB_ORIGIN="$ORIGIN"
+  export VIEWS_DIR STUB_ORIGIN
+  mkdir -p "$VIEWS_DIR"
 
   git init --quiet --bare "$ORIGIN"
   git -C "$ORIGIN" symbolic-ref HEAD refs/heads/main
