@@ -4,47 +4,58 @@
 # Usage, the error helper and argument handling for scripts/release.sh.
 # Meant to be sourced, not run.
 #
-# Globals read:  PR_URL (pr.sh; optional)
-# Globals set:   SEMVER_PATTERN and SEMVER_REGEX (at source time),
-#                VERSION_ARG, BUMP_KIND, ASSUME_YES, DRY_RUN
+# Globals read:  PR_URL (pr.sh; optional), MANUAL_HINT (merge.sh; optional)
+# Globals set:   SEMVER_PATTERN, SEMVER_REGEX and SHA_REGEX (at source time),
+#                VERSION_ARG, BUMP_KIND, ASSUME_YES, DRY_RUN, MANUAL_HINT
 # Functions used from other files: none
 
 # Strict X.Y.Z: no 'v' prefix, no leading zeros.
 SEMVER_PATTERN='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 SEMVER_REGEX="^${SEMVER_PATTERN}\$"
+# A full commit SHA, as read from git or GitHub.
+SHA_REGEX='^[0-9a-f]{40}$'
 
 print_usage() {
   cat <<'USAGE'
 Usage: release.sh <X.Y.Z | --patch | --minor | --major> [--yes] [--dry-run] [--help]
 
-Takes origin/main up to a green release pull request: creates
-release/<version>, bumps the version, commits, pushes, opens the PR and waits
-for CI. It stops at a green PR: merging and tagging are done by hand.
+Releases from origin/main: creates release/<version>, bumps the version,
+commits, pushes, opens the PR, waits for CI, squash merges it, waits for CI on
+main and pushes the tag, which publishes. It asks before the merge and before
+the tag; only y or yes continues.
 
   X.Y.Z      the version to release (strict semver, no 'v', no leading zeros)
   --patch    next patch of arcanum.version on origin/main
   --minor    next minor
   --major    next major
-  --yes      accepted; has no effect yet (there are no confirmations)
+  --yes      skip both confirmations, INCLUDING the one before the tag is
+             pushed, which publishes the release
   --dry-run  create and commit the release branch locally; no push, no PR
   --help     show this help
 
 Environment: RELEASE_POLL_INTERVAL (seconds, default 30) and
 RELEASE_POLL_TIMEOUT (seconds, default 1800).
 
-Exit codes: 0 green PR or successful dry run, 1 general error, 2 bad
-arguments, 3 CI failed, 4 conflicts, 5 cannot merge or timed out.
+Exit codes: 0 tag pushed or successful dry run, 1 general error or a declined
+confirmation, 2 bad arguments, 3 CI failed, 4 conflicts, 5 cannot merge or
+timed out.
+
+A run that stops after the PR is opened cannot be resumed; the failure message
+says how to finish by hand (see docs/agents/release-runbook.md).
 USAGE
 }
 
 # fail <exit code> <message>: reports on stderr, with the PR URL once there is
-# a PR, and exits.
+# a PR and MANUAL_HINT (how to finish by hand) once it is set, and exits.
 fail() {
   local code="$1"
   shift
   echo "Error: $*" >&2
   if [[ -n "${PR_URL:-}" ]]; then
     echo "Pull request: ${PR_URL}" >&2
+  fi
+  if [[ -n "${MANUAL_HINT:-}" ]]; then
+    printf '%s\n' "$MANUAL_HINT" >&2
   fi
   exit "$code"
 }
@@ -63,6 +74,7 @@ parse_args() {
   BUMP_KIND=""
   ASSUME_YES=0
   DRY_RUN=0
+  MANUAL_HINT=""
 
   local arg versions=0
   for arg in "$@"; do
