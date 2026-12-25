@@ -32,7 +32,7 @@ const blockedBy = (map) => ({ ...LABELS_ENV, FAKE_FETCH_BLOCKED_BY: JSON.stringi
 const tagLines = (id) =>
   `Added tag 'enqueued' to issue #${id} on ${REPO}\n` +
   `Removed tag 'ready_for_work' from issue #${id} on ${REPO}\n` +
-  `Tag 'created' not present on issue #${id} — nothing to do.\n`;
+  `Tag 'needs_input' not present on issue #${id} — nothing to do.\n`;
 
 // Parity test for the "auto-fix-all-queue-push" migrated entrypoint
 // (issue #264) — see docs/agents/architecture/script-engine.md's
@@ -83,7 +83,7 @@ describe('auto-fix-all-queue-* parity (shell vs. native) — push', () => {
       'Pushed: 30\n' +
       'Added tag \'enqueued\' to issue #30 on darthjee/arcanum-queue-fixture\n' +
       'Removed tag \'ready_for_work\' from issue #30 on darthjee/arcanum-queue-fixture\n' +
-      'Tag \'created\' not present on issue #30 — nothing to do.\n',
+      'Tag \'needs_input\' not present on issue #30 — nothing to do.\n',
     followUp: { op: 'list', expectedStdout: 'existing\n30\n' }
   });
 
@@ -97,12 +97,12 @@ describe('auto-fix-all-queue-* parity (shell vs. native) — push', () => {
     expectedCode: 0,
     // Both the `enqueued` add and the `ready_for_work` remove reach
     // (and fail at) the `gh issue edit`/`PATCH` update call, so only
-    // stderr gets their failure messages; the `created` remove is a
+    // stderr gets their failure messages; the `needs_input` remove is a
     // no-op (label never present) and never reaches that call, so its
     // "nothing to do" line still lands on stdout.
     expectedStdout:
       'Pushed: 30\n' +
-      'Tag \'created\' not present on issue #30 — nothing to do.\n'
+      'Tag \'needs_input\' not present on issue #30 — nothing to do.\n'
   });
 
   describe('"blocked by" entry check', () => {

@@ -10,15 +10,25 @@ describe('IssueTagger#markEnqueued', () => {
 
     await captureStdout(() => tagger.markEnqueued(['10', '20']));
 
-    // 3 getIssue calls per id (enqueued/ready_for_work/created), 1
-    // addLabel (add enqueued, not yet present) and 2 removeLabel
-    // (remove ready_for_work/created, both present) per id.
+    // 3 getIssue calls per id (enqueued/ready_for_work/needs_input), 1
+    // addLabel (add enqueued, not yet present) and 1 removeLabel
+    // (remove ready_for_work, present; needs_input is absent) per id.
     const getIds = issueClient.getIssue.calls.allArgs().map(([id]) => id);
 
     expect(getIds.filter((id) => id === '10').length).toEqual(3);
     expect(getIds.filter((id) => id === '20').length).toEqual(3);
     expect(issueClient.addLabel.calls.count()).toEqual(2);
-    expect(issueClient.removeLabel.calls.count()).toEqual(4);
+    expect(issueClient.removeLabel.calls.count()).toEqual(2);
+  });
+
+  it('removes ready_for_work and needs_input, keeping the Created stage label', async () => {
+    const issueClient = fakeIssueClient({ existingLabels: ['Created', 'Needs Input', 'Ready for Work'] });
+    const tagger = newTagger({ issueClient });
+
+    await captureStdout(() => tagger.markEnqueued(['10']));
+
+    expect(issueClient.addLabel.calls.allArgs()).toEqual([['10', 'Enqueued']]);
+    expect(issueClient.removeLabel.calls.allArgs()).toEqual([['10', 'Ready for Work'], ['10', 'Needs Input']]);
   });
 
   it('prints the Error and Warning lines to stderr, without stopping, when a label mutation fails', async () => {
@@ -34,7 +44,7 @@ describe('IssueTagger#markEnqueued', () => {
       ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
       ['Warning: could not remove \'ready_for_work\' tag from issue #10 on darthjee/arcanum\n'],
       ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
-      ['Warning: could not remove \'created\' tag from issue #10 on darthjee/arcanum\n']
+      ['Warning: could not remove \'needs_input\' tag from issue #10 on darthjee/arcanum\n']
     ]);
   });
 

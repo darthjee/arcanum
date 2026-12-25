@@ -43,9 +43,9 @@ describe('AutoFixAllQueue (save)', () => {
 
       await captureStdout(() => queue.save('10', '20'));
 
-      // 3 GET calls per id (enqueued/ready_for_work/created), 1 POST
-      // (add enqueued, not yet present) and 2 DELETE (remove
-      // ready_for_work/created, both present) per id.
+      // 3 GET calls per id (enqueued/ready_for_work/needs_input), 1 POST
+      // (add enqueued, not yet present) and 1 DELETE (remove
+      // ready_for_work, present; needs_input is absent) per id.
       const urls = fetchFn.calls.allArgs().map(([url]) => url);
 
       expect(urls.filter((url) => url === 'https://api.github.com/repos/darthjee/arcanum/issues/10').length).toEqual(3);
@@ -54,7 +54,7 @@ describe('AutoFixAllQueue (save)', () => {
       const methods = fetchFn.calls.allArgs().map(([, options]) => options.method);
 
       expect(methods.filter((method) => method === 'POST').length).toEqual(2);
-      expect(methods.filter((method) => method === 'DELETE').length).toEqual(4);
+      expect(methods.filter((method) => method === 'DELETE').length).toEqual(2);
     });
 
     it('warns to stderr, and prints only the confirmation line to stdout, when a label mutation fails', async () => {
@@ -71,7 +71,7 @@ describe('AutoFixAllQueue (save)', () => {
         ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
         ['Warning: could not remove \'ready_for_work\' tag from issue #10 on darthjee/arcanum\n'],
         ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
-        ['Warning: could not remove \'created\' tag from issue #10 on darthjee/arcanum\n']
+        ['Warning: could not remove \'needs_input\' tag from issue #10 on darthjee/arcanum\n']
       ]);
     });
 

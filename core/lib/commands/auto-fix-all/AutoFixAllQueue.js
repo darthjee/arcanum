@@ -33,7 +33,7 @@ function defaultSleep(ms) {
  * lock-guarded (`.claude/state/auto-fix-all-queue.lock`, via
  * `shared/lib/file/Lock.js`) against concurrent mutation. `save`/`push` also
  * best-effort tag-mutate the affected GitHub issues (`enqueued` added,
- * `ready_for_work`/`created` removed) — see
+ * `ready_for_work`/`needs_input` removed) — see
  * docs/agents/plans/264-migrate-auto-fix-all-queue-entrypoint-save-next-wait-next-push-pop-empty-list-to-native-node-js/node.md.
  * The queue file's I/O is delegated to `QueueStore`, and the label
  * mutation is delegated to `IssueTagger` — this class keeps owning the

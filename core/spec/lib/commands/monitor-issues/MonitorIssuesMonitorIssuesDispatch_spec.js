@@ -43,7 +43,7 @@ describe('MonitorIssuesMonitorIssues (dispatch)', () => {
     expect(stdout()).toContain(logLine('Processed #5 — updated_at recorded'));
   });
 
-  it('dispatches question (log only), created and ready_for_work, in that order', async () => {
+  it('dispatches question (log only) and ready_for_work, skipping the rewrite push of a ready_for_work issue', async () => {
     const { monitor, stdout, rewriteQueue, autoFixQueue, issueStateService } = createMonitor(dir, {
       issues: [issue(7, ['Ready for Work', 'Created', 'Question'])]
     });
@@ -54,22 +54,65 @@ describe('MonitorIssuesMonitorIssues (dispatch)', () => {
 
     expect(output).toContain(logLine('Processing #7 — tags: [\n  "ready_for_work",\n  "created",\n  "question"\n]'));
     expect(output).toContain(logLine('Issue #7 has actionable tag \'question\' — needs an answer from the agent'));
-    expect(output).toContain(
-      `${logLine('Issue #7 has actionable tag \'created\' — pushing to rewrite queue')}Pushed: 7\n`
-    );
+    expect(output).toContain(logLine('Skipping rewrite of #7: Ready for Work'));
+    expect(output).not.toContain('pushing to rewrite queue');
     expect(output).toContain(logLine('Issue #7 has actionable tag \'ready_for_work\' — pushing to auto-fix-all queue'));
-    expect(output.indexOf('\'question\'')).toBeLessThan(output.indexOf('\'created\''));
-    expect(output.indexOf('\'created\'')).toBeLessThan(output.indexOf('\'ready_for_work\''));
-    expect(rewriteQueue.push).toHaveBeenCalledWith('7');
+    expect(output.indexOf('\'question\'')).toBeLessThan(output.indexOf('Skipping rewrite'));
+    expect(output.indexOf('Skipping rewrite')).toBeLessThan(output.indexOf('\'ready_for_work\''));
+    expect(rewriteQueue.push).not.toHaveBeenCalled();
     expect(autoFixQueue.push).toHaveBeenCalledWith('7');
     expect(issueStateService.setJson).toHaveBeenCalledWith(
       '7', 'tags', JSON.stringify(['ready_for_work', 'created', 'question'], null, 2)
     );
   });
 
+  it('pushes a Created issue with no blocking label to the rewrite queue', async () => {
+    const { monitor, stdout, rewriteQueue } = createMonitor(dir, { issues: [issue(6, ['Created'])] });
+
+    await monitor.run();
+
+    expect(stdout()).toContain(
+      `${logLine('Issue #6 has actionable tag \'created\' — pushing to rewrite queue')}Pushed: 6\n`
+    );
+    expect(rewriteQueue.push).toHaveBeenCalledWith('6');
+  });
+
+  [
+    { labels: ['Enqueued'], blocker: 'Enqueued' },
+    { labels: ['Needs Input'], blocker: 'Needs Input' },
+    { labels: ['Ready for Work'], blocker: 'Ready for Work' },
+    { labels: ['Ready for Work', 'Needs Input', 'Enqueued'], blocker: 'Enqueued' },
+    { labels: ['Ready for Work', 'Needs Input'], blocker: 'Needs Input' }
+  ].forEach(({ labels, blocker }) => {
+    it(`skips the rewrite push for ${labels.join(' + ')}, running the other dispatches and recording state`, async () => {
+      const { monitor, stdout, rewriteQueue, autoFixQueue, issueStateService } = createMonitor(dir, {
+        issues: [issue(12, ['Created', 'Question', ...labels])]
+      });
+
+      await monitor.run();
+
+      expect(stdout()).toContain(logLine(`Skipping rewrite of #12: ${blocker}`));
+      expect(stdout().split('Skipping rewrite of #12').length).toEqual(2);
+      expect(stdout()).not.toContain('pushing to rewrite queue');
+      expect(stdout()).toContain(logLine('Issue #12 has actionable tag \'question\' — needs an answer from the agent'));
+      expect(rewriteQueue.push).not.toHaveBeenCalled();
+      expect(autoFixQueue.push.calls.count()).toEqual(labels.includes('Ready for Work') ? 1 : 0);
+      expect(issueStateService.set).toHaveBeenCalledWith('12', 'updated_at', '2026-01-02T03:04:05Z');
+      expect(issueStateService.setJson).toHaveBeenCalledWith('12', 'tags', jasmine.any(String));
+    });
+  });
+
+  it('does not log a rewrite skip for a blocking label without Created', async () => {
+    const { monitor, stdout } = createMonitor(dir, { issues: [issue(13, ['Enqueued', 'Needs Input'])] });
+
+    await monitor.run();
+
+    expect(stdout()).not.toContain('Skipping rewrite');
+  });
+
   it('does not record updated_at when the rewrite-queue push fails, but still runs the other dispatches', async () => {
-    const { monitor, stdout, stderr, rewriteQueue, autoFixQueue, issueStateService } = createMonitor(dir, {
-      issues: [issue(8, ['Created', 'Ready for Work'])]
+    const { monitor, stdout, stderr, rewriteQueue, issueStateService } = createMonitor(dir, {
+      issues: [issue(8, ['Question', 'Created'])]
     });
 
     rewriteQueue.push.and.rejectWith(new Error('Error: boom'));
@@ -78,7 +121,7 @@ describe('MonitorIssuesMonitorIssues (dispatch)', () => {
 
     expect(stderr()).toEqual('Error: boom\n');
     expect(stdout()).toContain(logLine('ERROR: failed to push #8 to the rewrite queue'));
-    expect(autoFixQueue.push).toHaveBeenCalledWith('8');
+    expect(stdout()).toContain(logLine('Issue #8 has actionable tag \'question\' — needs an answer from the agent'));
     expect(issueStateService.set).not.toHaveBeenCalled();
     expect(stdout()).toContain(
       logLine('Skipping updated_at write for #8 — a dispatched action failed; will retry next poll')
