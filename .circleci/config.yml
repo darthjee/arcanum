@@ -18,9 +18,13 @@
 # Credentials: GH_TOKEN and DOCKERHUB_* are CircleCI project env vars (no
 # contexts), so every job receives them. Each check job calls the
 # `drop-publish-credentials` command right after checkout, which unsets them
-# (through $BASH_ENV) before any repository or third-party code runs. This
-# prevents accidental use; it is not a security boundary. The publish jobs
-# keep them.
+# (through $BASH_ENV) before any repository or third-party code runs. Every
+# non-interactive child bash sources $BASH_ENV too, so the unset is guarded
+# by the exported ARCANUM_PUBLISH_CREDENTIALS_DROPPED marker: each step's
+# shell drops the real credentials, and its descendants, which inherit the
+# marker, keep a GH_TOKEN they are deliberately given (the specs pass fake
+# ones). This prevents accidental use; it is not a security boundary. The
+# publish jobs keep them.
 #
 # Talks to the GitHub REST API directly via curl (see scripts/
 # upload_release_asset.sh) rather than through the `gh` CLI. `gh` auto-
@@ -112,7 +116,8 @@ commands:
     steps:
       - run:
           name: Drop publish credentials
-          command: echo 'unset GH_TOKEN DOCKERHUB_USERNAME DOCKERHUB_TOKEN' >> "$BASH_ENV"
+          command: |
+            echo 'if [ -z "${ARCANUM_PUBLISH_CREDENTIALS_DROPPED:-}" ]; then unset GH_TOKEN DOCKERHUB_USERNAME DOCKERHUB_TOKEN; export ARCANUM_PUBLISH_CREDENTIALS_DROPPED=1; fi' >> "$BASH_ENV"
 
 jobs:
   build-and-release:
