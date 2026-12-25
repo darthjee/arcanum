@@ -47,6 +47,7 @@ From the repo root, inside the test container (Docker required):
 make shared-test    # Jasmine under c8, coverage thresholds enforced
 make shared-lint
 make shared-check   # lint, then test
+make shared-duplication   # JSCPD duplication report (informational)
 ```
 
 Alternatively, inside `shared/` on the host, with Node 22.13+ and Yarn:
@@ -55,7 +56,12 @@ Alternatively, inside `shared/` on the host, with Node 22.13+ and Yarn:
 yarn install
 yarn lint
 yarn test   # Jasmine under c8, coverage thresholds enforced
+yarn duplication   # JSCPD duplication report (informational)
 ```
+
+The duplication report (configured in `.jscpd.json`, covering `lib/` only) is
+informational only: it is not part of `shared-check`, and reported duplication
+does not fail CI.
 
 The spec runner does not set `ARCANUM_STRICT_CONFIG_KEYS`; the strict-keys
 guard is covered by explicit specs instead.

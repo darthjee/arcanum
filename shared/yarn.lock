@@ -553,6 +553,48 @@ jasmine@7.0.0:
     glob "^10.2.2 || ^11.0.3 || ^12.0.0 || ^13.0.0"
     jasmine-core "~7.0.0"
 
+jscpd-darwin-arm64@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-darwin-arm64/-/jscpd-darwin-arm64-5.0.15.tgz#c0d2769ada90d1237fdb0282426b87e27126b9ce"
+  integrity sha512-7UIRxKkvqN7bVIl2nXYsTOs7a2M6Y1Ll58KehquQbI6gUC3I7AAd/vz2HNWIdo+f5lJB0tiN1E9B/i6CUM4WHQ==
+
+jscpd-darwin-x64@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-darwin-x64/-/jscpd-darwin-x64-5.0.15.tgz#4b4b5076bd215a337d4c7808a5b430afa533d34a"
+  integrity sha512-ifknlGR2xW9yZ5BCeUBkBOrOFBAFMQmugpzFnx1y8/BDve0pyBLjxIOVnN/bqeqLDV+sd/zxkx5Gf/xD9UlRKA==
+
+jscpd-linux-arm64-gnu@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-linux-arm64-gnu/-/jscpd-linux-arm64-gnu-5.0.15.tgz#08e3e0efde0a51a57509eea7224ca53f56a1a79c"
+  integrity sha512-JrlE0Nk2NRt9EmGD+5ZjMI0il5t/zxj3uwcintnugJumRmbKy2ncr2MALJLeulUTHLT7uYMEveLK2b79DLtDAQ==
+
+jscpd-linux-x64-gnu@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-linux-x64-gnu/-/jscpd-linux-x64-gnu-5.0.15.tgz#c94bade9134a0a91150e1696138d6e14f0d9064a"
+  integrity sha512-Hb37UrME4X3tAyw4EYNTuSOeet0uq2UYwyeWUphdjTY8Z9GB4qzniDyCClvNjzAbz9EZ47LXHYvZSP6hlzhgIw==
+
+jscpd-linux-x64-musl@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-linux-x64-musl/-/jscpd-linux-x64-musl-5.0.15.tgz#86ac89bafdbef64b2381b07431fe2de62f01afeb"
+  integrity sha512-dFHCSfL+h3irvmkRCn8MojdA5R1NuUPswVUrr3vrCI+3v5VjBBrERWfq1rpnFdKOgK7T/4Fvkj4L04vnWPTRiQ==
+
+jscpd-windows-x64-msvc@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd-windows-x64-msvc/-/jscpd-windows-x64-msvc-5.0.15.tgz#817b2d4ac73bbe920cba2ddd831ef9c9cb0da6e4"
+  integrity sha512-OJ5F5qePxS9EVyw5pdCOAAR7SRm02LJyCMAHXB5bSUfo4mOZrEKkhgO+EUHgK4p7Blpovw9acpgf1/R2o1Z4Ig==
+
+jscpd@5.0.15:
+  version "5.0.15"
+  resolved "https://registry.yarnpkg.com/jscpd/-/jscpd-5.0.15.tgz#85ec7ca0e7c10a795cd5b078a4d4ea2d82f2c92a"
+  integrity sha512-PJF3ALlPVJGiMoCtSHg6Ln3/dnRVd27sD/UTUv62MAS5I0jdhvqI0x0p8D1LP8xJ35GLTgHzCMSQvjoa/JNZkg==
+  optionalDependencies:
+    jscpd-darwin-arm64 "5.0.15"
+    jscpd-darwin-x64 "5.0.15"
+    jscpd-linux-arm64-gnu "5.0.15"
+    jscpd-linux-x64-gnu "5.0.15"
+    jscpd-linux-x64-musl "5.0.15"
+    jscpd-windows-x64-msvc "5.0.15"
+
 jsdoc-type-pratt-parser@~8.0.0:
   version "8.0.0"
   resolved "https://registry.yarnpkg.com/jsdoc-type-pratt-parser/-/jsdoc-type-pratt-parser-8.0.0.tgz#c64bdb1c1d95c788afa875edc4f03eebb69e0ee7"
