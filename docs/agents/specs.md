@@ -112,4 +112,4 @@ Rules:
 | Spec | Summary | Status |
 | --- | --- | --- |
 | [Shell Engine Removal](specs/shell-engine-removal.md) | Remove `engine.mode=shell` and every `*_shell.sh` implementation once every entrypoint has a native counterpart. | Proposed |
-| [Auto-fix-all autonomous pipeline](specs/auto-fix-all-autonomous-pipeline/specs.md) | `auto-fix-all` runs enhance, discuss, plan and implement autonomously across a queue of issues, writing genuine blockers back onto the issue and moving on. | Drafting |
+| [Auto-fix-all autonomous pipeline](specs/auto-fix-all-autonomous-pipeline/specs.md) | `auto-fix-all` runs enhance, discuss, plan and implement autonomously across a queue of issues, writing genuine blockers back onto the issue and moving on. | Implementing |
