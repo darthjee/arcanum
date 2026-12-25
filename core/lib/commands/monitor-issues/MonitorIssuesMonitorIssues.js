@@ -6,11 +6,13 @@ import GithubToken from '../../utils/github/GithubToken.js';
 import IssueClient from '../../utils/github/IssueClient.js';
 import IssueStateService from '../../services/IssueStateService.js';
 import MonitorIssuesRewriteQueue from './MonitorIssuesRewriteQueue.js';
-import Tags from '../../utils/issue/Tags.js';
+import Tags, { TAG_TO_LABEL } from '../../utils/issue/Tags.js';
 
 const DEFAULT_POLL_INTERVAL_MS = 5000;
 const EPOCH = '1970-01-01T00:00:00Z';
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
+// Tags blocking the rewrite-queue push, in the order they are reported.
+const REWRITE_BLOCKING_TAGS = ['enqueued', 'needs_input', 'ready_for_work'];
 
 /**
  * @param {number} ms - how long to sleep, in milliseconds.
@@ -40,10 +42,14 @@ function formatTimestamp(date) {
  * actionable tags in-process — `created` to the rewrite queue
  * (`MonitorIssuesRewriteQueue#push`), `ready_for_work` to the auto-fix
  * queue (`AutoFixAllQueue#push`, which also marks it enqueued),
- * `question` log-only. An Epic (`epic` tag) is skipped before dispatch
+ * `question` log-only. The `created` push is skipped
+ * (`Skipping rewrite of #<id>: <label>`) for an issue labelled `Enqueued`,
+ * `Needs Input` or `Ready for Work`, so a rewrite cannot overwrite the body
+ * of a queued, flagged or about-to-be-queued issue; the skip counts as a
+ * successful dispatch. An Epic (`epic` tag) is skipped before dispatch
  * (`Skipping #<id>: Epic`, nothing pushed) but its state is still
- * recorded, so it is not reconsidered until updated again. The issue's `updated_at`/`tags` state is only
- * recorded when every dispatch succeeded, so a failed dispatch is
+ * recorded, so it is not reconsidered until updated again. The issue's
+ * `updated_at`/`tags` state is only recorded when every dispatch succeeded, so a failed dispatch is
  * retried on the next poll. Runs until killed; `SIGINT`/`SIGTERM`
  * remove `.claude/state/issue-monitor.lock` and exit 130/143, matching
  * the shell's `trap _release_lock EXIT`.
@@ -223,7 +229,7 @@ class MonitorIssuesMonitorIssues {
     let ok = true;
 
     for (const tag of Tags.actionableTags(labels)) {
-      if (!await this._dispatch(id, tag)) {
+      if (!await this._dispatch(id, tag, tags)) {
         ok = false;
       }
     }
@@ -235,9 +241,10 @@ class MonitorIssuesMonitorIssues {
    * Dispatches one actionable tag.
    * @param {string} id - the issue id.
    * @param {string} tag - one of `Tags.actionableTags`' values.
+   * @param {string[]} tags - all of the issue's canonical tags.
    * @returns {Promise<boolean>} `false` when the dispatch failed.
    */
-  async _dispatch(id, tag) {
+  async _dispatch(id, tag, tags) {
     if (tag === 'question') {
       this._log(`Issue #${id} has actionable tag 'question' — needs an answer from the agent`);
 
@@ -245,12 +252,7 @@ class MonitorIssuesMonitorIssues {
     }
 
     if (tag === 'created') {
-      this._log(`Issue #${id} has actionable tag 'created' — pushing to rewrite queue`);
-
-      return this._attempt(
-        async () => this._stdout.write(await this._rewriteQueue.push(id)),
-        `ERROR: failed to push #${id} to the rewrite queue`
-      );
+      return this._dispatchRewrite(id, tags);
     }
 
     this._log(`Issue #${id} has actionable tag 'ready_for_work' — pushing to auto-fix-all queue`);
@@ -258,6 +260,30 @@ class MonitorIssuesMonitorIssues {
     return this._attempt(
       () => this._autoFixQueue.push(id),
       `ERROR: failed to push #${id} to the queue`
+    );
+  }
+
+  /**
+   * Pushes the issue to the rewrite queue, unless one of its tags blocks
+   * the rewrite: the skip is logged and counts as success.
+   * @param {string} id - the issue id.
+   * @param {string[]} tags - all of the issue's canonical tags.
+   * @returns {Promise<boolean>} `false` when the push failed.
+   */
+  async _dispatchRewrite(id, tags) {
+    const blocker = REWRITE_BLOCKING_TAGS.find((blocking) => tags.includes(blocking));
+
+    if (blocker) {
+      this._log(`Skipping rewrite of #${id}: ${TAG_TO_LABEL[blocker]}`);
+
+      return true;
+    }
+
+    this._log(`Issue #${id} has actionable tag 'created' — pushing to rewrite queue`);
+
+    return this._attempt(
+      async () => this._stdout.write(await this._rewriteQueue.push(id)),
+      `ERROR: failed to push #${id} to the rewrite queue`
     );
   }
 

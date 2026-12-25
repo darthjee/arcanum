@@ -218,7 +218,7 @@ describe('auto-fix-all engine_dispatch routing (via the real shims)', () => {
             expect(result).toEqual({
               stdout: `${noBlockers}${line}Added tag 'enqueued' to issue #7 on ${REPO_REF}\n` +
                 'Tag \'ready_for_work\' not present on issue #7 — nothing to do.\n' +
-                'Tag \'created\' not present on issue #7 — nothing to do.\n',
+                'Tag \'needs_input\' not present on issue #7 — nothing to do.\n',
               stderr: '',
               code: 0
             });

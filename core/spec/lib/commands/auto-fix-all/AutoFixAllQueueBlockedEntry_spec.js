@@ -70,6 +70,17 @@ describe('AutoFixAllQueue (blocked-by entry check)', () => {
     describe(`#${op} (shared cases)`, () => {
       const fetchFn = () => fakeFetch();
 
+      it('removes Needs Input from written ids only, so a refused id keeps it', async () => {
+        const fetch = fakeFetch({ existingLabels: ['Needs Input'] });
+        const queue = createAutoFixAllQueue(dir, { fetchFn: fetch, blockerReaderFactory: readers({ 2: [api(9, 'open')] }) });
+
+        await captureStdout(() => queue[op]('1', '2'));
+
+        const removed = fetch.calls.allArgs().filter(([, options]) => options.method === 'DELETE').map(([url]) => url);
+
+        expect(removed).toEqual([`https://api.github.com/repos/${REPO}/issues/1/labels/Needs%20Input`]);
+      });
+
       it('accepts a blocker that is earlier in the same call', async () => {
         const queue = createAutoFixAllQueue(dir, { blockerReaderFactory: readers({ 2: [api(1, 'open')] }) });
 
