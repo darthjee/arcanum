@@ -5,7 +5,7 @@ Issue: [1028-auto-fix-all-autonomous-pipeline-auto-enhance-issue-skill.md](../..
 ## Overview
 Add the `auto-enhance-issue` skill: an autonomous version of `enhance-issue` that resolves every topic by fixed rules and ends with `OUTCOME=done` or `OUTCOME=needs-input`. A new native command supplies the comments of trusted authors.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 

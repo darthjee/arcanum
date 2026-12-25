@@ -6,7 +6,7 @@ Main plan: [plan.md](plan.md)
 
 Call `arcanum/_lib/trusted_comments.sh <repo_path> <id>`; it prints `COMMENT=<json>` lines (`author`, `association`, `createdAt`, `body`), then `COMMENTS=<n>` and `IGNORED=<n>`, and exits 1 on failure. Read comments only through it.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 
