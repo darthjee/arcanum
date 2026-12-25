@@ -1,0 +1,111 @@
+# Release runbook
+
+How to release arcanum with `scripts/release.sh`, how to finish or abandon a release that stopped halfway, and how to release by hand. A release is a bare `X.Y.Z` tag on a commit of `main`. **Pushing that tag publishes**: CircleCI's `release` workflow builds and publishes the release (see [Install & Release Pipeline](architecture/install-and-release.md)).
+
+## Normal use
+
+```bash
+scripts/release.sh --patch            # or --minor, --major, or an explicit X.Y.Z
+scripts/release.sh --patch --dry-run  # local release branch only: no push, no PR
+scripts/release.sh --help
+```
+
+It needs `git`, `gh` (authenticated), `jq` and the usual shell tools, including `tac` (GNU coreutils on macOS), a clean tree, and a current version already tagged with commits on top of it. In order, it:
+
+1. creates `release/<version>` from `origin/main`, runs `scripts/bump-version.sh`, commits, pushes and returns to the starting branch;
+2. opens the pull request and waits until it is mergeable and green;
+3. **asks before the squash merge**, then checks the pull request and `origin/main` again and merges;
+4. waits for CI on the merge commit in `main`;
+5. **asks before the tag**, then creates an annotated tag on the merge commit and pushes it.
+
+It does not wait for the `release` workflow the tag starts: watch it in CircleCI. No branch is deleted.
+
+Green means the `test` check run passed and nothing else failed or is pending, on two polls in a row. Codacy checks are ignored. `RELEASE_POLL_INTERVAL` (default 30) and `RELEASE_POLL_TIMEOUT` (default 1800) are in seconds; each of the two CI waits gets the full timeout.
+
+`--dry-run` leaves the local branch behind; delete it with `git branch -D release/<version>`.
+
+### Confirmations
+
+Each prompt reads one line from stdin. Only `y` or `yes` (any case) continues; anything else, an empty line or the end of input is no, and the script exits `1`. So a run with no input and no `--yes` stops at the merge prompt.
+
+`--yes` skips **both** prompts, **including the one before the tag, so the release is published without any further question**.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The tag is pushed (or was already on the merge commit), or the dry run succeeded |
+| `1` | General error, failed precondition, declined confirmation, or a refusal or failure while tagging |
+| `2` | Bad arguments |
+| `3` | CI failed, on the pull request or on `main` |
+| `4` | The pull request has conflicts |
+| `5` | Cannot merge (pull request closed or changed, `main` moved, merge not confirmed by GitHub) or a timeout |
+
+## Interrupted releases
+
+The script **cannot resume** a release: once the branch or the pull request exists, the preflight refuses to start again. Finish it by hand or abandon it. The failure message prints the pull request, the merge commit (when there is one) and the commands.
+
+In the commands below, `V` is the version.
+
+### Branch created, no pull request
+
+The bump, the push or `gh pr create` failed.
+
+- **Finish:** push the branch if needed (`git push -u origin release/V`), open the pull request (`gh pr create --base main --head release/V --title "Bump version to V"`) and continue as for an open one. Do this only if the bump commit is complete.
+- **Abandon:** `git switch main`, then `git branch -D release/V` and, if it was pushed, `git push origin --delete release/V`. A failed bump may leave changes in the tree; discard them first.
+
+### Pull request open
+
+- **Finish:** once CI is green, check that `main` has not moved since the branch was created (`git fetch origin && git rev-parse release/V^ origin/main` prints the same commit twice). Then `gh pr merge <url> --squash --match-head-commit <head sha>` and continue with [Merged, not tagged](#merged-not-tagged).
+- **Abandon:** `gh pr close <url>`, `git push origin --delete release/V` and `git branch -D release/V`, then run the script again.
+
+If `main` moved, abandon: the new commits were not part of the bump (a migration added to `next/`, for instance, would not be rolled into the version).
+
+If it is unclear whether the merge happened, check with `gh pr view <url> --json state,mergeCommit`.
+
+### Merged, not tagged
+
+`main` holds version `V` with no tag, and the script refuses new releases until it is tagged.
+
+- **Finish:** wait for CI on the merge commit (`https://github.com/darthjee/arcanum/commit/<merge sha>`), then [tag it](#tag-and-push). If the script reported that `main` moved during the merge, first review what the merge commit contains.
+- **Abandon:** do not rewrite `main`. Fix the problem with a new pull request and tag `V` on a commit of `main` that holds `arcanum.version` `V`, or raise the version with a manual release.
+
+### Tag created, not pushed
+
+The push was rejected or interrupted. Check the local tag is on the merge commit (`git rev-parse V^{commit}`), then `git push --no-follow-tags origin refs/tags/V`. To abandon before the push, `git tag -d V`; the release is then [merged, not tagged](#merged-not-tagged).
+
+A tag that exists on another commit stops the script. Never move or force-push a tag on origin: find out where it came from, and release a new version if it was already published.
+
+### After the tag
+
+A failing `release` workflow is handled in CircleCI, not by the script or a new tag: see [Failure and recovery](architecture/install-and-release.md#failure-and-recovery) and [Release gate](architecture/install-and-release.md#release-gate).
+
+## Manual release
+
+From a clean tree, with `V` the new version:
+
+```bash
+git fetch origin
+git switch -c release/V --no-track origin/main
+scripts/bump-version.sh V
+git add -A
+git commit -m "Bump version to V"
+git push -u origin release/V
+gh pr create --base main --head release/V --title "Bump version to V" --body "Release V."
+gh pr checks <url> --watch
+gh pr merge <url> --squash --match-head-commit "$(git rev-parse release/V)"
+```
+
+Then take the merge commit from `gh pr view <url> --json mergeCommit`, wait for CI on it in `main` (`https://github.com/darthjee/arcanum/commit/<merge sha>`), and tag it.
+
+### Tag and push
+
+Tag the merge commit by its SHA, never `HEAD`:
+
+```bash
+git fetch origin
+git show <merge sha>:arcanum.version   # must print V
+git tag -a -m V V <merge sha>
+git push --no-follow-tags origin refs/tags/V
+git ls-remote origin 'refs/tags/V^{}'  # must show <merge sha>
+```
