@@ -6,9 +6,9 @@
 # untrusted data and is never evaluated. Meant to be sourced, not run.
 #
 # Globals read:  REPO_SLUG (release.sh), SHA_REGEX (args.sh), VERSION
-#                (preflight.sh), RELEASE_BRANCH, HEAD_SHA, BASE_SHA
-#                (branch.sh), PR_URL, PR_HEAD, PR_STATE, PR_MERGEABLE,
-#                PR_CHECKS, POLL_INTERVAL, POLL_TIMEOUT (pr.sh)
+#                (preflight.sh), RELEASE_BRANCH, HEAD_SHA, BASE_SHA (branch.sh
+#                or resume.sh), PR_URL (pr.sh or resume.sh), PR_HEAD, PR_STATE,
+#                PR_MERGEABLE, PR_CHECKS, POLL_INTERVAL, POLL_TIMEOUT (pr.sh)
 # Globals set:   MANUAL_HINT, MERGE_SHA
 # Functions used from other files:
 #   fail (args.sh), confirm (confirm.sh), classify_checks (checks.sh),
@@ -41,7 +41,7 @@ HINT
 
 # The hint for an open, unmerged pull request.
 set_open_pr_hint() {
-  MANUAL_HINT="The script cannot resume this release. To finish by hand, once CI is green:
+  MANUAL_HINT="To resume, run the script again with ${VERSION}. To finish by hand instead, once CI is green:
   gh pr merge ${PR_URL} -R ${REPO_SLUG} --squash --match-head-commit ${HEAD_SHA}
 Then wait for CI on main to pass and tag the merge commit:
 $(tag_commands '<merge commit>')
@@ -50,10 +50,11 @@ $(abandon_hint)"
 
 # The hint for when the merge was asked for but not confirmed.
 set_unknown_merge_hint() {
-  MANUAL_HINT="The script cannot resume this release. Check whether the pull request was merged.
-If it was, wait for CI on main to pass and tag its merge commit:
+  MANUAL_HINT="Check whether the pull request was merged.
+If it was, the script cannot resume this release: wait for CI on main to pass and tag its merge commit:
 $(tag_commands '<merge commit>')
-If it was not, merge it by hand or close it and delete the branch ${RELEASE_BRANCH}."
+If it was not, run the script again with ${VERSION} to resume, or merge it by hand
+or close it and delete the branch ${RELEASE_BRANCH}."
 }
 
 # The hint for everything that fails once MERGE_SHA is merged.

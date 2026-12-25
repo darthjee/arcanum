@@ -6,7 +6,7 @@
 # Meant to be sourced, not run.
 #
 # Globals read:  REPO_SLUG (release.sh), VERSION (preflight.sh), RELEASE_BRANCH,
-#                HEAD_SHA (branch.sh), RELEASE_POLL_INTERVAL and
+#                HEAD_SHA (branch.sh or resume.sh), RELEASE_POLL_INTERVAL and
 #                RELEASE_POLL_TIMEOUT (environment, optional)
 # Globals set:   POLL_INTERVAL, POLL_TIMEOUT, PR_URL, PR_HEAD, PR_STATE,
 #                PR_MERGEABLE, PR_CHECKS

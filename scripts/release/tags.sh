@@ -4,8 +4,8 @@
 # force-pushed. Everything read from the remote is untrusted data and is never
 # evaluated. Meant to be sourced, not run.
 #
-# Globals read:  VERSION (preflight.sh), BASE_SHA (branch.sh), MERGE_SHA
-#                (merge.sh), SHA_REGEX (args.sh)
+# Globals read:  VERSION (preflight.sh), BASE_SHA (branch.sh or
+#                resume.sh), MERGE_SHA (merge.sh), SHA_REGEX (args.sh)
 # Globals set:   REMOTE_TAG_SHA
 # Functions used from other files:
 #   fail (args.sh), confirm (confirm.sh)
