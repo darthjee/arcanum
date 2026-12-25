@@ -97,6 +97,7 @@ DEFAULT_LABEL_PAIRS=(
   "Spec Split:1a9aa6"
   "Spec Implementation:5fc4cf"
   "Spec Fold:a5e3e9"
+  "Needs Input:d93f0b"
 )
 
 label_config_validate_pair() {

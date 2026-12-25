@@ -5,7 +5,7 @@ import path from 'node:path';
 export const DEFAULT_LABEL_CONFIG_PATH = '.claude/state/init-claude-config.json';
 
 /**
- * The 28 default `<name>:<color>` pairs, in
+ * The 29 default `<name>:<color>` pairs, in
  * `init-claude/scripts/lib/label_config.sh`'s order.
  */
 export const DEFAULT_LABEL_PAIRS = Object.freeze([
@@ -36,7 +36,8 @@ export const DEFAULT_LABEL_PAIRS = Object.freeze([
   'Spec Enhancement:0e7c86',
   'Spec Split:1a9aa6',
   'Spec Implementation:5fc4cf',
-  'Spec Fold:a5e3e9'
+  'Spec Fold:a5e3e9',
+  'Needs Input:d93f0b'
 ]);
 
 const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;

@@ -27,7 +27,8 @@ export const LABEL_TO_TAG = {
   Planning: 'planning',
   Split: 'split',
   Spawned: 'spawned',
-  Epic: 'epic'
+  Epic: 'epic',
+  'Needs Input': 'needs_input'
 };
 
 /**

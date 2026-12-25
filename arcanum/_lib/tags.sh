@@ -35,6 +35,7 @@ _LIB_TAGS_LOADED=1
 #   split           Split
 #   spawned         Spawned
 #   epic            Epic
+#   needs_input     Needs Input
 
 # _tag_label_for <canonical_tag>
 #   Echoes the GitHub label name for <canonical_tag>, or nothing if
@@ -58,6 +59,7 @@ _tag_label_for() {
     split)          echo "Split" ;;
     spawned)        echo "Spawned" ;;
     epic)           echo "Epic" ;;
+    needs_input)    echo "Needs Input" ;;
   esac
 }
 
@@ -83,6 +85,7 @@ _tag_for_label() {
     Split)    echo "split" ;;
     Spawned)  echo "spawned" ;;
     Epic)     echo "epic" ;;
+    "Needs Input") echo "needs_input" ;;
   esac
 }
 
