@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Release arcanum: from origin/main to a merged release pull request.
+# Release arcanum: from origin/main to a green merge commit on main.
 # Usage: release.sh <X.Y.Z | --patch | --minor | --major> [--yes] [--dry-run] [--help]
 #
 # Creates release/<version> from origin/main, runs that branch's
 # scripts/bump-version.sh, commits, pushes, returns to the starting ref, opens
-# the PR, polls it until green and squash merges it after a confirmation
-# (--dry-run stops after the local commit). See `release.sh --help` for the
+# the PR, polls it until green, squash merges it after a confirmation and waits
+# for CI on the merge commit (--dry-run stops after the local commit). See `release.sh --help` for the
 # arguments and exit codes.
 #
 # The parts are in scripts/release/. They are all sourced before the first
@@ -34,6 +34,8 @@ source "${SCRIPT_DIR}/release/pr.sh"
 source "${SCRIPT_DIR}/release/confirm.sh"
 # shellcheck source=scripts/release/merge.sh
 source "${SCRIPT_DIR}/release/merge.sh"
+# shellcheck source=scripts/release/main_ci.sh
+source "${SCRIPT_DIR}/release/main_ci.sh"
 
 main() {
   parse_args "$@"
@@ -51,8 +53,9 @@ main() {
   set_open_pr_hint
   wait_for_green
   merge_release_pr
+  wait_for_main_ci
 
-  echo "Wait for CI on main, then tag ${MERGE_SHA} by hand."
+  echo "CI on main is green: tag ${MERGE_SHA} by hand."
 }
 
 { main "$@"; exit; }
