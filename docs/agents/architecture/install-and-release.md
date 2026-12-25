@@ -15,6 +15,8 @@ After the zip is uploaded, the same `release` workflow also publishes the multi-
 
 ## Release gate
 
+The tag is normally created by `scripts/release.sh`; see the [Release runbook](../release-runbook.md) for its use, interrupted releases and the manual release.
+
 Nothing is published unless the tagged commit passes the checks. The `release` workflow first runs every check job of the `test` workflow on the tag: `test`, `checks`, `mod-checks`, `cli`, `cli-node-floor`, `shared`, `shared-node-floor`, `shell-tests` and `runtime-image`. `build-and-release` requires all of them, and `publish-image` and `publish-cli` require `build-and-release`. All jobs of the workflow share the same filters (bare `X.Y.Z` tags only, no branches).
 
 `coverage-final` is left out, and on a tag `test` and `shared` skip their Codacy partial upload (`CIRCLE_TAG` is set), so a release pipeline reports no coverage.

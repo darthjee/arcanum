@@ -5,9 +5,9 @@
 # commit, push and return to the starting ref. Never force-pushes and never
 # deletes a branch. Meant to be sourced, not run.
 #
-# Globals read:  REPO_ROOT (release.sh), VERSION (preflight.sh), DRY_RUN
-#                (args.sh)
-# Globals set:   START_BRANCH, START_SHA, RELEASE_BRANCH, HEAD_SHA
+# Globals read:  REPO_ROOT (release.sh), VERSION (preflight.sh), DRY_RUN,
+#                SHA_REGEX (args.sh)
+# Globals set:   START_BRANCH, START_SHA, RELEASE_BRANCH, BASE_SHA, HEAD_SHA
 # Functions used from other files:
 #   fail (args.sh), release_branch_name (summary.sh)
 
@@ -53,7 +53,9 @@ commit_bump() {
 create_release_branch() {
   record_start_ref
   RELEASE_BRANCH="$(release_branch_name "$VERSION")"
-  git switch --quiet -c "$RELEASE_BRANCH" --no-track origin/main \
+  BASE_SHA="$(git rev-parse origin/main)" || fail 1 "could not read origin/main."
+  [[ "$BASE_SHA" =~ $SHA_REGEX ]] || fail 1 "origin/main is not a commit: ${BASE_SHA}"
+  git switch --quiet -c "$RELEASE_BRANCH" --no-track "$BASE_SHA" \
     || fail_in_place "could not create ${RELEASE_BRANCH}."
   commit_bump
 

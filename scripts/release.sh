@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Release arcanum, up to a green pull request.
+# Release arcanum: from origin/main to a pushed release tag.
 # Usage: release.sh <X.Y.Z | --patch | --minor | --major> [--yes] [--dry-run] [--help]
 #
 # Creates release/<version> from origin/main, runs that branch's
 # scripts/bump-version.sh, commits, pushes, returns to the starting ref, opens
-# the PR and polls it until green (--dry-run stops after the local commit).
-# Merging and tagging are done by hand. See `release.sh --help` for the
-# arguments and exit codes.
+# the PR, polls it until green, squash merges it after a confirmation, waits
+# for CI on the merge commit and, after a second confirmation, pushes the tag,
+# which publishes (--dry-run stops after the local commit). --yes skips both
+# confirmations. See `release.sh --help` for the arguments and exit codes, and
+# docs/agents/release-runbook.md to finish an interrupted release.
 #
 # The parts are in scripts/release/. They are all sourced before the first
 # checkout, and the last line makes bash read nothing more from this file, so
@@ -30,6 +32,14 @@ source "${SCRIPT_DIR}/release/branch.sh"
 source "${SCRIPT_DIR}/release/checks.sh"
 # shellcheck source=scripts/release/pr.sh
 source "${SCRIPT_DIR}/release/pr.sh"
+# shellcheck source=scripts/release/confirm.sh
+source "${SCRIPT_DIR}/release/confirm.sh"
+# shellcheck source=scripts/release/merge.sh
+source "${SCRIPT_DIR}/release/merge.sh"
+# shellcheck source=scripts/release/main_ci.sh
+source "${SCRIPT_DIR}/release/main_ci.sh"
+# shellcheck source=scripts/release/tags.sh
+source "${SCRIPT_DIR}/release/tags.sh"
 
 main() {
   parse_args "$@"
@@ -44,10 +54,11 @@ main() {
   [[ "$DRY_RUN" -eq 0 ]] || return 0
 
   open_pr
+  set_open_pr_hint
   wait_for_green
-
-  echo "The release pull request is green: ${PR_URL}"
-  echo "Merging it and tagging ${VERSION} are done by hand."
+  merge_release_pr
+  wait_for_main_ci
+  tag_release
 }
 
 { main "$@"; exit; }
