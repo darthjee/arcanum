@@ -14,5 +14,5 @@ Relies on: [where the question is written](../../../specs/auto-fix-all-autonomou
 ## Files to Change
 - `core/lib/utils/issue/FenceScanner.js` — new shared fence helper.
 - `core/lib/utils/spec-hub/SpecHubPointer.js` — use the helper.
-- `core/lib/utils/issue/BlockingQuestions.js` — section parse, merge, render and resume transforms (split into more files if it grows).
+- `core/lib/utils/issue/BlockingQuestions.js` — parse, merge, render and resume transforms (split into more files if it grows).
 - `core/spec/lib/utils/issue/` — specs for both.
