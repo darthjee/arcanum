@@ -8,8 +8,8 @@ A collection of Claude Code skills — reusable slash commands that extend Claud
 
 ![arcanum](https://raw.githubusercontent.com/darthjee/arcanum/master/arcanum.png)
 
-**Current Version:** [2.7.0](https://github.com/darthjee/arcanum/releases/tag/2.7.0)
-**Next Release:** [2.7.1](https://github.com/darthjee/arcanum/compare/2.7.0...main)
+**Current Version:** [2.7.1](https://github.com/darthjee/arcanum/releases/tag/2.7.1)
+**Next Release:** [2.7.2](https://github.com/darthjee/arcanum/compare/2.7.1...main)
 
 ## What are skills?
 
