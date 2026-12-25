@@ -12,8 +12,8 @@ import { REPO_ROOT, runCommand } from '../support/utils/runCommand.js';
 // git repo whose `origin` is github.com-shaped, with the fake `gh` first
 // on `PATH` recording every invocation — no network.
 
-const SCRIPT_REPO = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.7.1/001.sh');
-const SCRIPT_LOCAL = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.7.1/002.sh');
+const SCRIPT_REPO = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.sh');
+const SCRIPT_LOCAL = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/002.sh');
 const REPO_REF = 'darthjee/arcanum-github-fixture';
 const CONFIG = '.claude/state/init-claude-config.json';
 const LABEL = { name: 'Needs Input', color: 'd93f0b' };
