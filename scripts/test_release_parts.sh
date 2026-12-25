@@ -50,13 +50,14 @@ done
 usage_output="$( (parse_args --help) )"
 assert_eq "--help exit code" "0" "$?"
 case "$usage_output" in
-  *"stops at a green PR"*) ;;
-  *) assert_eq "--help says where it stops" "stops at a green PR" "$usage_output" ;;
+  *"INCLUDING the one before the tag"*) ;;
+  *) assert_eq "--help says --yes publishes" "INCLUDING the one before the tag" "$usage_output" ;;
 esac
 
 assert_eq "fail exit code" "exit 4" "$( (fail 4 boom) 2>/dev/null || echo "exit $?")"
 assert_eq "fail without PR" "Error: boom" "$( (fail 1 boom) 2>&1)"
 assert_eq "fail with PR" $'Error: boom\nPull request: URL' "$( (PR_URL=URL; fail 1 boom) 2>&1)"
+assert_eq "fail with hint" $'Error: boom\nHINT' "$( (MANUAL_HINT=HINT; fail 1 boom) 2>&1)"
 
 assert_eq "branch name" "release/1.2.3" "$(release_branch_name 1.2.3)"
 assert_eq "parses branch" "10.0.3" "$(parse_release_branch release/10.0.3)"
