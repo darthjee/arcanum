@@ -247,7 +247,7 @@ The outermost skill passes each nested block to its own `finish_report.sh` call 
 
 `discuss-issue` goes further: a nested `auto-plan-issue` block with `FINISH_STATUS=failed` or `declined` makes `discuss-issue` report its own `failed` status, and it never merges such a block.
 
-`auto-fix-all` is the exception: it is out of scope and keeps reporting `OUTCOME=...` to its coordinator. It still passes `NESTED=true`, so its nested runs stay silent. It never relays or merges their blocks; it only reads them, e.g. `FINISH_STATUS=failed` becomes `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` (or `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"` when the nested `auto-plan-issue` summary starts with `spec not ready:` or `spec scope divergence:`), and `FINISH_PR` gives it the PR number opened by `auto-fix-issue`.
+`auto-fix-all` is the exception: it is out of scope and keeps reporting `OUTCOME=...` to its coordinator. It still passes `NESTED=true`, so its nested runs stay silent. This includes the `auto-enhance-issue` and `auto-discuss-issue` runs it spawns before the per-issue pipeline (`auto-fix-all/steps/run_stages.md`), of which it reads only the `OUTCOME=` and `QUESTION=` lines. It never relays or merges their blocks; it only reads them, e.g. `FINISH_STATUS=failed` becomes `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` (or `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"` when the nested `auto-plan-issue` summary starts with `spec not ready:` or `spec scope divergence:`), and `FINISH_PR` gives it the PR number opened by `auto-fix-issue`.
 
 ## Next-step map
 
