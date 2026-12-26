@@ -16,16 +16,25 @@ An open PR wins over every label. See [Open-PR detection](open-pr-detection.md).
 
 ## Stage precedence
 
+The order, first match wins, is: open PR, `Ready`, `Refined`, `Created`, otherwise `enhance`.
+
 - The stage labels, furthest first, are `Ready`, `Refined` and `Created`.
 - When an issue carries several stage labels, the furthest stage wins: `Created` added again on a `Ready` issue still means `Ready`.
 - With none of them the phase is `enhance`, so `Idea`, `Writting` and `Enhancing` need no rule of their own.
+- A transient or status label never lowers or raises the phase.
+- The stage label names come from `TAG_TO_LABEL` in `core/lib/utils/issue/Tags.js`, not from new string literals.
+
+Examples:
+
+- `Created` with `Enhancing` (an interrupted re-enhancement) is `discuss`.
+- `Refined` with `Needs Input` is `plan`.
 
 ## Ignored labels
 
-Every other label is ignored, including:
+Every label except `Ready`, `Refined` and `Created` is ignored, whether or not it is listed here. The list is illustrative:
 
 - `Ready for Work`, `Enqueued`, `Needs Input`, `Fetched`, `Working`, `Planning`
-- `Split`, `Epic`, `Spawned`, `Question`, `shipit`
+- `Split`, `Epic`, `Spawned`, `Question`, `shipit`, `auto-shipit`, `Automated`
 - `PR`
 - The spec type labels
 
