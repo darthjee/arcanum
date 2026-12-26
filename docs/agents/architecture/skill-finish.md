@@ -16,6 +16,7 @@ Every in-scope issue skill ends the same way:
 | `arcanum-create-issue` | interactive |
 | `auto-new-issue` | auto |
 | `auto-enhance-issue` | auto |
+| `auto-discuss-issue` | auto |
 | `auto-plan-issue` | auto |
 | `auto-fix-issue` | auto |
 | `auto-rewrite-issue` | auto |
@@ -260,6 +261,7 @@ The outermost skill passes each nested block to its own `finish_report.sh` call 
 | `auto-new-issue` | `/auto-plan-issue <id>` | `Next:` | - |
 | `auto-plan-issue` | `/loop /auto-resolve-issue <id>` | `Next:` (top level may chain, see below) | `next_step.auto.auto-plan-issue` |
 | `auto-enhance-issue` | none | - | - |
+| `auto-discuss-issue` | none | - | - |
 | `auto-fix-issue` | `/auto-monitor-issue-pr <id>` | `Next:` | - |
 | `auto-rewrite-issue` | `/discuss-issue <id>`, one per rewritten issue | `Next:` | - |
 | `auto-resolve-issue` | none | - | - |

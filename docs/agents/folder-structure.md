@@ -13,6 +13,7 @@
 | `arcanum-split-issue/` | Skill `/arcanum-split-issue` — breaks a broad issue into several sub-issues through interactive dialogue, generates one local file per sub-issue, then publishes each one as a real GitHub issue, linked to the parent issue via GitHub's native sub-issue relationship. |
 | `new-issue/` | Skill `/new-issue` — creates a new issue file. |
 | `enhance-issue/` | Skill `/enhance-issue` — helps the user mature a still-vague issue idea (tag `Idea`/`Writting`) through dialogue guided by a checklist of concerns, before publishing it as `Created`. |
+| `auto-discuss-issue/` | Skill `/auto-discuss-issue` — autonomous version of `/discuss-issue`, owned by `skill-writer`: `SKILL.md` spawns the architect on `steps/run.md`, which reuses `discuss-issue`'s drafting steps and `auto-enhance-issue`'s decision rules, marks the issue `Refined` and ends with `OUTCOME=done` or `OUTCOME=needs-input`. No scripts of its own. |
 | `plan-issue/` | Skill `/plan-issue` — creates the implementation plan for an existing issue. |
 | `push-issue-to-queue/` | Skill `/push-issue-to-queue` — adds one or more issue ids to the end of `auto-fix-all`'s queue. |
 | `auto-rewrite-issue/` | Skill `/auto-rewrite-issue` — drains `monitor-issues`' rewrite queue, autonomously rewriting the body of each issue tagged `created` and removing the tag at the end. |
