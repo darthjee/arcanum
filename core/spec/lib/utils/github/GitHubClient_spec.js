@@ -9,6 +9,7 @@ import { newGitHubClient, REPO, TOKEN } from '../../../support/factories/githubC
 describe('GitHubClient (delegating facade)', () => {
   const delegations = [
     [GitHubPullRequestClient, 'getPr', ['issue-5']],
+    [GitHubPullRequestClient, 'findOpenPr', ['issue-5']],
     [GitHubPullRequestClient, 'getPrState', [7]],
     [GitHubPullRequestClient, 'getPrHeadSha', [7]],
     [GitHubPullRequestClient, 'getPrCommits', [7]],
