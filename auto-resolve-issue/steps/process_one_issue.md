@@ -38,9 +38,11 @@ or
 OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<comma-separated names>"
 ```
 
-You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, passing a spec failure on without asking anything, asking the user what to do about stuck or timed-out CI, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
+You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, deciding what to do about a closed PR, a blocked specialist dispatch and stuck or timed-out CI (`auto-resolve-issue` asks the user; `auto-fix-all` flags the issue `Needs Input` and moves on), passing a spec failure on without asking anything, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
 
 Your invocation prompt also carries `REPO_PATH` (the target project's root, resolved once by the coordinator before spawning you) — thread it through explicitly as the leading argument to every script call below that resolves the GitHub repo, and pass it along unchanged into every nested `steps/run.md` you read directly (never re-resolve it from `pwd`).
+
+Your invocation prompt may also carry `REFRESH_ISSUE=true`. It is off by default; when present, run [Refresh the issue file](#refresh-the-issue-file) between Steps 1 and 2.
 
 ## 1. Bootstrap the issue branch, merged up to date with main
 
@@ -52,8 +54,40 @@ scripts/checkout_from_main.sh "$REPO_PATH" <id>
 
 This fetches `origin`, then either reuses branch `issue-<id>` — merging `origin/main` into it (`--no-edit`) if it already exists locally or remotely, e.g. because `discuss-issue` already prepared it — or creates it fresh from `origin/main` if it doesn't exist at all. Every issue always starts from a branch merged up to date with `main`, without discarding planning/discussion work already committed to it. Parse `STATUS` from its output:
 
-- **`STATUS=ok`**: continue to Step 2 below.
-- **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [handle_comment.md](handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path the script printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction. If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level — do not continue to Step 2. Otherwise, continue to Step 2.
+- **`STATUS=ok`**: continue below.
+- **`STATUS=conflict`**: apply the same responsible-agent-selection approach as [handle_comment.md](handle_comment.md)'s "Choosing the responsible agent(s)" section, treating each conflicted path the script printed like a failed check-run name — dispatch the responsible specialist(s) (or resolve it yourself, as architect, if none seem responsible) to fix the conflict, then run `git -C "$REPO_PATH" add` on the resolved paths and `git -C "$REPO_PATH" commit` with no message argument (the merge-commit message `git merge --no-edit` already prepared is reused as-is) — never bare `git add`/`git commit`, which would operate against the Bash tool's ambient cwd instead of the target repo. No user interaction. If a dispatch is blocked (see [handle_comment.md](handle_comment.md)'s "Dispatching" → "If a dispatch is blocked"), stop immediately and report that same `OUTCOME=blocked AGENT=<agent-name> ACTION="<description>"` at the top level — do not continue any further. Otherwise, continue below.
+
+## Refresh the issue file
+
+Only with `REFRESH_ISSUE=true`; otherwise go straight to Step 2. It rewrites the issue file from the live issue body, so that a stale file on a reused branch never wins over it, and so that Step 2 finds `STATUS=existing` instead of restructuring the refined body on a fresh branch. An existing plan is kept.
+
+1. Remove every existing issue file for `<id>`, so a title change never leaves two:
+
+   ```bash
+   rm -f "$REPO_PATH"/docs/agents/issues/<id>-*.md "$REPO_PATH"/docs/agents/issues/<id>_*.md
+   ```
+
+2. Write the live body:
+
+   ```bash
+   ../../discuss-issue/scripts/github.sh fetch "$REPO_PATH" <id>
+   ```
+
+   It prints `FILE=<path>`. A non-zero exit, or a written body that is only `null`, is a failure. On failure, delete the `null` file if one was written and restore the removed tracked files (`git -C "$REPO_PATH" checkout HEAD -- <removed paths>`).
+3. Stage the change, including any removed file, and check for one:
+
+   ```bash
+   git -C "$REPO_PATH" add -A -- ':(glob)docs/agents/issues/<id>[-_]*.md'
+   git -C "$REPO_PATH" status --porcelain -- ':(glob)docs/agents/issues/<id>[-_]*.md'
+   ```
+
+   No output means the file is already current: skip the commit. Otherwise commit (never by hand):
+
+   ```bash
+   ../../auto-new-issue/scripts/commit_issue.sh "$REPO_PATH" <FILE> <id> "<your AI model name>" "<your AI model noreply email>"
+   ```
+
+A failed fetch or commit stops this issue immediately: report `OUTCOME=blocked AGENT=architect ACTION="<error>"` at the top level.
 
 ## 2. Create the issue file
 
