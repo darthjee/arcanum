@@ -5,7 +5,7 @@ Main plan: [plan.md](plan.md)
 ## Context
 `auto-fix-all` starts at planning and asks the user on a closed PR, a blocked dispatch and stuck CI. The autonomous enhance and discuss skills, the section writer, the label and queue handling are already merged.
 
-Spec: [Spec: Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Spec: Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 
