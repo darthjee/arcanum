@@ -9,6 +9,7 @@ One row per call site, across all skills, that mutates a GitHub issue tag/label 
 | arcanum-migrate | (SKILL.md) | `arcanum/migrations/ledger.sh` | - | - |
 | arcanum-migrate | (SKILL.md) | `arcanum-migrate/ledger.sh` | - | - |
 | arcanum-split-issue | 1 (fetch.md) | `arcanum-split-issue/scripts/github.sh` | planning | idea,writting,created |
+| auto-discuss-issue | (run.md) | `discuss-issue/scripts/github.sh` | refined | created,idea,writting |
 | auto-enhance-issue | (run.md) | `enhance-issue/scripts/github.sh` | enhancing | idea,writting |
 | auto-enhance-issue | (run.md) | `enhance-issue/scripts/github.sh` | created | idea,writting,enhancing |
 | auto-resolve-issue | 4 (process_one_issue.md) | `auto-fix-all/scripts/github.sh` | fetched | - |
