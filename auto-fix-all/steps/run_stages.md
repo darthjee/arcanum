@@ -72,5 +72,5 @@ Then parse `OUTCOME` from the report and continue with [Step 3](../SKILL.md#step
 
 ## Stage outcomes
 
-- A stage (enhance or discuss) ending `OUTCOME=needs-input` goes to the flag procedure with its `QUESTION=` lines. Do not run the later stages.
-- A denied stage dispatch, or a report with no `OUTCOME=` line, goes to the flag procedure with stage `dispatch-blocked`, and a question naming the stage.
+- A stage (enhance or discuss) ending `OUTCOME=needs-input` goes to the [flag procedure](flag_needs_input.md) with its `QUESTION=` lines. Do not run the later stages.
+- A denied stage dispatch, or a report with no `OUTCOME=` line, goes to the [flag procedure](flag_needs_input.md) with stage `dispatch-blocked`, and a question naming the stage.
