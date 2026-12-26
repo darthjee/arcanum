@@ -20,6 +20,8 @@ const HUB = 'docs/agents/specs/my-topic/specs.md';
 const POINTER = `**Spec hub:** [${HUB}](${HUB})`;
 const FLOW_A_TYPES = ['generation', 'enhancement', 'enhancement', 'implementation_split', 'fold'];
 const FLOW_B_TYPES = ['generation', 'enhancement', 'enhancement', 'implementation', 'implementation', 'fold'];
+const SPAN = '<!-- fold-issue -->the sub-issue of #999 labelled `Spec Fold`<!-- /fold-issue -->';
+const MARKED_BODY = `Body 1.\n\n- **Folded by:** ${SPAN}\n\nAfter the span.`;
 
 describe('ArcanumSplitIssueSpecFlowLink', () => {
   const fixture = splitIssueCommandFixture();
@@ -112,9 +114,11 @@ describe('ArcanumSplitIssueSpecFlowLink', () => {
    * split does.
    * @param {string} flow - the flow.
    * @param {string[]} types - each draft's type, in count order.
+   * @param {object} [options] - options.
+   * @param {string} [options.generationBody] - the generation draft's body.
    * @returns {Promise<void>} resolves once the set passes `check`.
    */
-  async function prepare(flow, types) {
+  async function prepare(flow, types, { generationBody } = {}) {
     const dir = path.join(fixture.repoPath, 'docs/agents/issues');
 
     await mkdir(dir, { recursive: true });
@@ -124,7 +128,9 @@ describe('ArcanumSplitIssueSpecFlowLink', () => {
     for (const [index, type] of types.entries()) {
       const name = `${ISSUE_ID}_${String(index + 1).padStart(2, '0')}_${type}.md`;
 
-      await writeFile(path.join(dir, name), `# Title ${index + 1}\n\nBody ${index + 1}.\n`);
+      const body = (type === 'generation' && generationBody) || `Body ${index + 1}.`;
+
+      await writeFile(path.join(dir, name), `# Title ${index + 1}\n\n${body}\n`);
       await draft('type', name, type);
     }
 
@@ -234,6 +240,64 @@ describe('ArcanumSplitIssueSpecFlowLink', () => {
         { blocked: 102, blocker: 101 },
         { blocked: 103, blocker: 102 }
       ]);
+    });
+  });
+
+  describe('fold number stamp', () => {
+    const stamped = (number) => `<!-- fold-issue -->#${number}<!-- /fold-issue -->`;
+
+    [['specs-first', FLOW_A_TYPES, 105], ['specs-inline', FLOW_B_TYPES, 106]].forEach(([flow, types, fold]) => {
+      it(`writes the fold number into the generation body only, in ${flow}`, async () => {
+        await prepare(flow, types, { generationBody: MARKED_BODY });
+
+        const pairs = await push();
+        const before = world.issues[0].body;
+
+        expect(before).toContain(SPAN);
+        expect((await link(...pairs)).code).toEqual(0);
+        expect(world.updates).toEqual([{ number: 101, body: before.replace(SPAN, stamped(fold)) }]);
+        expect(world.updates[0].body.split('\n')[0]).toEqual(POINTER);
+      });
+    });
+
+    it('does not update a body without markers', async () => {
+      await prepare('specs-first', FLOW_A_TYPES);
+
+      expect((await link(...await push())).code).toEqual(0);
+      expect(world.updates).toEqual([]);
+    });
+
+    it('makes no update on a re-run', async () => {
+      await prepare('specs-first', FLOW_A_TYPES, { generationBody: MARKED_BODY });
+
+      const pairs = await push();
+
+      await link(...pairs);
+      await prepare('specs-first', FLOW_A_TYPES);
+
+      expect((await link(...pairs)).code).toEqual(0);
+      expect(world.updates.length).toEqual(1);
+    });
+
+    it('keeps the manifest when the update fails, and a re-run finishes', async () => {
+      buildWorld({ failUpdateFor: [101] });
+      await prepare('specs-first', FLOW_A_TYPES, { generationBody: MARKED_BODY });
+
+      const pairs = await push();
+
+      expect(await link(...pairs)).toEqual({
+        stdout: 'STATUS=failed\nERROR=Error: could not update issue #101 on darthjee/arcanum\n', code: 1
+      });
+      expect(await manifest()).not.toBeNull();
+
+      world.failUpdateFor.length = 0;
+
+      expect(await link(...pairs)).toEqual({
+        stdout: 'FLOW=specs-first\nSTATUS=ok\nLABELED=5\nLINKED=6\n', code: 0
+      });
+      expect(world.updates.length).toEqual(1);
+      expect(world.updates[0].body).toContain(stamped(105));
+      expect(await manifest()).toBeNull();
     });
   });
 

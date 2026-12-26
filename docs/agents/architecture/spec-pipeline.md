@@ -476,6 +476,8 @@ Ordering is enforced by a real dependency mechanism respected at queue entry, no
 - **Flow A:** the enhancement issues are blocked as in Flow B; the implementation-split issue is blocked by the generation issue and every enhancement issue; the fold issue is blocked by the implementation-split issue. When the spec-driven split creates the implementation issues, it adds each one as a blocker of the fold issue (see [Split reentrancy](#split-reentrancy)).
 - **Flow C:** no edges.
 
+**Fold number stamp.** In Flow A and Flow B, after the push, the link step (`arcanum-split-issue/scripts/spec_flow_link.sh`) writes the fold issue's `#N` into the generation issue's body, replacing whatever is between `<!-- fold-issue -->` and `<!-- /fold-issue -->` and keeping both markers. Until then the span holds a readable instruction for looking the fold issue up. This lets the generation issue set `**Folded by:**` to a bare `#N`, as [docs/agents/specs.md](../specs.md) requires. Nothing outside the span changes, so the pointer line survives. A body without the markers, or already stamped, is not updated; a failed update keeps the manifest, so a re-run finishes.
+
 **The satisfaction rule.** A blocker is satisfied only when it is closed as `completed`. A blocker closed as not planned or as a duplicate still blocks: this is stricter than GitHub's UI on purpose, so an abandoned spec issue cannot let implementation through. `core/lib/utils/issue/BlockerReport.js` is the single definition of the rule and of the line format, shared by `arcanum/_lib/issue_blockers.sh` and the queue-entry check:
 
 ```text
