@@ -8,7 +8,7 @@ Refine the three parts of the issue phase query spec with the decisions in the i
 ## Context
 The issue's `### Decisions` section is the input, already grouped by part. Where it differs from the current hub text, the difference is the intended change. The code is written later by the implementation issues from #1059.
 
-Spec: [Spec: Issue phase query](../../specs/issue-phase-query/specs.md)
+Spec: [Spec: Issue phase query](docs/agents/specs/issue-phase-query/specs.md)
 Spec revision: `sha256:58a0151ab7973359af01d1fc1f9da711f10c5e3fb28ec001706fd0f309a9cd0c`
 The spec wins on technical detail; the issue on scope.
 
