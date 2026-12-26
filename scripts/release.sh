@@ -8,9 +8,11 @@
 # for CI on the merge commit and, after a second confirmation, pushes the tag,
 # which publishes (--dry-run stops after the local commit). --yes skips both
 # confirmations. With the release pull request already open, running again with
-# the same version resumes it, from waiting for CI on. See `release.sh --help`
-# for the arguments and exit codes, and docs/agents/release-runbook.md to
-# finish an interrupted release.
+# the same version resumes it, from waiting for CI on. With it merged but the
+# version not tagged, running with that version waits for CI on the merge commit
+# and tags it; this comes before an open release pull request. See
+# `release.sh --help` for the arguments and exit codes, and
+# docs/agents/release-runbook.md to finish an interrupted release.
 #
 # The parts are in scripts/release/. They are all sourced before the first
 # checkout, and the last line makes bash read nothing more from this file, so
@@ -40,6 +42,8 @@ source "${SCRIPT_DIR}/release/confirm.sh"
 source "${SCRIPT_DIR}/release/merge.sh"
 # shellcheck source=scripts/release/resume.sh
 source "${SCRIPT_DIR}/release/resume.sh"
+# shellcheck source=scripts/release/resume_merged.sh
+source "${SCRIPT_DIR}/release/resume_merged.sh"
 # shellcheck source=scripts/release/main_ci.sh
 source "${SCRIPT_DIR}/release/main_ci.sh"
 # shellcheck source=scripts/release/tags.sh
@@ -52,6 +56,15 @@ main() {
 
   run_preflight
   resolve_version
+  load_remote_refs
+
+  resume_merged_release
+  if [[ "$RESUMING_MERGED" -eq 1 ]]; then
+    wait_for_main_ci
+    tag_release
+    return 0
+  fi
+
   check_release_preconditions
   resume_release_pr
 
