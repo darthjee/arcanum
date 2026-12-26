@@ -4,8 +4,9 @@
 # force-pushed. Everything read from the remote is untrusted data and is never
 # evaluated. Meant to be sourced, not run.
 #
-# Globals read:  VERSION (preflight.sh), BASE_SHA (branch.sh or
-#                resume.sh), MERGE_SHA (merge.sh), SHA_REGEX (args.sh)
+# Globals read:  VERSION (preflight.sh), BASE_SHA (branch.sh, resume.sh or
+#                resume_merged.sh), MERGE_SHA (merge.sh or resume_merged.sh),
+#                SHA_REGEX (args.sh)
 # Globals set:   REMOTE_TAG_SHA
 # Functions used from other files:
 #   fail (args.sh), confirm (confirm.sh)
@@ -44,7 +45,7 @@ read_remote_tag() {
 
 # Confirms, then tags MERGE_SHA and pushes the tag, skipping what is done.
 tag_release() {
-  local ref="refs/tags/${VERSION}" local_sha=""
+  local ref="refs/tags/${VERSION}" local_sha="" ahead
   check_merge_commit
 
   if git show-ref --verify --quiet "$ref"; then
@@ -61,9 +62,14 @@ tag_release() {
     return 0
   fi
 
+  ahead="$(git rev-list --count "${MERGE_SHA}..origin/main")" \
+    || fail 1 "could not compare the merge commit with origin/main; nothing was tagged."
   echo "Ready to tag the release. Pushing the tag PUBLISHES it."
   echo "  Tag:          ${VERSION}"
   echo "  Merge commit: ${MERGE_SHA}"
+  if [[ "$ahead" -gt 0 ]]; then
+    echo "  origin/main is ${ahead} commit(s) ahead of the merge commit; the tag stays on the merge commit."
+  fi
   confirm "Push the tag and publish?" || fail 1 "the tag was not confirmed; nothing was tagged."
 
   if [[ -z "$local_sha" ]]; then
