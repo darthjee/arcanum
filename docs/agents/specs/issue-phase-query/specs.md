@@ -1,6 +1,6 @@
 # Spec: Issue phase query
 
-- **Status:** Drafting
+- **Status:** Ready
 - **Origin:** #1056
 - **Folded by:** #1060
 
@@ -35,12 +35,7 @@ The entity exposes only the phase for now. Other state is added when a consumer 
 
 ## Open points
 
-Left for #1058:
-
-- The name and signature of the new PR lookup method.
-- How the same-repository restriction is checked on the returned PR (including a deleted head repository).
-- What the query does when the id is a pull request number rather than an issue.
-- The error messages for each failure.
+None.
 
 ## Parts
 
