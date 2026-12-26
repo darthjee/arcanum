@@ -3,7 +3,7 @@ name: auto-fix-all
 description: Autonomously runs the full pipeline (new issue → plan → fix → monitor) for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — with no user interaction except when a PR is closed without merging, a specialist dispatch is blocked, or CI is stuck or times out. Usage: /auto-fix-all <id1> <id2> ...
 ---
 
-You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI) — everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent, one per issue. Follow the steps below precisely and in order.
+You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI) — everything else (implementation, PR review, comments, CI) is delegated to spawned `architect` agents, one per stage of each issue (enhance, discuss, pipeline). Follow the steps below precisely and in order.
 
 The per-issue pipeline lives in `auto-resolve-issue` ([process_one_issue.md](../auto-resolve-issue/steps/process_one_issue.md)), and `auto-fix-all` is the queue wrapper around it. `/auto-resolve-issue <id>` runs the same pipeline for a single issue without the queue.
 
@@ -11,7 +11,7 @@ The issues folder is always `docs/agents/issues` and the plans folder is always 
 
 ## Step 0 — Resolve REPO_PATH
 
-Resolve `REPO_PATH="$(pwd)"` — the one moment the target project's root can be trusted from ambient cwd. This coordinator layer runs every script call in this file directly (not via a spawned architect for its own queue/config bookkeeping), so `REPO_PATH` must be resolved fresh here on every invocation (including each handoff or `ScheduleWakeup` re-entry, since a fresh invocation is a fresh trust point) and threaded explicitly through every script call below, plus into the per-issue `Agent(architect, ...)` spawn in Step 2.
+Resolve `REPO_PATH="$(pwd)"` — the one moment the target project's root can be trusted from ambient cwd. This coordinator layer runs every script call in this file directly (not via a spawned architect for its own queue/config bookkeeping), so `REPO_PATH` must be resolved fresh here on every invocation (including each handoff or `ScheduleWakeup` re-entry, since a fresh invocation is a fresh trust point) and threaded explicitly through every script call below, plus into every `Agent(architect, ...)` spawn of Step 2.
 
 ## Step 1 — Initialize the queue
 
@@ -52,7 +52,7 @@ scripts/github.sh has-label "$REPO_PATH" <id> Epic
   ```
 
   If it exits 0, go to Step 4. Otherwise go back to the start of Step 2. Do not ask the user anything, do not change any label, and do not hand off or schedule a `clear_context` restart.
-- **Any non-zero exit**: treat it as not an Epic (a label-fetch failure must not block the queue) and continue with the spawn below.
+- **Any non-zero exit**: treat it as not an Epic (a label-fetch failure must not block the queue) and continue below.
 
 This check runs before every spawn, so re-invocations (`clear_context`, `pending`) also re-check the id at the front of the queue. That is intended.
 
@@ -78,7 +78,7 @@ Then run the blockers check, still before spawning anything.
 
   - exit 1, or `STATUS=failed`: print `Failed #<id>: could not verify blockers of #<id>`.
   - any `BLOCKER=<b> ... SATISFIED=no` line: print `Failed #<id>: blocked by #<b>`, with `<b>` taken from the first such line as printed (a bare number, or `owner/repo#n` for a cross-repo blocker).
-  - otherwise (`STATUS=ok` with no `SATISFIED=no` line, including no blocker lines at all): continue with the spawn below.
+  - otherwise (`STATUS=ok` with no `SATISFIED=no` line, including no blocker lines at all): continue below.
 
   `../arcanum/_lib/issue_blockers.sh` is the shared script `arcanum/_lib/issue_blockers.sh`, resolved relative to this skill folder.
 
@@ -90,11 +90,7 @@ scripts/queue.sh pop "$REPO_PATH"
 
 Then run the same finish check as the `merged` branch in Step 3 (`scripts/queue.sh empty "$REPO_PATH" && scripts/config.sh is-enabled "$REPO_PATH" finish_on_empty_queue`): if it exits 0, go to Step 4, otherwise go back to the start of Step 2. Do not hand off or schedule a `clear_context` restart. Step 4's summary lists the id as `failed (blocked by #<b>)` or `failed (could not verify blockers)`, with no PR URL.
 
-Spawn:
-
-> Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged RELEASED=`<true|false>`, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
-
-Wait for the agent to finish, then parse `OUTCOME` from its report, and proceed to Step 3.
+Then read [steps/run_stages.md](steps/run_stages.md) and follow it for `<id>`: it runs enhance, discuss and the per-issue pipeline, each in its own `architect` spawn, and leads to Step 3.
 
 ## Step 3 — React to the outcome
 
