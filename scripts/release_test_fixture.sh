@@ -14,7 +14,8 @@
 # The stubbed bump writes its argument to arcanum.version; STUB_BUMP=fail or
 # STUB_BUMP=noop change that. The stubbed gh logs each call to GH_LOG and reads
 # STUB_AUTH_STATUS, STUB_PR_LIST, STUB_PR_LIST_STATUS and
-# STUB_PR_CREATE_STATUS. Its n-th "pr view" answers with the file VIEWS_DIR/n
+# STUB_PR_CREATE_STATUS; "pr list --state merged" reads STUB_MERGED_PR_LIST and
+# STUB_MERGED_PR_LIST_STATUS instead. Its n-th "pr view" answers with the file VIEWS_DIR/n
 # (the last one repeats): "FAIL" fails the query, and __HEAD__ becomes the
 # pushed release commit.
 #
@@ -80,6 +81,10 @@ next_answer() {
 case "$1 $2" in
   "auth status") exit "${STUB_AUTH_STATUS:-0}" ;;
   "pr list")
+    if [[ "$*" == *"--state merged"* ]]; then
+      printf '%s\n' "${STUB_MERGED_PR_LIST:-[]}"
+      exit "${STUB_MERGED_PR_LIST_STATUS:-0}"
+    fi
     printf '%s\n' "${STUB_PR_LIST:-[]}"
     exit "${STUB_PR_LIST_STATUS:-0}"
     ;;
@@ -262,6 +267,43 @@ green_fixture() {
   script_views "$(view "$TEST_OK")"
 }
 
+# merged_pr_json [url] [base] [head] [merge commit, "null" for none] [branch]
+# [cross repository]: one listed merged PR, by default the one of merged_release.
+merged_pr_json() {
+  local merge="${4:-$MERGE_SHA}" commit=null
+  [[ "$merge" == "null" ]] || commit="{\"oid\":\"${merge}\"}"
+  printf '{"headRefName":"%s","isCrossRepository":%s,"url":"%s","baseRefName":"%s","headRefOid":"%s","mergeCommit":%s}' \
+    "${5:-release/1.2.4}" "${6:-false}" "${1:-$PR}" "${2:-main}" "${3:-$HEAD_SHA}" "$commit"
+}
+
+# merged_release [main moves during the merge: yes]: the release of 1.2.4 as
+# GitHub leaves it after a squash merge with no tag: release/1.2.4,
+# refs/pull/99/head and the squash commit on main. Built in another clone, so
+# WORK has to fetch it all. Sets HEAD_SHA, MERGE_SHA and STUB_MERGED_PR_LIST.
+merged_release() {
+  local other="${ORIGIN%/origin.git}/other"
+  git clone --quiet "$ORIGIN" "$other"
+  git -C "$other" config user.name "Release Test"
+  git -C "$other" config user.email "release-test@example.com"
+  git -C "$other" config commit.gpgsign false
+  git -C "$other" switch --quiet -c release/1.2.4
+  echo "1.2.4" >"${other}/arcanum.version"
+  git -C "$other" commit --quiet -am "Bump version to 1.2.4"
+  HEAD_SHA="$(git -C "$other" rev-parse HEAD)"
+  git -C "$other" push --quiet origin HEAD:refs/heads/release/1.2.4 HEAD:refs/pull/99/head
+  git -C "$other" switch --quiet main
+  if [[ "${1:-}" == "yes" ]]; then
+    git -C "$other" commit --quiet --allow-empty -m "Someone else's change"
+  fi
+  git -C "$other" checkout --quiet "$HEAD_SHA" -- arcanum.version
+  git -C "$other" commit --quiet -m "Bump version to 1.2.4 (#99)"
+  MERGE_SHA="$(git -C "$other" rev-parse HEAD)"
+  git -C "$other" push --quiet origin main
+  echo "$MERGE_SHA" >"${VIEWS_DIR}/merged"
+  STUB_MERGED_PR_LIST="[$(merged_pr_json)]"
+  export STUB_MERGED_PR_LIST
+}
+
 # The commit the stubbed merge put on main, or nothing.
 merged_sha() {
   cat "${VIEWS_DIR}/merged" 2>/dev/null || true
@@ -277,6 +319,7 @@ assert_manual_tag() {
   local sha
   sha="$(merged_sha)"
   assert_contains "$1: PR URL" "$PR" "$OUTPUT"
+  assert_contains "$1: how to resume" "run the script again with 1.2.4" "$OUTPUT"
   assert_contains "$1: CI URL" "https://github.com/darthjee/arcanum/commit/${sha}" "$OUTPUT"
   assert_contains "$1: manual tag" "git tag -a -m 1.2.4 1.2.4 ${sha}" "$OUTPUT"
   assert_contains "$1: manual push" "git push --no-follow-tags origin refs/tags/1.2.4" "$OUTPUT"

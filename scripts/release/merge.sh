@@ -6,9 +6,10 @@
 # untrusted data and is never evaluated. Meant to be sourced, not run.
 #
 # Globals read:  REPO_SLUG (release.sh), SHA_REGEX (args.sh), VERSION
-#                (preflight.sh), RELEASE_BRANCH, HEAD_SHA, BASE_SHA (branch.sh
-#                or resume.sh), PR_URL (pr.sh or resume.sh), PR_HEAD, PR_STATE,
-#                PR_MERGEABLE, PR_CHECKS, POLL_INTERVAL, POLL_TIMEOUT (pr.sh)
+#                (preflight.sh), RELEASE_BRANCH, HEAD_SHA, BASE_SHA (branch.sh,
+#                resume.sh or resume_merged.sh), PR_URL (pr.sh, resume.sh or
+#                resume_merged.sh), PR_HEAD, PR_STATE, PR_MERGEABLE, PR_CHECKS,
+#                POLL_INTERVAL, POLL_TIMEOUT (pr.sh)
 # Globals set:   MANUAL_HINT, MERGE_SHA
 # Functions used from other files:
 #   fail (args.sh), confirm (confirm.sh), classify_checks (checks.sh),
@@ -50,19 +51,22 @@ $(abandon_hint)"
 
 # The hint for when the merge was asked for but not confirmed.
 set_unknown_merge_hint() {
-  MANUAL_HINT="Check whether the pull request was merged.
-If it was, the script cannot resume this release: wait for CI on main to pass and tag its merge commit:
+  MANUAL_HINT="Check whether the pull request was merged. Either way, run the script again with
+${VERSION} to resume.
+If it was merged and the script refuses, or CI on main is red, finish by hand: once
+CI on main is green, tag its merge commit:
 $(tag_commands '<merge commit>')
-If it was not, run the script again with ${VERSION} to resume, or merge it by hand
-or close it and delete the branch ${RELEASE_BRANCH}."
+If it was not merged, you can also merge it by hand, or close it and delete the
+branch ${RELEASE_BRANCH}."
 }
 
 # The hint for everything that fails once MERGE_SHA is merged.
 set_merged_hint() {
-  MANUAL_HINT="The pull request is merged, and the script cannot resume this release.
+  MANUAL_HINT="The pull request is merged. To resume, run the script again with ${VERSION}.
 Merge commit: ${MERGE_SHA}
 Check its CI: https://github.com/${REPO_SLUG}/commit/${MERGE_SHA}
-When CI is green, tag it (pushing the tag publishes):
+If the script refuses, or CI is red, finish by hand: when CI is green, tag it
+(pushing the tag publishes):
 $(tag_commands "$MERGE_SHA")"
 }
 

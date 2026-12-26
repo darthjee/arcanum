@@ -53,10 +53,15 @@ resolve_version() {
   esac
 }
 
-# What holds for a fresh release and for a resumed one. A fresh one also needs
-# check_no_release_branch; open release pull requests are resume.sh's.
-check_release_preconditions() {
+# Sets REMOTE_REFS, which the preconditions and both resumes read.
+load_remote_refs() {
   REMOTE_REFS="$(git ls-remote origin)" || fail 1 "could not list origin's refs; try again."
+}
+
+# What holds for a fresh release and for a resumed open one. Needs
+# load_remote_refs first. A fresh one also needs check_no_release_branch; open
+# release pull requests are resume.sh's, merged ones resume_merged.sh's.
+check_release_preconditions() {
   check_current_version_released
   check_target_version
 }

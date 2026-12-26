@@ -4,8 +4,8 @@
 # Usage, the error helper and argument handling for scripts/release.sh.
 # Meant to be sourced, not run.
 #
-# Globals read:  PR_URL (pr.sh or resume.sh; optional), MANUAL_HINT
-#                (merge.sh or resume.sh; optional)
+# Globals read:  PR_URL (pr.sh, resume.sh or resume_merged.sh; optional),
+#                MANUAL_HINT (merge.sh, resume.sh or resume_merged.sh; optional)
 # Globals set:   SEMVER_PATTERN, SEMVER_REGEX and SHA_REGEX (at source time),
 #                VERSION_ARG, BUMP_KIND, ASSUME_YES, DRY_RUN, MANUAL_HINT
 # Functions used from other files: none
@@ -43,9 +43,16 @@ timed out.
 
 When a run stops with the release PR open, run it again with the same version to
 resume it, from waiting for CI on. It resumes only while the PR's branch is the
-single bump commit on top of origin/main; --dry-run cannot resume. A run that
-stops after the merge cannot be resumed; the failure message says how to finish
-by hand (see docs/agents/release-runbook.md).
+single bump commit on top of origin/main.
+
+When the release PR is merged but the version on origin/main has no tag, run
+release.sh with that version (X.Y.Z only; --patch, --minor and --major refuse):
+it waits for CI on the merge commit, asks for confirmation and tags it, even if
+main has moved on since. This comes before an open release PR. It refuses when a
+higher tag exists or main moved during the merge, and a red CI on the merge
+commit has to be handled manually.
+
+--dry-run cannot resume. See docs/agents/release-runbook.md to finish by hand.
 USAGE
 }
 
