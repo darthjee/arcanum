@@ -8,7 +8,7 @@ Fold the issue phase query spec into a new architecture document, list it in the
 ## Context
 The `Issue` entity is implemented (#1064, #1065). Its contract moves from the spec to `docs/agents` before #1032 relies on it.
 
-Spec: [Spec: Issue phase query](../../specs/issue-phase-query/specs.md)
+Spec: [Spec: Issue phase query](docs/agents/specs/issue-phase-query/specs.md)
 Spec revision: `sha256:f1559ca4185aeaa8ac4dfeccb80036171eeb3266b578406cb06b358872487ebf`
 The spec wins on technical detail; the issue on scope.
 
