@@ -18,7 +18,7 @@
  *     native-only `arcanum-create-issue-start` / `-publish` pair, on the
  *     `arcanum-split-issue-*` and `auto-fix-all-*` lifecycle commands
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
- *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on the
+ *     wait-ci-and-merge, and the native-only, read-only resume-step), on `spawn-issue`, on `spec-resolve`, on the
  *     native-only `spec-drift`, `spec-fold-check` and `spec-preflight`, on `issue-blockers` (native-only), on the
  *     native-only, read-only `trusted-comments`, on
  *     `spec-dialogue` and `plan-recovery` (both host-only, native-only), on the native-only
@@ -246,6 +246,11 @@ export const COMMANDS = {
   },
   'auto-fix-all-reply-comment': {
     module: 'commands/auto-fix-all/AutoFixAllReplyComment.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'auto-fix-all-resume-step': {
+    module: 'commands/auto-fix-all/AutoFixAllResumeStep.js',
     method: 'run',
     context: 'repo'
   },

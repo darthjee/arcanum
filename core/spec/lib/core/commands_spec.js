@@ -30,6 +30,7 @@ const REPO_CONTEXT_COMMANDS = [
   'auto-fix-all-queue-save',
   'auto-fix-all-queue-wait-next',
   'auto-fix-all-reply-comment',
+  'auto-fix-all-resume-step',
   'auto-fix-all-wait-ci',
   'auto-fix-all-wait-ci-and-merge',
   'auto-fix-issue-commit-change',
