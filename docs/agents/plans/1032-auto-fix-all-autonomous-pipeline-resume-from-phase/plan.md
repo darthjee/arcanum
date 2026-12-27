@@ -4,7 +4,7 @@ Issue: [1032-auto-fix-all-autonomous-pipeline-resume-from-phase.md](../../issues
 
 ## Overview
 A native-only command asks the Issue entity (#1056) for an issue's phase and prints the step to start at. `auto-fix-all` uses it to skip the stages already done, and resumes answered blocking questions when enhance and discuss are skipped.
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 

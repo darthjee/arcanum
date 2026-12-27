@@ -11,7 +11,7 @@ Main plan: [plan.md](plan.md)
 - **Phase source:** the Issue entity from #1056. The command never reads labels itself.
 - `resume_step.sh` path from `run_stages.md`: `../scripts/resume_step.sh`.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
 Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 
