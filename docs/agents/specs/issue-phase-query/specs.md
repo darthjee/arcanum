@@ -1,6 +1,6 @@
 # Spec: Issue phase query
 
-- **Status:** Ready
+- **Status:** Implementing
 - **Origin:** #1056
 - **Folded by:** #1060
 
