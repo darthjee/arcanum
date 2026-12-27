@@ -27,7 +27,7 @@ function queueDispatch(sub) {
  * The real queue.sh `engine_dispatch` call for save/push (docker batch
  * 3): `--needs=global-config,gitconfig,gh`, `HOME` allowlisted, then
  * `<repo_path> <id>` — the sandbox fixture issue, which the command tags
- * `Enqueued` (removing `Ready for Work` / `Created`).
+ * `Enqueued` (removing `Ready for Work` / `Needs Input`).
  * @param {string} sub - `save` or `push`.
  * @returns {(repoPath: string, sandbox: object) => string[]} `engine_dispatch`'s arguments.
  */
@@ -108,15 +108,15 @@ describe('auto-fix-all-queue docker parity', () => {
 
   // Opt-in gh cases (docker batch 3, #747): save/push write the queue and
   // tag the sandbox fixture issue (starting from `Ready for Work` and
-  // `Created` added, so both removals run), whose labels are restored
-  // between and after the runs. Pending unless ARCANUM_DOCKER_PARITY_GH=1 and the
+  // `Needs Input` added, so both removals run; `Created` is kept), whose
+  // labels are restored between and after the runs. Pending unless ARCANUM_DOCKER_PARITY_GH=1 and the
   // sandbox vars are set.
   describeParityRepos('save and push (gh)', (getWorld) => {
     itMatchesNativeInDockerWithGh('save writes the queue and tags the fixture issue', getWorld, {
       command: 'auto-fix-all-queue-save',
       needs: ['issue'],
       mutatesLabels: true,
-      startLabels: ['Ready for Work', 'Created'],
+      startLabels: ['Ready for Work', 'Needs Input', 'Created'],
       dispatchArgs: ghQueueDispatch('save'),
       check: (parity, repoPath, { issue }) => {
         expect(parity.native.stdout).toContain(`Queue saved: ${issue}\n`);
@@ -128,7 +128,7 @@ describe('auto-fix-all-queue docker parity', () => {
       command: 'auto-fix-all-queue-push',
       needs: ['issue'],
       mutatesLabels: true,
-      startLabels: ['Ready for Work', 'Created'],
+      startLabels: ['Ready for Work', 'Needs Input', 'Created'],
       dispatchArgs: ghQueueDispatch('push'),
       seed: seedTwo,
       check: (parity, repoPath, { issue }) => {

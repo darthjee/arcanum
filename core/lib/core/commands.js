@@ -18,13 +18,15 @@
  *     native-only `arcanum-create-issue-start` / `-publish` pair, on the
  *     `arcanum-split-issue-*` and `auto-fix-all-*` lifecycle commands
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
- *     wait-ci-and-merge), on `spawn-issue`, on `spec-resolve`, on the
- *     native-only `spec-drift`, `spec-fold-check` and `spec-preflight`, on `issue-blockers` (native-only), on
+ *     wait-ci-and-merge, and the native-only, read-only resume-step), on `spawn-issue`, on `spec-resolve`, on the
+ *     native-only `spec-drift`, `spec-fold-check` and `spec-preflight`, on `issue-blockers` (native-only), on the
+ *     native-only, read-only `trusted-comments`, on
  *     `spec-dialogue` and `plan-recovery` (both host-only, native-only), on the native-only
  *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
  *     `-spec-flow-draft` / `-spec-flow-link` trio and the native-only
  *     `arcanum-split-issue-spec-split-mode` / `-spec-coverage` pair, on
- *     `issue-body-push`,
+ *     `issue-body-push`, on the native-only `blocking-questions-*` trio
+ *     (write / read / resume),
  *     on `auto-fix-issue-commit-change`,
  *     on the `auto-fix-all-github-*` family (add-tag / cleanup-branch /
  *     has-label / pr-merge / pr-number / pr-state / remove-tag), on
@@ -244,6 +246,11 @@ export const COMMANDS = {
   },
   'auto-fix-all-reply-comment': {
     module: 'commands/auto-fix-all/AutoFixAllReplyComment.js',
+    method: 'run',
+    context: 'repo'
+  },
+  'auto-fix-all-resume-step': {
+    module: 'commands/auto-fix-all/AutoFixAllResumeStep.js',
     method: 'run',
     context: 'repo'
   },
@@ -474,6 +481,9 @@ export const COMMANDS = {
     validateRepoPath: false
   },
   'issue-body-push': { module: 'commands/shared/IssueBodyPush.js', method: 'run', context: 'repo' },
+  'blocking-questions-read': { module: 'commands/shared/BlockingQuestions.js', method: 'read', context: 'repo' },
+  'blocking-questions-resume': { module: 'commands/shared/BlockingQuestions.js', method: 'resume', context: 'repo' },
+  'blocking-questions-write': { module: 'commands/shared/BlockingQuestions.js', method: 'write', context: 'repo' },
   'issue-state': {
     module: 'commands/shared/IssueState.js',
     method: 'run',
@@ -537,5 +547,6 @@ export const COMMANDS = {
   'spec-drift': { module: 'commands/shared/SpecDrift.js', method: 'run', context: 'repo' },
   'spec-fold-check': { module: 'commands/shared/SpecFoldCheck.js', method: 'run', context: 'repo' },
   'spec-preflight': { module: 'commands/shared/SpecPreflight.js', method: 'run', context: 'repo' },
-  'spec-resolve': { module: 'commands/shared/SpecResolve.js', method: 'run', context: 'repo' }
+  'spec-resolve': { module: 'commands/shared/SpecResolve.js', method: 'run', context: 'repo' },
+  'trusted-comments': { module: 'commands/shared/TrustedComments.js', method: 'run', context: 'repo' }
 };

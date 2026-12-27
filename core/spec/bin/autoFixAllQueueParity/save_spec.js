@@ -29,7 +29,7 @@ const blockedBy = (map) => ({ ...LABELS_ENV, FAKE_FETCH_BLOCKED_BY: JSON.stringi
 const tagLines = (id) =>
   `Added tag 'enqueued' to issue #${id} on ${REPO}\n` +
   `Tag 'ready_for_work' not present on issue #${id} — nothing to do.\n` +
-  `Tag 'created' not present on issue #${id} — nothing to do.\n`;
+  `Tag 'needs_input' not present on issue #${id} — nothing to do.\n`;
 
 // Parity test for the "auto-fix-all-queue-save" migrated entrypoint
 // (issue #264) — see docs/agents/architecture/script-engine.md's
@@ -80,10 +80,10 @@ describe('auto-fix-all-queue-* parity (shell vs. native) — save', () => {
       'Queue saved: 10 20\n' +
       'Added tag \'enqueued\' to issue #10 on darthjee/arcanum-queue-fixture\n' +
       'Tag \'ready_for_work\' not present on issue #10 — nothing to do.\n' +
-      'Tag \'created\' not present on issue #10 — nothing to do.\n' +
+      'Tag \'needs_input\' not present on issue #10 — nothing to do.\n' +
       'Added tag \'enqueued\' to issue #20 on darthjee/arcanum-queue-fixture\n' +
       'Tag \'ready_for_work\' not present on issue #20 — nothing to do.\n' +
-      'Tag \'created\' not present on issue #20 — nothing to do.\n'
+      'Tag \'needs_input\' not present on issue #20 — nothing to do.\n'
   });
 
   itMatchesShellForQueueOp('matches shell output/exit code even when the label mutation fails entirely (best-effort)', {

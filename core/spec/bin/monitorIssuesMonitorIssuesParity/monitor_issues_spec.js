@@ -20,7 +20,12 @@ const ISSUES = [
   { number: 9, title: 'Nine', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created'] },
   // Epics (issue #692): never dispatched, but their state is recorded.
   { number: 10, title: 'Ten', updatedAt: '2026-01-02T00:00:00Z', labels: ['Ready for Work', 'Epic'] },
-  { number: 11, title: 'Eleven', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Epic'] }
+  { number: 11, title: 'Eleven', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Epic'] },
+  // Rewrite skip (issue #1030), against 14, which is still pushed. 7 above
+  // covers `Ready for Work`.
+  { number: 12, title: 'Twelve', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Ready for Work', 'Enqueued'] },
+  { number: 13, title: 'Thirteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Needs Input'] },
+  { number: 14, title: 'Fourteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created'] }
 ];
 const IDS = ISSUES.map(({ number }) => `#${number}`);
 const FILES = [
@@ -29,6 +34,9 @@ const FILES = [
   'issue-9.json',
   'issue-10.json',
   'issue-11.json',
+  'issue-12.json',
+  'issue-13.json',
+  'issue-14.json',
   'auto-fix-all-queue.json',
   'monitor-issues-rewrite-queue.json'
 ].map((name) => path.join(STATE, name));
@@ -96,6 +104,15 @@ describe('monitor-issues-monitor-issues parity (shell vs. native)', () => {
         expect(ids).withContext(queue).not.toContain('10');
         expect(ids).withContext(queue).not.toContain('11');
       }
+
+      for (const [id, label] of [['7', 'Ready for Work'], ['12', 'Enqueued'], ['13', 'Needs Input']]) {
+        expect(shell.stdout).toContain(`Skipping rewrite of #${id}: ${label}`);
+        expect(shell.stdout).toContain(`Processed #${id} — updated_at recorded`);
+      }
+
+      const rewriteQueue = await readOptional(ctx.shellRepo.repoPath, path.join(STATE, 'monitor-issues-rewrite-queue.json'));
+
+      expect(JSON.parse(rewriteQueue).map((entry) => String(entry?.id ?? entry))).toEqual(['14']);
 
       for (const file of FILES) {
         const shellContent = await readOptional(ctx.shellRepo.repoPath, file);

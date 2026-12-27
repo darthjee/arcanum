@@ -8,8 +8,8 @@ A collection of Claude Code skills — reusable slash commands that extend Claud
 
 ![arcanum](https://raw.githubusercontent.com/darthjee/arcanum/master/arcanum.png)
 
-**Current Version:** [2.7.0](https://github.com/darthjee/arcanum/releases/tag/2.7.0)
-**Next Release:** [2.7.1](https://github.com/darthjee/arcanum/compare/2.7.0...main)
+**Current Version:** [2.7.1](https://github.com/darthjee/arcanum/releases/tag/2.7.1)
+**Next Release:** [2.7.2](https://github.com/darthjee/arcanum/compare/2.7.1...main)
 
 ## What are skills?
 
@@ -23,9 +23,11 @@ Skills are prompt files that Claude Code loads as slash commands. Each skill liv
 | [`/arcanum-split-issue`](arcanum-split-issue/) | Breaks a single GitHub issue into several sub-issues through interactive dialogue, generating one local draft file per sub-issue, then pushing each as a real GitHub issue linked to the parent via GitHub's native sub-issue relationship. |
 | [`/arcanum-create-issue`](arcanum-create-issue/) | Creates a brand-new GitHub issue through a guided interview: starts or resumes a local draft, runs the same checklist dialogue as `/enhance-issue`, picks the labels (and whether it is an `Epic`), then creates the labeled issue and offers `/arcanum-split-issue` for Epics or `/discuss-issue` otherwise. |
 | [`/enhance-issue`](enhance-issue/) | Iteratively flesh out a still-vague GitHub issue idea (tagged `Idea`/`Writting`) through checklist-driven dialogue, before it's mature enough for `/discuss-issue`. |
+| [`/auto-enhance-issue`](auto-enhance-issue/) | The autonomous version of `/enhance-issue`: resolves every checklist topic by fixed rules with no user interaction, records the choices in the issue, and ends with `OUTCOME=done` or `OUTCOME=needs-input`. |
+| [`/auto-discuss-issue`](auto-discuss-issue/) | The autonomous version of `/discuss-issue`: drafts the issue and answers its own clarifying questions by fixed rules with no user interaction, records the choices in the issue, marks it `Refined`, and ends with `OUTCOME=done` or `OUTCOME=needs-input`. |
 | [`/discuss-issue`](discuss-issue/) | Discusses and refines an existing GitHub issue through iterative dialogue, optionally spawning specialist agents to deepen understanding, then saves it and, on confirmation, kicks off planning on a committed branch. |
 | [`/plan-issue`](plan-issue/) | Reads an issue file, analyzes the codebase, and writes a structured implementation plan in `docs/agents/plans/`. |
-| [`/auto-fix-all`](auto-fix-all/) | Autonomously runs the full pipeline (new issue → plan → fix → monitor) for a queue of issue IDs, one at a time, reacting to PR comments, approvals, CI failures, and closes until every issue is merged or skipped. |
+| [`/auto-fix-all`](auto-fix-all/) | Autonomously runs the full pipeline (enhance → discuss → plan → fix → monitor) for a queue of issue IDs, one at a time, starting each issue at its current phase (an already enhanced or refined issue is not rewritten), reacting to PR comments, approvals, CI failures, and closes. It asks nothing mid-queue: a blocking stop is written onto the issue, labelled `Needs Input`, and the queue moves on. |
 | [`/auto-new-issue`](auto-new-issue/) | Autonomously creates a new issue file with no user interaction, then commits it and syncs it to GitHub. |
 | [`/auto-plan-issue`](auto-plan-issue/) | Autonomously writes an implementation plan with no user interaction, splitting it across the target project's specialist agents when any are configured, then commits it. |
 | [`/auto-resolve-issue`](auto-resolve-issue/) | Autonomously takes a single issue through the full pipeline (new issue → plan → fix → PR → monitor → merge), with no queue. Run it via `/loop /auto-resolve-issue <id>` so it can reschedule itself while the PR is pending. |
@@ -171,7 +173,7 @@ Arcanum configuration keys are resolved through a 3-tier chain, in order of prec
 | `auto-fix-all.clear_context` | Clears context between issues in the `auto-fix-all` pipeline through the `arcanum-next-step` mod (run via `/loop`); without the mod, restarts via a wakeup that keeps context. |
 | `auto-fix-all.finish_on_empty_queue` | Finishes the pipeline when the issue queue is empty. |
 | `auto-fix-all.ignored_check_patterns` | CI check name patterns to ignore when deciding pass/fail. |
-| `auto-fix-all.ci_timeout_minutes` | Minutes CI may stay pending before the pipeline stops and asks the user (default: `60`). |
+| `auto-fix-all.ci_timeout_minutes` | Minutes CI may stay pending before the pipeline stops (`auto-fix-all` flags the issue `Needs Input`, `auto-resolve-issue` asks you) (default: `60`). |
 | `monitor-issues.clear_context` | Clears context between `monitor-issues` cycles through the `arcanum-next-step` mod (run via `/loop`); without the mod, restarts via a wakeup that keeps context. |
 | `plan-issues.max-retry-count` | Max retries for GitHub issue creation in `arcanum/_lib/spawn_issue.sh` (default: 5). |
 | `plan-issues.error-sleep-time` | Seconds to sleep between retries in `arcanum/_lib/spawn_issue.sh` (default: 5). |

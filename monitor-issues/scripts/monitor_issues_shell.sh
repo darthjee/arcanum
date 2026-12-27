@@ -150,8 +150,11 @@ _poll_once() {
       # dispatched action (it needs AI judgment to answer, left to a future
       # architect-level step) and is log-only. `ready_for_work` (push to the
       # auto-fix queue) and `created` (push to the rewrite queue) are fully
-      # deterministic dispatches handled here directly. `updated_at` for
-      # this issue is only recorded once all dispatched actions for it have
+      # deterministic dispatches handled here directly. The rewrite push is
+      # skipped for an issue labelled Enqueued, Needs Input or Ready for Work,
+      # so a rewrite cannot overwrite the body of a queued, flagged or
+      # about-to-be-queued issue; the skip counts as a successful dispatch.
+      # `updated_at` for this issue is only recorded once all dispatched actions for it have
       # succeeded — see below — so a failed dispatch gets retried next poll.
       local ISSUE_DISPATCH_FAILED=0
       local ACTION_TAG
@@ -165,8 +168,19 @@ _poll_once() {
               _log "Issue #${ISSUE_ID} has actionable tag 'question' — needs an answer from the agent"
               ;;
             created)
-              _log "Issue #${ISSUE_ID} has actionable tag 'created' — pushing to rewrite queue"
-              "$REWRITE_QUEUE_SCRIPT" push "$ISSUE_ID" || { _log "ERROR: failed to push #${ISSUE_ID} to the rewrite queue"; ISSUE_DISPATCH_FAILED=1; }
+              local BLOCKING_TAG REWRITE_BLOCKER=""
+              for BLOCKING_TAG in enqueued needs_input ready_for_work; do
+                if has_tag "$LABELS" "$BLOCKING_TAG"; then
+                  REWRITE_BLOCKER=$(_tag_label_for "$BLOCKING_TAG")
+                  break
+                fi
+              done
+              if [[ -n "$REWRITE_BLOCKER" ]]; then
+                _log "Skipping rewrite of #${ISSUE_ID}: ${REWRITE_BLOCKER}"
+              else
+                _log "Issue #${ISSUE_ID} has actionable tag 'created' — pushing to rewrite queue"
+                "$REWRITE_QUEUE_SCRIPT" push "$ISSUE_ID" || { _log "ERROR: failed to push #${ISSUE_ID} to the rewrite queue"; ISSUE_DISPATCH_FAILED=1; }
+              fi
               ;;
             ready_for_work)
               _log "Issue #${ISSUE_ID} has actionable tag 'ready_for_work' — pushing to auto-fix-all queue"

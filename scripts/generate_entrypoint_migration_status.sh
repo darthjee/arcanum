@@ -15,6 +15,11 @@
 # Usage:
 #   scripts/generate_entrypoint_migration_status.sh
 #
+# Environment:
+#   MIGRATION_STATUS_OUTPUT   Optional. Path to write the table to, instead of
+#                             docs/agents/architecture/entrypoint-migration-status.md.
+#                             The content is the same.
+#
 # No repo_path argument, deliberately: like generate_tags_table.sh, this
 # only ever analyzes arcanum's own git history and migration-status.json,
 # never an arbitrary target repo. Self-locates via SCRIPT_DIR, the same
@@ -36,7 +41,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 STATUS_FILE="${REPO_ROOT}/arcanum/_lib/migration-status.json"
-OUTPUT_FILE="${REPO_ROOT}/docs/agents/architecture/entrypoint-migration-status.md"
+OUTPUT_FILE="${MIGRATION_STATUS_OUTPUT:-${REPO_ROOT}/docs/agents/architecture/entrypoint-migration-status.md}"
 
 if [[ ! -f "$STATUS_FILE" ]]; then
   echo "Error: ${STATUS_FILE} not found." >&2

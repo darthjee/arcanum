@@ -15,6 +15,8 @@ Every in-scope issue skill ends the same way:
 | `arcanum-split-issue` | interactive |
 | `arcanum-create-issue` | interactive |
 | `auto-new-issue` | auto |
+| `auto-enhance-issue` | auto |
+| `auto-discuss-issue` | auto |
 | `auto-plan-issue` | auto |
 | `auto-fix-issue` | auto |
 | `auto-rewrite-issue` | auto |
@@ -245,7 +247,7 @@ The outermost skill passes each nested block to its own `finish_report.sh` call 
 
 `discuss-issue` goes further: a nested `auto-plan-issue` block with `FINISH_STATUS=failed` or `declined` makes `discuss-issue` report its own `failed` status, and it never merges such a block.
 
-`auto-fix-all` is the exception: it is out of scope and keeps reporting `OUTCOME=...` to its coordinator. It still passes `NESTED=true`, so its nested runs stay silent. It never relays or merges their blocks; it only reads them, e.g. `FINISH_STATUS=failed` becomes `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` (or `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"` when the nested `auto-plan-issue` summary starts with `spec not ready:` or `spec scope divergence:`), and `FINISH_PR` gives it the PR number opened by `auto-fix-issue`.
+`auto-fix-all` is the exception: it is out of scope and keeps reporting `OUTCOME=...` to its coordinator. It still passes `NESTED=true`, so its nested runs stay silent. This includes the `auto-enhance-issue` and `auto-discuss-issue` runs it spawns before the per-issue pipeline (`auto-fix-all/steps/run_stages.md`), only when the issue's start step calls for them (both for `enhance`, only discuss for `discuss`, neither for `plan`, `implement` or `monitor`), of which it reads only the `OUTCOME=` and `QUESTION=` lines. It never relays or merges their blocks; it only reads them, e.g. `FINISH_STATUS=failed` becomes `OUTCOME=blocked AGENT=architect ACTION="<FINISH_SUMMARY>"` (or `OUTCOME=spec-blocked REASON="<FINISH_SUMMARY>"` when the nested `auto-plan-issue` summary starts with `spec not ready:` or `spec scope divergence:`), and `FINISH_PR` gives it the PR number opened by `auto-fix-issue`.
 
 ## Next-step map
 
@@ -258,6 +260,8 @@ The outermost skill passes each nested block to its own `finish_report.sh` call 
 | `arcanum-create-issue` | `/arcanum-split-issue <id>` when the issue was created as an `Epic` (`EPIC=true`), otherwise `/discuss-issue <id>` | offer | - |
 | `auto-new-issue` | `/auto-plan-issue <id>` | `Next:` | - |
 | `auto-plan-issue` | `/loop /auto-resolve-issue <id>` | `Next:` (top level may chain, see below) | `next_step.auto.auto-plan-issue` |
+| `auto-enhance-issue` | none | - | - |
+| `auto-discuss-issue` | none | - | - |
 | `auto-fix-issue` | `/auto-monitor-issue-pr <id>` | `Next:` | - |
 | `auto-rewrite-issue` | `/discuss-issue <id>`, one per rewritten issue | `Next:` | - |
 | `auto-resolve-issue` | none | - | - |
@@ -274,7 +278,7 @@ Notes:
 - **`arcanum-split-issue`** always points at `/enhance-issue`, not `/discuss-issue`: split sub-issues start as drafts, and `enhance-issue` then offers `/discuss-issue` itself. On yes, each `/enhance-issue` runs as a chained run, one after the other, each with its own report and offer. Before its success report, the skill's own `scripts/finish.sh` (the `arcanum-split-issue-finish` migrated entrypoint) relabels the parent `Planning` → `Split`, deletes the local working files and releases the working tree; the report's `planning:split` label change is passed only once it has run.
 - **`arcanum-create-issue`** picks its single next command from the `EPIC=` key printed by `scripts/publish.sh`: an Epic goes to `/arcanum-split-issue`, any other issue to `/discuss-issue`. The applied labels are named in the `success` summary rather than passed as `--label-change` (which only accepts canonical pipeline tags), and the summary says so when `shipit` was asked for but not confirmed. A `declined` report (the user abandoned the run) names the kept draft path. Answering **Chat** at the final confirmation is not an exit: the run stays open, with the draft kept and no report yet, so the user can keep refining and publish later in the same run.
 - **`auto-resolve-issue`** ends with `success` once the PR is merged, `declined` for an Epic or when the user stops after a closed PR, a blocked dispatch, or a stuck or timed-out CI wait, and `failed` when no id was given or the plan step failed on the declared spec (`OUTCOME=spec-blocked`, no question asked). It passes no `--next`: a merged PR is the end of the pipeline. Its `pending` reschedule via `ScheduleWakeup` is not an exit and prints no report. Like `auto-fix-all`, it reads the spawned architect's `OUTCOME=...` rather than merging nested `FINISH_*` blocks. The merged outcome is `OUTCOME=merged RELEASED=<b>`: the pipeline has already released the working tree to the safe branch, and a `declined` or `failed` exit reached after the bootstrap releases it before the report. A refused release is stated inside the report's summary (see [Safe-branch parking](branch-bootstrap-and-merge-conflicts.md#safe-branch-parking-for-github-only-skills)).
-- **`auto-rewrite-issue`** processes a queue: it lists one `Next:` line per issue it rewrote, reports `success` if at least one id was rewritten (naming failed ids in the summary), `success` with no `Next:` on an empty queue, and `failed` if ids were popped but none was rewritten.
+- **`auto-rewrite-issue`** processes a queue: it lists one `Next:` line per issue it rewrote, reports `success` if at least one id was rewritten (naming failed and skipped ids in the summary), `success` with no `Next:` on an empty queue or when every popped id was skipped, and `failed` if no id was rewritten and at least one failed. A skipped id is one labelled `Enqueued`, `Needs Input` or `Ready for Work` when popped (see [Issue Tags](issue-tags.md)); it is named in the summary and gets no `Next:` line.
 
 ## See also
 

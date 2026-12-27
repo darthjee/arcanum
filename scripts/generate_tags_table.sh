@@ -14,6 +14,10 @@
 #                                              regenerate the table.
 #   scripts/generate_tags_table.sh --help      Show this usage text.
 #
+# Environment:
+#   TAGS_TABLE_OUTPUT   Optional. Path to write the table to, instead of
+#                       docs/agents/tag-mutations.md. The content is the same.
+#
 # No repo_path argument, deliberately: unlike most skill scripts, this only
 # ever analyzes arcanum's own skill folders, never an arbitrary target repo.
 # Self-locates via SCRIPT_DIR, the same convention as bump-version.sh.
@@ -70,7 +74,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 LIB_GITHUB_ISSUE_MARKS="${REPO_ROOT}/arcanum/_lib/github_issue_shell.sh"
 GITHUB_ISSUE_ENTRYPOINT_REGEX='^(github|github_issue)\.sh$'
 REVIEW_JSON="${REPO_ROOT}/docs/agents/tag-mutations.review.json"
-OUTPUT_TABLE="${REPO_ROOT}/docs/agents/tag-mutations.md"
+OUTPUT_TABLE="${TAGS_TABLE_OUTPUT:-${REPO_ROOT}/docs/agents/tag-mutations.md}"
 
 # Intermediate TSV files use \x1f (ASCII unit separator) as the field
 # delimiter, not a tab. Bash's `read`/word-splitting treats tab as an
@@ -93,6 +97,10 @@ found across arcanum's own skills.
               /dev/tty (ignore/keep), append decisions to
               docs/agents/tag-mutations.review.json, then write the table.
   --help      Show this help text.
+
+Environment:
+  TAGS_TABLE_OUTPUT  Optional output path for the table, instead of
+                     docs/agents/tag-mutations.md.
 
 No repo_path argument — this script only ever analyzes arcanum's own
 skill folders, never an arbitrary target repo.

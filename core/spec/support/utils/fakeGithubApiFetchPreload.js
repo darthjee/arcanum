@@ -102,6 +102,14 @@ if (mode === 'success') {
   const blockedByFail = process.env.FAKE_FETCH_BLOCKED_BY_FAIL === '1';
   const BLOCKED_BY_URL = /\/issues\/(\d+)\/dependencies\/blocked_by/;
 
+  // `FAKE_FETCH_ISSUE_COMMENTS` is a JSON object mapping an issue id to
+  // the array of `GET .../issues/<id>/comments` objects, served as one
+  // page; ids it omits have no comments.
+  // `FAKE_FETCH_ISSUE_COMMENTS_FAIL=1` makes that call answer HTTP 500.
+  const comments = JSON.parse(process.env.FAKE_FETCH_ISSUE_COMMENTS || '{}');
+  const commentsFail = process.env.FAKE_FETCH_ISSUE_COMMENTS_FAIL === '1';
+  const COMMENTS_URL = /\/issues\/(\d+)\/comments\?/;
+
   globalThis.fetch = async (url, options = {}) => {
     const blockedByMatch = typeof url === 'string' ? url.match(BLOCKED_BY_URL) : null;
 
@@ -111,6 +119,16 @@ if (mode === 'success') {
       }
 
       return new Response(JSON.stringify(blockedBy[blockedByMatch[1]] ?? []), { status: 200 });
+    }
+
+    const commentsMatch = typeof url === 'string' ? url.match(COMMENTS_URL) : null;
+
+    if (commentsMatch && options.method === undefined) {
+      if (commentsFail) {
+        return new Response(JSON.stringify({ message: 'server error' }), { status: 500 });
+      }
+
+      return new Response(JSON.stringify(comments[commentsMatch[1]] ?? []), { status: 200 });
     }
 
     if (options.method === undefined) {
@@ -418,12 +436,44 @@ if (mode === 'success') {
   globalThis.fetch = async (rawUrl) => (String(rawUrl).endsWith(`/issues/${id}`)
     ? new Response(JSON.stringify({ body }), { status: 200 })
     : new Response(JSON.stringify({ message: 'not found' }), { status: 404 }));
+} else if (mode === 'issue-phase') {
+  // Drives the `Issue` entity behind `AutoFixAllResumeStep.js` (issue
+  // #1032): `GET .../pulls?head=...` lists one open same-repository pull
+  // request from branch `issue-<id>` when `FAKE_FETCH_PR_OPEN` is `1` (none otherwise), and
+  // `GET .../issues/<id>` for issue `FAKE_FETCH_ISSUE_ID` answers with the
+  // newline-separated `FAKE_FETCH_ISSUE_LABELS`. Every other call is a 404.
+  const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
+  const labels = (process.env.FAKE_FETCH_ISSUE_LABELS || '').split('\n').filter(Boolean);
+  const prOpen = process.env.FAKE_FETCH_PR_OPEN === '1';
+
+  globalThis.fetch = async (rawUrl) => {
+    const url = String(rawUrl);
+    const repositoryUrl = url.replace(/\/(pulls|issues)\b.*$/, '');
+
+    if (url.includes('/pulls?head=')) {
+      const repo = { id: 1 };
+      const pulls = prOpen ? [{ number: 1, state: 'open', head: { ref: `issue-${id}`, repo }, base: { repo } }] : [];
+
+      return new Response(JSON.stringify(pulls), { status: 200 });
+    }
+
+    if (url.endsWith(`/issues/${id}`)) {
+      return new Response(JSON.stringify({
+        number: Number(id),
+        repository_url: repositoryUrl,
+        labels: labels.map((name) => ({ name }))
+      }), { status: 200 });
+    }
+
+    return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
+  };
 } else if (mode === 'issue-body-push') {
   // Drives `IssueBodyPush.js` (issue #964): `GET .../issues/<id>` for issue
   // `FAKE_FETCH_ISSUE_ID` answers with body `FAKE_FETCH_ISSUE_BODY` (every
   // other GET is a 404), and `PATCH .../issues/<id>` answers 200 after
   // writing its JSON payload to `FAKE_FETCH_PATCH_FILE`, so a spec can
   // assert exactly what was pushed (or that nothing was).
+  // `FAKE_FETCH_PATCH_FAIL=1` makes the PATCH answer 422 instead.
   const id = process.env.FAKE_FETCH_ISSUE_ID || '1';
   const body = process.env.FAKE_FETCH_ISSUE_BODY || '';
   const patchFile = process.env.FAKE_FETCH_PATCH_FILE;
@@ -434,6 +484,10 @@ if (mode === 'success') {
     }
 
     if (options.method === 'PATCH') {
+      if (process.env.FAKE_FETCH_PATCH_FAIL === '1') {
+        return new Response(JSON.stringify({ message: 'Validation Failed' }), { status: 422 });
+      }
+
       writeFileSync(patchFile, options.body);
 
       return new Response('{}', { status: 200 });

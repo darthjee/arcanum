@@ -43,6 +43,7 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `auto-fix-all-queue-save` | `docker` | #264 |
 | `auto-fix-all-queue-wait-next` | `docker` | #264 |
 | `auto-fix-all-reply-comment` | `docker` | #230 |
+| `auto-fix-all-resume-step` | `native` | #1032 |
 | `auto-fix-all-wait-ci` | `docker` | #230 |
 | `auto-fix-all-wait-ci-and-merge` | `docker` | #230 |
 | `auto-fix-issue-commit-change` | `docker` | #230 |
@@ -58,6 +59,9 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `auto-new-issue-commit-issue` | `docker` | #230 |
 | `auto-plan-issue-auto-next` | `host-only` | #760 |
 | `auto-plan-issue-commit-plan` | `docker` | #230 |
+| `blocking-questions-read` | `native` | #1027 |
+| `blocking-questions-resume` | `native` | #1027 |
+| `blocking-questions-write` | `native` | #1027 |
 | `checkout-safe-branch` | `docker` | #230 |
 | `discuss-issue-confirm` | `docker` | #230 |
 | `discuss-issue-render-issue` | `docker` | #230 |
@@ -108,3 +112,4 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `spec-fold-check` | `native` | #968 |
 | `spec-preflight` | `native` | #994 |
 | `spec-resolve` | `native` | #961 |
+| `trusted-comments` | `native` | #1028 |

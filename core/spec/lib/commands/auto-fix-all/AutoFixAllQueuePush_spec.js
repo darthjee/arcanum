@@ -63,14 +63,14 @@ describe('AutoFixAllQueue (push)', () => {
       expect(fetchFn).toHaveBeenCalled();
     });
 
-    it('warns to stderr, and prints only the confirmation line to stdout, when a label mutation fails', async () => {
+    it('warns to stderr, and prints no success line to stdout, when a label mutation fails', async () => {
       spyOn(process.stderr, 'write');
 
       const queue = createAutoFixAllQueue(dir, { fetchFn: fakeFetch({ mutateFails: true }) });
 
       const { stdout } = await captureStdout(() => queue.push('10'));
 
-      expect(stdout).toEqual('Pushed: 10\n');
+      expect(stdout).toEqual('Pushed: 10\nTag \'needs_input\' not present on issue #10 — nothing to do.\n');
       expect(process.stderr.write).toHaveBeenCalledWith(
         'Error: could not update issue #10 on darthjee/arcanum\n'
       );

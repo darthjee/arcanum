@@ -1,4 +1,5 @@
 import GuardedIssueBodyPush from '../../../lib/services/GuardedIssueBodyPush.js';
+import GuardedPushFailure from '../../../lib/utils/errors/GuardedPushFailure.js';
 import { captureRejection } from '../../support/utils/captureRejection.js';
 
 const HUB = 'docs/agents/specs/my-topic/specs.md';
@@ -132,6 +133,72 @@ describe('GuardedIssueBodyPush', () => {
       await service.pushPointer('/repo', '7', HUB, { allowChange: true });
 
       expect(pushed().body).toEqual(`# Title\n\n${POINTER}\n\n## Context\n`);
+    });
+  });
+
+  describe('#pushTransform', () => {
+    const append = (body) => ({ body: `${body}more\n`, count: 1 });
+
+    it('transforms the live body, fetched once, and PATCHes it without a title', async () => {
+      const result = await service.pushTransform('/repo', '7', append);
+
+      expect(getIssue).toHaveBeenCalledTimes(1);
+      expect(pushed()).toEqual({ title: undefined, body: `${currentIssue.body}more\n` });
+      expect(result).toEqual({
+        pushed: true,
+        outcome: { body: `${currentIssue.body}more\n`, count: 1 },
+        repo: REPO,
+        status: 'unchanged',
+        warnings: []
+      });
+    });
+
+    it('skips the PATCH when the transform reports no change', async () => {
+      const result = await service.pushTransform('/repo', '7', (body) => ({ body, changed: false }));
+
+      expect(result.pushed).toBeFalse();
+      expect(updateIssue).not.toHaveBeenCalled();
+    });
+
+    it('never lets the pointer change, keeping the transform result on the failure', async () => {
+      const outcome = { body: `# T\n\n${OTHER_POINTER}\n` };
+      const error = await captureRejection(service.pushTransform('/repo', '7', () => outcome));
+
+      expect(error).toBeInstanceOf(GuardedPushFailure);
+      expect(error.message).toContain('refusing to push');
+      expect(error.outcome).toBe(outcome);
+      expect(updateIssue).not.toHaveBeenCalled();
+    });
+
+    it('wraps a PATCH failure', async () => {
+      updateIssue.and.rejectWith(new Error('patch failed'));
+
+      const error = await captureRejection(service.pushTransform('/repo', '7', append));
+
+      expect(error).toBeInstanceOf(GuardedPushFailure);
+      expect(error.message).toEqual('patch failed');
+    });
+
+    it('leaves a fetch failure unwrapped, without calling the transform', async () => {
+      getIssue.and.rejectWith(new Error('boom'));
+      const transform = jasmine.createSpy('transform');
+
+      const error = await captureRejection(service.pushTransform('/repo', '7', transform));
+
+      expect(error).not.toBeInstanceOf(GuardedPushFailure);
+      expect(error.message).toEqual('boom');
+      expect(transform).not.toHaveBeenCalled();
+    });
+
+    it('leaves a transform failure unwrapped and pushes nothing', async () => {
+      const failing = () => {
+        throw new Error('unreadable');
+      };
+
+      const error = await captureRejection(service.pushTransform('/repo', '7', failing));
+
+      expect(error).not.toBeInstanceOf(GuardedPushFailure);
+      expect(updateIssue).not.toHaveBeenCalled();
     });
   });
 

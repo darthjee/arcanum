@@ -30,6 +30,7 @@ const REPO_CONTEXT_COMMANDS = [
   'auto-fix-all-queue-save',
   'auto-fix-all-queue-wait-next',
   'auto-fix-all-reply-comment',
+  'auto-fix-all-resume-step',
   'auto-fix-all-wait-ci',
   'auto-fix-all-wait-ci-and-merge',
   'auto-fix-issue-commit-change',
@@ -67,6 +68,9 @@ const REPO_CONTEXT_COMMANDS = [
   'init-claude-write-label-config-remove',
   'init-claude-write-label-config-replace',
   'issue-body-push',
+  'blocking-questions-read',
+  'blocking-questions-resume',
+  'blocking-questions-write',
   'issue-state',
   'list-agents',
   'monitor-issues-github-remove-tag',
@@ -83,7 +87,8 @@ const REPO_CONTEXT_COMMANDS = [
   'spec-drift',
   'spec-fold-check',
   'spec-preflight',
-  'spec-resolve'
+  'spec-resolve',
+  'trusted-comments'
 ];
 
 describe('COMMANDS', () => {

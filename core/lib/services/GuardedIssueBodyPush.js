@@ -1,3 +1,4 @@
+import GuardedPushFailure from '../utils/errors/GuardedPushFailure.js';
 import Origin from '../utils/git/Origin.js';
 import SpecHubPointer from '../utils/spec-hub/SpecHubPointer.js';
 import SpecPushGuard from '../utils/spec-hub/SpecPushGuard.js';
@@ -68,6 +69,40 @@ class GuardedIssueBodyPush {
     return this.#guardAndPatch(
       client, repoPath, id, current, GuardedIssueBodyPush.withPointer(current, line), options
     );
+  }
+
+  /**
+   * Rewrite the issue's live body: fetch it once, apply `transform`, guard
+   * the result against that same fetched body and PATCH it. A changed
+   * pointer is never allowed and the title is not sent.
+   * @param {string} repoPath - the target repo's local checkout path.
+   * @param {string} id - the numeric issue id.
+   * @param {function(string): {body: string, changed: (boolean|undefined)}} transform -
+   *   turns the live body into the new one; `changed: false` skips the
+   *   PATCH. Whatever else it returns is handed back as `outcome`.
+   * @returns {Promise<{pushed: boolean, outcome: object, repo: (string|undefined),
+   *   status: (string|undefined), warnings: (string[]|undefined)}>} whether
+   *   it pushed, the transform's result and, when pushed, `push`'s result.
+   * @throws {GuardedPushFailure} when the guard or the PATCH fails after a
+   *   successful transform; it carries the transform's result as `outcome`.
+   * @throws {Error} the fetch's or the transform's own error, unwrapped.
+   */
+  async pushTransform(repoPath, id, transform) {
+    const client = this._githubIssueService.issueClient(repoPath);
+    const current = GuardedIssueBodyPush.#text((await client.getIssue(id)).body);
+    const outcome = transform(current);
+
+    if (outcome.changed === false) {
+      return { pushed: false, outcome };
+    }
+
+    try {
+      const result = await this.#guardAndPatch(client, repoPath, id, current, outcome.body, {});
+
+      return { pushed: true, outcome, ...result };
+    } catch (error) {
+      throw new GuardedPushFailure(error, outcome);
+    }
   }
 
   /**
