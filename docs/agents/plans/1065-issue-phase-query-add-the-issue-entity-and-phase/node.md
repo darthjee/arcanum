@@ -8,7 +8,7 @@ Add `Issue#phase()`, returning `enhance`, `discuss`, `plan`, `implement` or `mon
 ## Context
 #1032 needs one query for an issue's phase. `GitHubClient#findOpenPr(branch)` (#1064) and `IssueClient#getIssue(id)` already exist and are not changed. The issue's `## Solution` section records the implementation decisions.
 
-Spec: [Spec: Issue phase query](../../specs/issue-phase-query/specs.md)
+Spec: [Spec: Issue phase query](docs/agents/specs/issue-phase-query/specs.md)
 Spec revision: `sha256:00c0c7c42968d8062af6245708dec0485db78762e8144c90e01f64f8dfafa3dd`
 The spec wins on technical detail; the issue on scope.
 
@@ -28,7 +28,7 @@ The spec wins on technical detail; the issue on scope.
   6. Map labels through a private ordered table: `TAG_TO_LABEL.ready` → `implement`, `TAG_TO_LABEL.refined` → `plan`, `TAG_TO_LABEL.created` → `discuss`, else `enhance`. Compare whole names ignoring case; skip entries without a string `name`.
 - No caching, no retries, no `.claude/state` access.
 
-Relies on: [interface.md](../../specs/issue-phase-query/interface.md), [phase-mapping.md](../../specs/issue-phase-query/phase-mapping.md), [open-pr-detection.md#lookup-order](../../specs/issue-phase-query/open-pr-detection.md#lookup-order)
+Relies on: [interface.md](docs/agents/specs/issue-phase-query/interface.md), [phase-mapping.md](docs/agents/specs/issue-phase-query/phase-mapping.md), [open-pr-detection.md#lookup-order](docs/agents/specs/issue-phase-query/open-pr-detection.md#lookup-order)
 
 ### Step 2 — Add the specs
 `core/spec/lib/services/Issue_spec.js`, split into more files if it gets too long. No real network calls.
@@ -36,7 +36,7 @@ Relies on: [interface.md](../../specs/issue-phase-query/interface.md), [phase-ma
 - Fake context (`resolveWithRef`, `getToken`) and fake clients: every table row, several stage labels, ignored labels (including `PR` and `Ready for Work`), label case, nameless label entries, an open PR over each stage (with `getIssue` not called), each failure with its exact message (context errors unchanged), each invalid id form with no call made, both valid id types, a pull request number, a missing `labels` array, a non-object body, a transferred issue (other number, other repository, `xowner/name` suffix, missing `repository_url`) and a repository match in another letter case.
 - A real `GitHubClient` with a fake `fetchFn` (see `core/spec/support/factories/githubClient.js`, `newGitHubClient`): draft PR, fork PR, deleted head repository, matching PR not first, non-array response, and a closed or merged PR (the request carries `state=open` and an empty response falls back to the labels).
 
-Relies on: [interface.md#testing](../../specs/issue-phase-query/interface.md#testing)
+Relies on: [interface.md#testing](docs/agents/specs/issue-phase-query/interface.md#testing)
 
 ## Files to Change
 - `core/lib/services/Issue.js` — new: the `Issue` entity.
