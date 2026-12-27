@@ -1,9 +1,9 @@
 ---
 name: auto-fix-all
-description: Autonomously runs the full pipeline (enhance → discuss → plan → fix → monitor) for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — never asking the user anything mid-queue; a blocking stop is written onto the issue, labelled Needs Input, and the queue moves on. Usage: /auto-fix-all <id1> <id2> ...
+description: Autonomously runs the pipeline (enhance → discuss → plan → fix → monitor), each issue starting at its current phase, for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — never asking the user anything mid-queue; a blocking stop is written onto the issue, labelled Needs Input, and the queue moves on. Usage: /auto-fix-all <id1> <id2> ...
 ---
 
-You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, and flagging an issue that hits a blocking stop) — everything else (implementation, PR review, comments, CI) is delegated to spawned `architect` agents, one per stage of each issue (enhance, discuss, pipeline). Follow the steps below precisely and in order.
+You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, and flagging an issue that hits a blocking stop) — everything else (implementation, PR review, comments, CI) is delegated to spawned `architect` agents, one per stage each issue still needs (enhance, discuss, pipeline). Follow the steps below precisely and in order.
 
 **Never ask the user anything mid-queue.** A blocking stop is flagged on the issue with [steps/flag_needs_input.md](steps/flag_needs_input.md), and the queue moves on.
 
@@ -92,7 +92,7 @@ scripts/queue.sh pop "$REPO_PATH"
 
 Then run the same finish check as the `merged` branch in Step 3 (`scripts/queue.sh empty "$REPO_PATH" && scripts/config.sh is-enabled "$REPO_PATH" finish_on_empty_queue`): if it exits 0, go to Step 4, otherwise go back to the start of Step 2. Do not hand off or schedule a `clear_context` restart. Step 4's summary lists the id as `failed (blocked by #<b>)` or `failed (could not verify blockers)`, with no PR URL.
 
-Then read [steps/run_stages.md](steps/run_stages.md) and follow it for `<id>`: it runs enhance, discuss and the per-issue pipeline, each in its own `architect` spawn, and leads to Step 3.
+Then read [steps/run_stages.md](steps/run_stages.md) and follow it for `<id>`: it runs what is left of enhance, discuss and the per-issue pipeline, according to the issue's phase, each in its own `architect` spawn, and leads to Step 3 (or to the flag procedure).
 
 ## Step 3 — React to the outcome
 
