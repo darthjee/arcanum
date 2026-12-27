@@ -11,6 +11,7 @@ import SplitManifest, { blockedByEdges, isSpecDriven, isSpecFlow, specDrivenEdge
 const USAGE = 'Usage: spec_flow_link.sh <repo_path> <id> <draft_file>:<new_issue_id>...';
 const ID_PATTERN = /^[0-9]+$/;
 const EXIT_FAILED = 1;
+const FOLD_SPAN = /(<!-- fold-issue -->)[\s\S]*?(<!-- \/fold-issue -->)/;
 
 /**
  * Native-only `arcanum-split-issue-spec-flow-link` entrypoint
@@ -20,6 +21,11 @@ const EXIT_FAILED = 1;
  * (`docs/agents/architecture/spec-pipeline.md#blocked-by-ordering`,
  * "Edges per flow"). With no manifest, or flow `none` (Flow C), it makes
  * no `gh` or REST call at all and only removes any manifest.
+ *
+ * In Flow A and Flow B it also stamps the fold issue's `#N` into the
+ * generation issue's body, between the `<!-- fold-issue -->` and
+ * `<!-- /fold-issue -->` markers (both kept). A body without the markers,
+ * or already stamped, is not updated.
  *
  * Idempotent and resumable: an existing label or dependency counts as
  * success (the blockers of each blocked issue are read first, and only the
@@ -108,12 +114,40 @@ class ArcanumSplitIssueSpecFlowLink {
       await this._labelApplier.apply(id, type, repoRef);
     }
 
-    const edges = blockedByEdges(recorded.flow, this._idsByType(typed));
+    const byType = this._idsByType(typed);
+    const edges = blockedByEdges(recorded.flow, byType);
 
     await this._ensureEdges(edges);
+    await this._stampFold(byType);
     await manifest.delete();
 
     return `FLOW=${recorded.flow}\nSTATUS=ok\nLABELED=${typed.length}\nLINKED=${edges.length}\n`;
+  }
+
+  /**
+   * Writes the fold issue's `#N` into the generation issue's marked span.
+   * Only the body is updated, and only when it changes.
+   * @param {{[type: string]: string[]}} byType - the new issue ids per type.
+   * @returns {Promise<void>} resolves once stamped or found nothing to do.
+   * @throws {Error} when the issue cannot be read or updated.
+   */
+  async _stampFold({ generation: [generationId] = [], fold: [foldId] = [] }) {
+    if (!generationId || !foldId) {
+      return;
+    }
+
+    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const { body } = await client.getIssue(generationId);
+
+    if (typeof body !== 'string') {
+      return;
+    }
+
+    const next = body.replace(FOLD_SPAN, `$1#${foldId}$2`);
+
+    if (next !== body) {
+      await client.updateIssue(generationId, { body: next });
+    }
   }
 
   /**
