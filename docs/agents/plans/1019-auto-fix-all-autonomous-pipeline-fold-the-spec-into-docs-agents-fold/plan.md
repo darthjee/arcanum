@@ -8,10 +8,10 @@ Fold the spec of #1014 into `docs/agents` following its `## Fold map`, then remo
 
 ## Context
 
-The fold runs after every implementation issue (#1027 to #1032) is closed and the hub's `**Folded by:**` reads `#1019` on the base branch.
+Every implementation issue (#1027 to #1032) is closed, the hub's `**Folded by:**` reads `#1019` and `spec_fold_check` passes. #1018 is still open and linked as a blocker of #1019; it has to be closed before the "blocked by" gate lets this issue through.
 
-Spec: [Auto-fix-all autonomous pipeline](../../specs/auto-fix-all-autonomous-pipeline/specs.md)
-Spec revision: `sha256:6b3b27623d8ec11d099885662fa6296f0b04aaaa414933a1a46b581fff46d82a`
+Spec: [Auto-fix-all autonomous pipeline](docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md)
+Spec revision: `sha256:3e6d64393894eb32a3556317d77266562ad242378643c34dd0406b878347e0b2`
 The spec wins on technical detail; the issue on scope.
 
 ## Implementation Steps
@@ -20,10 +20,10 @@ The spec wins on technical detail; the issue on scope.
 
 Run `arcanum/_lib/spec_fold_check.sh <repo_path> docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md 1019` and stop unless it prints `STATUS=pass`.
 
-Then write, in present tense and describing what the merged code does:
+Then write, in present tense and describing what the merged code does (`auto-fix-all/steps/`, `auto-enhance-issue/steps/` and `auto-discuss-issue/steps/` are the reference):
 
-- `docs/agents/architecture/auto-fix-all-pipeline.md` (new), from `autonomous-flow.md`.
-- `docs/agents/architecture/issue-tags.md`, from `blocker-handling.md`: merge into the existing `needs_input` paragraph, drop the "Today" column, the testing list and rollout wording, and replace stale statements.
+- `docs/agents/architecture/auto-fix-all-pipeline.md` (new), from `autonomous-flow.md`. Link to `issue-phase.md` for resume from phase and to `skill-finish.md` for nested runs instead of repeating them.
+- `docs/agents/architecture/issue-tags.md`, from `blocker-handling.md`: the `created`, `enqueued` and `needs_input` paragraphs already cover most of the label, queue entry, rewrite-queue skip and migrations, so merge only what is missing. Put the longer material (which stops are flagged, where the question is written, how re-queuing resumes) in its own section, linked from the `needs_input` paragraph. Keep the trusted-input rule. Drop the "Today" column, the testing list and rollout wording. Cite the migration paths that exist at fold time.
 
 End each section that received content with `> Folded from spec \`docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md\` by #1019.` Cross-link the two docs.
 
@@ -31,7 +31,7 @@ Relies on: [specs.md](../../specs/auto-fix-all-autonomous-pipeline/specs.md#fold
 
 ### Step 2 — Index, remove the spec and verify
 
-Add the new doc to the table in `docs/agents/architecture.md`. Then remove `docs/agents/specs/auto-fix-all-autonomous-pipeline/` and its row in `docs/agents/specs.md`. Run `arcanum/_lib/spec_fold_check.sh <repo_path> --verify docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md 1019` and check that no relative link into the removed directory remains outside the issue and plan files.
+Add the new doc to the table in `docs/agents/architecture.md`. Then remove `docs/agents/specs/auto-fix-all-autonomous-pipeline/` and its row in `docs/agents/specs.md`. Run `arcanum/_lib/spec_fold_check.sh <repo_path> --verify docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md 1019` and check that no relative link into the removed directory remains outside provenance footers, issue files and plan files.
 
 ## Files to Change
 
@@ -43,6 +43,4 @@ Add the new doc to the table in `docs/agents/architecture.md`. Then remove `docs
 
 ## Notes
 
-- This plan predates the implementation issues. Re-read the merged code at fold time.
-- Fixing `**Folded by:**` changes the hub, so the spec revision above will no longer match. Refresh this plan after that fix and before implementing.
 - The links into the spec in this plan and the issue file stop resolving once the spec is removed.
