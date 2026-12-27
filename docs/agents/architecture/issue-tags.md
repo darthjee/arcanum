@@ -51,7 +51,50 @@ Issue status is tracked via real GitHub labels on the issue — labels are the s
 
 **`epic`** marks an issue created to be split later rather than implemented directly (#687). It is a **non-actionable** pipeline tag: it is in the tag tables (`arcanum/_lib/tags.sh`, `core/lib/utils/issue/Tags.js`) but not in `ACTIONABLE_TAGS`, so `monitor-issues` sees it among an issue's parsed tags without dispatching anything on it. Being a pipeline tag, it is stripped by the parent-label carryover in `spawn_issue.sh` / `LabelApplicator.js`, so sub-issues and spawned issues never inherit it. `mark-split` adds it to the split parent (keeping it if already present), since a split parent is a tracking issue and must never be implemented. `Epic:fbca04` is one of `init-claude`'s default labels; existing repos get it through the per-repo migrations `arcanum/migrations/repos/1.2.0/001` (`repo`: creates the GitHub label only if missing, case-insensitively, never recoloring an existing one) and `002` (`local`: adds it to `.claude/state/init-claude-config.json` when that file exists and lacks it). Automation never picks up an Epic (#692). `monitor-issues` checks the tags it already parsed, before its actionable-tag dispatch: an Epic is logged as `Skipping #<id>: Epic`, pushed to neither the rewrite queue nor the `auto-fix-all` queue, and its state is still recorded. `/push-issue-to-queue` refuses an Epic id with `#<id> is an Epic — split it with /arcanum-split-issue` and still pushes the other ids. `auto-fix-all` checks the id at the front of the queue before spawning the `architect`, and pops an Epic with `Skipped #<id>: Epic (split it with /arcanum-split-issue)`. The last two both call `auto-fix-all/scripts/github.sh has-label <repo_path> <id> Epic` (case-insensitive; any non-zero exit counts as not an Epic, so a label-fetch failure never blocks the queue). `has-label` exits `0` when the label is present, `1` when the labels were fetched and none matches (or on a usage error), and `2` when the labels could not be determined (gh user setup, repo resolution or `gh issue view` failed). `enhance-issue` uses that distinction the other way round, to fail safe: it passes `--auto-key enhance-issue` to its next-step offer only on exit `1`, so neither an Epic nor a failed check ever auto-chains to `/discuss-issue` (see [Skill Finish](skill-finish.md#next-step-map)).
 
-**`needs_input`** marks an issue that the autonomous `auto-fix-all` pipeline could not finish without an answer from the user (#1026). It is distinct from `question`, which is a human asking the agent. It is a **non-actionable** pipeline tag: it is in the tag tables (`arcanum/_lib/tags.sh`, `core/lib/utils/issue/Tags.js`) but not in `ACTIONABLE_TAGS`, and spawned issues never inherit it. `auto-fix-all` applies it (`auto-fix-all/steps/flag_needs_input.md`), right after writing the question under `## Blocking questions` in the issue body and before popping the id: on an enhance or discuss stage that needs input, a PR closed without merging, a blocked dispatch, or a stuck or timed-out CI wait. Queue entry removes it, and it blocks the auto-rewrite (see `created` above). `Needs Input:d93f0b` (the same colour as `Automated`, on purpose) is one of `init-claude`'s default labels. Existing repos get it through the pending per-repo migrations `arcanum/migrations/repos/next/001.sh` (`repo`: creates the GitHub label only if missing, matching case-insensitively, never editing an existing one) and `arcanum/migrations/repos/next/002.sh` (`local`: adds it to `.claude/state/init-claude-config.json` when that file exists and lacks it).
+**`needs_input`** marks an issue that the autonomous `auto-fix-all` pipeline could not finish without an answer from the user (#1026). It is distinct from `question`, which is a human asking the agent. It is a **non-actionable** pipeline tag: it is in the tag tables (`arcanum/_lib/tags.sh`, `core/lib/utils/issue/Tags.js`) but not in `ACTIONABLE_TAGS`, and spawned issues never inherit it. `auto-fix-all` applies it (`auto-fix-all/steps/flag_needs_input.md`), right after writing the question under `## Blocking questions` in the issue body and before popping the id; which stops are flagged and how the issue is resumed are described in [Blocked issues in auto-fix-all](#blocked-issues-in-auto-fix-all). Queue entry removes it, and it blocks the auto-rewrite (see `created` above). `Needs Input:d93f0b` (the same colour as `Automated`, on purpose) is one of `init-claude`'s default labels. Existing repos get it through the pending per-repo migrations `arcanum/migrations/repos/next/001.sh` (`repo`: creates the GitHub label only if missing, matching case-insensitively, never editing an existing one) and `arcanum/migrations/repos/next/002.sh` (`local`: adds it to `.claude/state/init-claude-config.json` when that file exists and lacks it).
+
+## Blocked issues in auto-fix-all
+
+[Auto-fix-all](auto-fix-all-pipeline.md) never asks the user anything mid-queue. A stop that needs an answer is written onto the issue, the issue is labelled [`needs_input`](#issue-tags), and the queue moves on. The procedure is `auto-fix-all/steps/flag_needs_input.md`.
+
+### Flagged stops
+
+| Stop | Question written |
+| --- | --- |
+| Enhance or discuss ends `OUTCOME=needs-input` (a [genuine blocker](auto-fix-all-pipeline.md#genuine-blockers) or a failed step) | Each question the stage returned |
+| A question is still unanswered when an issue resumes at plan, implement or monitor | The unanswered question |
+| A PR closed without merging | Whether to reimplement or abandon the issue |
+| `OUTCOME=blocked AGENT=` (a denied specialist dispatch, or a failed pipeline step) | The agent and the action |
+| A denied stage dispatch, or a stage report with no `OUTCOME=` line | The stage |
+| CI stuck or timed out | The checks and the matching config remedy; the PR stays open |
+
+The enhance and discuss stages report `OUTCOME=needs-input`, not `OUTCOME=blocked`, which already means `blocked AGENT=`.
+
+Not flagged:
+
+- `spec-blocked` from the plan, fix or PR phase: the id is skipped, and no label changes. A declared spec that is not ready during enhance or discuss is flagged, as a genuine blocker.
+- `/auto-resolve-issue` run directly, which asks the user.
+
+### Where the question is written
+
+The questions go in a `## Blocking questions` section of the issue body, with no extra comment. Each entry has the stage or cause, the PR number when there is one, the quoted question and an `Answer:` line. `arcanum/_lib/blocking_questions.sh` writes it: it inserts or merges into the one section, keeps existing answers and preserves the `**Spec hub:**` pointer. If the write fails, the questions are printed in the run output and the id is still skipped; if the label cannot be added, the final summary says so.
+
+### Queue handling
+
+A flagged id releases the working tree to the safe branch, is popped, and goes through the same `finish_on_empty_queue` and `clear_context` checks as a merged id. The final summary lists it as `needs input`, with the reason and the PR URL, if any. Issues blocked by a flagged one fail the "blocked by" gate when they reach the front, and are re-queued after it.
+
+### Re-queuing
+
+Nothing is retried automatically: a flagged id has left the queue.
+
+1. The user answers after the `Answer:` line, or in a comment. Only comments by the repository owner or a collaborator count as answers (see [trusted input](auto-fix-all-pipeline.md#how-an-option-is-picked)).
+2. The user re-queues with `/push-issue-to-queue`, `/auto-fix-all <ids>` or the `Ready for Work` label. Queue entry removes `Needs Input`.
+3. The live issue body is read again. Answered questions move under `## Autonomous decisions` and the section is removed. Questions still unanswered are flagged again.
+4. The issue [resumes from its current phase](auto-fix-all-pipeline.md#resume-from-phase), on the existing `issue-<id>` branch and PR.
+
+For a closed PR, the answer "reimplement" discards the rejected branch before the issue resumes. To abandon the issue, nothing needs to be re-queued.
+
+> Folded from spec `docs/agents/specs/auto-fix-all-autonomous-pipeline/specs.md` by #1019.
 
 ## Spec type labels
 
