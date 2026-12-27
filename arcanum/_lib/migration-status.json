@@ -25,6 +25,7 @@
   "arcanum-update-run-update-apply": "host-only",
   "arcanum-update-run-update-check": "host-only",
   "auto-fix-all-checkout-from-main": "docker",
+  "auto-fix-all-resume-step": "native",
   "auto-fix-all-cleanup-artifacts": "docker",
   "auto-fix-all-config-get": "docker",
   "auto-fix-all-config-is-enabled": "docker",
