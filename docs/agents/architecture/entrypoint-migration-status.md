@@ -43,6 +43,7 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `auto-fix-all-queue-save` | `docker` | #264 |
 | `auto-fix-all-queue-wait-next` | `docker` | #264 |
 | `auto-fix-all-reply-comment` | `docker` | #230 |
+| `auto-fix-all-resume-step` | `native` | #1032 |
 | `auto-fix-all-wait-ci` | `docker` | #230 |
 | `auto-fix-all-wait-ci-and-merge` | `docker` | #230 |
 | `auto-fix-issue-commit-change` | `docker` | #230 |

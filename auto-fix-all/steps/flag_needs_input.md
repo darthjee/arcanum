@@ -9,12 +9,14 @@ Every script path below is relative to this file's directory.
 | Stop | `stage` | `question` |
 | --- | --- | --- |
 | Enhance or discuss ends `OUTCOME=needs-input` | from each `QUESTION=` line | from the line (keep its `pr`, when it has one) |
+| A question still unanswered when [resuming with enhance and discuss skipped](run_stages.md#5-resume-blocking-questions) | from each `ENTRY=` line | from the line (keep its `pr`, when it has one) |
+| A script failure in that same resume | none: the section is still in the body | none: skip step 1 of the procedure |
 | `OUTCOME=closed` | `pr-closed` | whether to reimplement or abandon the issue, with the PR number |
 | `OUTCOME=blocked` | `dispatch-blocked` | names the agent and the action |
 | A denied stage dispatch, or a report with no `OUTCOME=` line | `dispatch-blocked` | names the stage (`enhance`, `discuss` or `pipeline`) |
 | `OUTCOME=ci-stuck` | `ci-stuck` | names the checks and the matching config remedy; the PR stays open |
 
-Every question you write yourself (all rows but the first) ends by telling the user to write an answer under `Answer:` before re-queuing:
+Every question you write yourself (the rows below the resume ones) ends by telling the user to write an answer under `Answer:` before re-queuing:
 
 - `pr-closed`: answer `reimplement`, then re-queue. To abandon, nothing needs to be re-queued.
 - `dispatch-blocked`: answer e.g. `retry` once the permission is granted or the cause is fixed.
