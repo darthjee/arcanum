@@ -13,9 +13,9 @@ import GitHubUserClient from './GitHubUserClient.js';
  * `MergeBodyResolver`). Each public method delegates to the client that
  * owns its concern:
  * - `GitHubPullRequestClient` — PR lookup/state and lifecycle
- *   (`getPr`, `getPrState`, `prStateLabel`, `getPrHeadSha`,
- *   `getPrCommits`, `createPr`, `mergePr`, `markPrReady`,
- *   `deleteBranch`).
+ *   (`getPr`, `findOpenPr`, `getPrState`, `prStateLabel`,
+ *   `getPrHeadSha`, `getPrCommits`, `createPr`, `mergePr`,
+ *   `markPrReady`, `deleteBranch`).
  * - `GitHubPullRequestFeedbackClient` — reviews, comments and reactions
  *   (`getPrReviews`, `getIssueComments`, `getPrReviewComments`,
  *   `addReaction`, `removeReaction`).
@@ -58,6 +58,16 @@ class GitHubClient {
    */
   getPr(branch) {
     return this._pullRequests.getPr(branch);
+  }
+
+  /**
+   * @see GitHubPullRequestClient#findOpenPr
+   * @param {string} branch - the branch name.
+   * @returns {Promise<object|null>} the open same-repository pull request,
+   *   or `null`.
+   */
+  findOpenPr(branch) {
+    return this._pullRequests.findOpenPr(branch);
   }
 
   /**

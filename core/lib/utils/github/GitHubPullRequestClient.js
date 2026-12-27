@@ -49,6 +49,45 @@ class GitHubPullRequestClient {
   }
 
   /**
+   * Resolve the open pull request whose head is `branch` of the same
+   * repository. Unlike `getPr`, "no open PR" resolves to `null` and only
+   * a failed lookup rejects. A pull request from a fork (or with a
+   * deleted head repository) does not count, nor does a malformed entry.
+   * @param {string} branch - the branch name.
+   * @returns {Promise<object|null>} the first matching raw pull request
+   *   object, in response order, or `null` when there is none.
+   * @throws {Error} `Error: could not look up the open pull request for
+   *   branch <branch> on <repo>` on a failed request or a non-array
+   *   response. Repo and token resolution failures propagate unmapped.
+   */
+  async findOpenPr(branch) {
+    const { repo } = await this._transport.repo();
+    const failure = () => new Error(`Error: could not look up the open pull request for branch ${branch} on ${repo}`);
+    const owner = repo.split('/')[0];
+    const path = `/repos/${repo}/pulls?head=${encodeURIComponent(owner)}:${encodeURIComponent(branch)}&state=open`;
+    const pulls = await this._transport.requestJson(path, { failure });
+
+    if (!Array.isArray(pulls)) {
+      throw failure();
+    }
+
+    return pulls.find((pull) => this._isSameRepoHead(pull, branch)) ?? null;
+  }
+
+  /**
+   * Tell whether `pull`'s head is `branch` of its own base repository.
+   * Ids are compared rather than names, and a missing id never matches.
+   * @param {object|null} pull - a raw, possibly partial, pull object.
+   * @param {string} branch - the branch name.
+   * @returns {boolean} whether the pull request counts.
+   */
+  _isSameRepoHead(pull, branch) {
+    const headRepoId = pull?.head?.repo?.id;
+
+    return pull?.head?.ref === branch && Number.isInteger(headRepoId) && headRepoId === pull.base?.repo?.id;
+  }
+
+  /**
    * Resolve pull request `prNumber`'s raw pull object, replacing
    * `monitor_pr.sh`'s `gh pr view --json state` piece (via `pr_data`,
    * fetched once alongside `comments`/`reviews` there; here a dedicated

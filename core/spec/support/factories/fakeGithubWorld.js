@@ -118,6 +118,7 @@ function respond(world, { method, url, body }, createIssue) {
       id: DB_ID_OFFSET + Number(issue[1]),
       number: Number(issue[1]),
       repository_url: `${API.replace(`/${REPO}`, '')}/${repository ?? REPO}`,
+      ...createdJson(world, Number(issue[1])),
       ...issueJson(world, issue[1])
     });
   }
@@ -142,6 +143,18 @@ function patchIssue(world, number, body, reply) {
   world.issueData[number] = { ...world.issueData[number], ...body };
 
   return reply({ number });
+}
+
+/**
+ * @param {object} world - the fake world.
+ * @param {number} number - the issue number.
+ * @returns {object} the title and body of an issue created in this world,
+ *   `{}` when it was not.
+ */
+function createdJson(world, number) {
+  const created = world.issues.find((candidate) => candidate.number === number);
+
+  return created ? { title: created.title, body: created.body } : {};
 }
 
 /**
