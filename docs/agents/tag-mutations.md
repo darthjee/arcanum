@@ -12,6 +12,7 @@ One row per call site, across all skills, that mutates a GitHub issue tag/label 
 | auto-discuss-issue | (run.md) | `discuss-issue/scripts/github.sh` | refined | created,idea,writting |
 | auto-enhance-issue | (run.md) | `enhance-issue/scripts/github.sh` | enhancing | idea,writting |
 | auto-enhance-issue | (run.md) | `enhance-issue/scripts/github.sh` | created | idea,writting,enhancing |
+| auto-fix-all | 3 (flag_needs_input.md) | `auto-fix-all/scripts/github.sh` | needs_input | - |
 | auto-resolve-issue | 4 (process_one_issue.md) | `auto-fix-all/scripts/github.sh` | fetched | - |
 | auto-resolve-issue | 4 (process_one_issue.md) | `auto-fix-all/scripts/github.sh` | - | fetched |
 | auto-resolve-issue | 4 (process_one_issue.md) | `auto-fix-all/scripts/github.sh` | working | - |

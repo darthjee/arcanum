@@ -25,7 +25,7 @@
 
 set -euo pipefail
 
-DEFAULT_VERSION="2.7.1"
+DEFAULT_VERSION="2.8.0"
 
 REPO="${ARCANUM_REPO:-darthjee/arcanum}"
 VERSION="${ARCANUM_VERSION:-$DEFAULT_VERSION}"
