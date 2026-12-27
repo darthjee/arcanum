@@ -10,6 +10,8 @@ scripts/release.sh --patch --dry-run  # local release branch only: no push, no P
 scripts/release.sh --help
 ```
 
+From Claude Code, `/release patch|minor|major|X.Y.Z` (the repo-local skill in `.claude/skills/release/`) runs the script with `--yes`, so **it merges and publishes without asking**. It has no dry run; use the script for that.
+
 It needs `git`, `gh` (authenticated), `jq` and the usual shell tools, including `tac` (GNU coreutils on macOS), a clean tree, and a current version already tagged with commits on top of it (except when resuming a [merged, untagged release](#merged-not-tagged)). In order, it:
 
 1. creates `release/<version>` from `origin/main`, runs `scripts/bump-version.sh`, commits, pushes and returns to the starting branch;
