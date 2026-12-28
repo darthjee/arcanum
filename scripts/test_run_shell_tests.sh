@@ -11,6 +11,9 @@
 #      output is shown, ignored files are not run, the summary names the
 #      failures, the timed out test leaves no process behind, exit 1.
 #   2. Root with only passing and skipped tests: exit 0.
+#   3. Hostile outer environment: tests see an isolated HOME and
+#      CLAUDE_CONFIG_DIR, GIT_CONFIG_NOSYSTEM=1, and neither GIT_CONFIG_GLOBAL
+#      nor XDG_CONFIG_HOME; the temporary directory is removed afterwards.
 
 set -uo pipefail
 
@@ -106,5 +109,39 @@ status=$?
 
 [[ "$status" -eq 0 ]] || fail "green root: expected exit 0, got $status"
 assert_line '^1 passed, 0 failed, 1 skipped$'
+
+# Case 3: the outer environment does not reach the tests.
+ISOLATED="${TMP_DIR}/isolated"
+HOSTILE="${TMP_DIR}/hostile"
+SEEN_HOME_FILE="${TMP_DIR}/seen.home"
+mkdir -p "$ISOLATED" "$HOSTILE/home" "$HOSTILE/claude" "$HOSTILE/xdg/git"
+printf '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n' > "$HOSTILE/home/.gitconfig"
+cp "$HOSTILE/home/.gitconfig" "$HOSTILE/xdg/git/config"
+
+cat > "$ISOLATED/test_env.sh" <<FIXTURE
+die() { echo "\$*"; exit 1; }
+[[ "\$HOME" != "$HOSTILE/home" ]] || die "HOME not replaced"
+[[ -d "\$HOME" && -z "\$(ls -A "\$HOME")" ]] || die "HOME is not an empty directory"
+[[ "\$CLAUDE_CONFIG_DIR" != "$HOSTILE/claude" ]] || die "CLAUDE_CONFIG_DIR not replaced"
+[[ "\$(dirname "\$CLAUDE_CONFIG_DIR")" == "\$(dirname "\$HOME")" ]] ||
+  die "CLAUDE_CONFIG_DIR is not next to HOME"
+[[ ! -e "\$CLAUDE_CONFIG_DIR" || -z "\$(ls -A "\$CLAUDE_CONFIG_DIR")" ]] ||
+  die "CLAUDE_CONFIG_DIR is not empty"
+[[ "\${GIT_CONFIG_NOSYSTEM:-}" == "1" ]] || die "GIT_CONFIG_NOSYSTEM is not 1"
+[[ -z "\${GIT_CONFIG_GLOBAL+set}" ]] || die "GIT_CONFIG_GLOBAL is set"
+[[ -z "\${XDG_CONFIG_HOME+set}" ]] || die "XDG_CONFIG_HOME is set"
+echo "\$HOME" > "$SEEN_HOME_FILE"
+FIXTURE
+
+OUTPUT="$(HOME="$HOSTILE/home" CLAUDE_CONFIG_DIR="$HOSTILE/claude" \
+  GIT_CONFIG_GLOBAL="$HOSTILE/home/.gitconfig" XDG_CONFIG_HOME="$HOSTILE/xdg" \
+  GIT_CONFIG_NOSYSTEM=0 SHELL_TEST_TIMEOUT=20 bash "$RUNNER" "$ISOLATED" 2>&1)"
+status=$?
+
+[[ "$status" -eq 0 ]] || fail "isolated root: expected exit 0, got $status"
+assert_line '^1 passed, 0 failed, 0 skipped$'
+[[ -s "$SEEN_HOME_FILE" ]] || fail "isolated root: fixture did not record its HOME"
+seen_home="$(cat "$SEEN_HOME_FILE")"
+[[ ! -e "$seen_home" ]] || fail "isolated root: temporary HOME was not removed"
 
 echo "PASS: run_shell_tests.sh"
