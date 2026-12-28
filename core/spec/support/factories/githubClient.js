@@ -11,7 +11,7 @@ const TIMEOUT_MS = 5;
  * github.com and whose GitHub token resolves to `TOKEN`.
  * @returns {object} the context mock.
  */
-function newGitHubContext() {
+export function newGitHubContext() {
   return createRepoContextMock({
     origin: { resolveWithRef: jasmine.createSpy().and.resolveTo({ domain: 'github.com', repo: REPO, repoRef: REPO }) },
     githubToken: { get: jasmine.createSpy().and.resolveTo(TOKEN) }
