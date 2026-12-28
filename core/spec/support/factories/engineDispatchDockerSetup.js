@@ -7,7 +7,7 @@ import { createFakeSshBin } from '../utils/fakeSshBin.js';
 import { createTempDir, removeTempDir } from '../utils/tempDir.js';
 
 // Shared setup for the docker cases of
-// core/spec/bin/engineDispatchDocker_spec.js (see
+// core/spec/bin/engineDispatchDocker/ (see
 // docs/agents/architecture/docker-engine.md#dispatch-level-specs).
 
 /** `auto-fix-all-config-get`'s shell twin: prints the key's value. */

@@ -487,7 +487,7 @@ Jasmine specs under `core/spec/bin/`, picked up by the `bin/**/*_spec.js` glob i
 
 #### Dispatch-level specs
 
-`core/spec/bin/engineDispatchDocker_spec.js` drives `engine_dispatch` itself through a `bash -c` wrapper that sources `arcanum/_lib/engine_dispatch.sh`, points `_ENGINE_DISPATCH_MIGRATION_STATUS_FILE` at a fixture map, and calls `engine_dispatch` with a fixture command (`dispatch-fixture-crash`, `auto-fix-all-config-get`). Production code never needs an env override: only the sourced variable changes. Cases assert stdout, stderr (including the exact warning line), exit code and the fake's argv log, covering every row of the [resolution order](#resolution-order), the other modes, the reading rule, native-only calls, the full argv (including the worktree, log and `--needs` mounts and env), path arguments, exit codes and streams (including the 125–127 fallback), image acquisition and the nested guard.
+The specs in `core/spec/bin/engineDispatchDocker/` drive `engine_dispatch` itself through a `bash -c` wrapper that sources `arcanum/_lib/engine_dispatch.sh`, point `_ENGINE_DISPATCH_MIGRATION_STATUS_FILE` at a fixture map, and call `engine_dispatch` with a fixture command (`dispatch-fixture-crash`, `auto-fix-all-config-get`). Production code never needs an env override: only the sourced variable changes. Cases assert stdout, stderr (including the exact warning line), exit code and the fake's argv log, covering every row of the [resolution order](#resolution-order), the other modes, the reading rule, native-only calls, the full argv (including the worktree, log and `--needs` mounts and env), path arguments, exit codes and streams (including the 125–127 fallback), image acquisition and the nested guard.
 
 #### Shim-level specs
 

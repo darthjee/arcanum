@@ -10,8 +10,8 @@ export const ENGINE_DISPATCH_SCRIPT = path.join(REPO_ROOT, 'arcanum', '_lib', 'e
 /**
  * Seeds `.claude/state/arcanum-config.json`'s `engine.mode` under a
  * plain (non-git, non-fixture-repo) directory — the shape
- * `autoFixAllGithubParity/engine_dispatch_spec.js` needs, since it
- * exercises the shared `engine_dispatch.sh` directly via a throwaway
+ * `autoFixAllGithubParity/engine_dispatch_*_spec.js` need, since they
+ * exercise the shared `engine_dispatch.sh` directly via a throwaway
  * wrapper, with no GitHub/PR fixture involved.
  * @param {string} repoDir - the directory `engine_dispatch` resolves
  *   `engine.mode` against.
