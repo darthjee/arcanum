@@ -1,6 +1,6 @@
 /**
- * The throwaway spec topic shared by the `spec-dialogue` and `plan-recovery`
- * specs: a hub and two parts.
+ * The throwaway spec topic (a hub and two parts) shared by the specs that
+ * work against a spec hub.
  */
 
 export const TOPIC = 'docs/agents/specs/my-topic';
