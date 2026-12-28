@@ -1,19 +1,15 @@
-import path from 'node:path';
 import {
   HTTPS_NOT_ALLOWED, expectGhNeedsRun, nativeCommandFailed
 } from '../../support/factories/engineDispatchDockerSetup.js';
-import { seedGithubLikeRepo } from '../../support/factories/githubParitySetup.js';
+import {
+  NATIVE_TOKEN_FAILURE, SHIM_SCRIPT, preparePrState
+} from '../../support/factories/autoFixAllGithubDispatchSetup.js';
 import { itRoutesGhEngineDispatch } from '../../support/sharedExamples/ghEngineDispatchRouting.js';
 import { itRoutesRemoteEngineDispatch } from '../../support/sharedExamples/remoteEngineDispatchRouting.js';
 import { seedEngineMode } from '../../support/utils/engineMode.js';
-import { createFakeGhBin } from '../../support/utils/fakeGhBin.js';
 import { SSH_REMOTE_FAILURE } from '../../support/utils/fakeSshBin.js';
-import { createGitFixtureRepo } from '../../support/utils/gitFixtureRepo.js';
-import { REPO_ROOT, runCommand } from '../../support/utils/runCommand.js';
-import { createTempDir, removeTempDir } from '../../support/utils/tempDir.js';
+import { runCommand } from '../../support/utils/runCommand.js';
 
-const SHIM_SCRIPT = path.join(REPO_ROOT, 'auto-fix-all', 'scripts', 'github.sh');
-const NATIVE_TOKEN_FAILURE = 'could not obtain GitHub token via gh auth token';
 const REPO_REF = 'darthjee/arcanum-github-fixture';
 
 // Routing test for the real auto-fix-all/scripts/github.sh
@@ -56,30 +52,6 @@ const REPO_REF = 'darthjee/arcanum-github-fixture';
 // fails offline, so every mode stops before deleting anything (issue
 // #1007).
 describe('auto-fix-all-github engine_dispatch routing (via the real github.sh shim)', () => {
-  /**
-   * Builds a github.com-shaped fixture repo's pr-state invocation, with a
-   * fake `gh` whose `auth token` always fails, on `PATH`.
-   * @param {{repoPath: string}} repo - the fixture repo.
-   * @param {object} [extraEnv] - additional environment overrides.
-   * @returns {Promise<{args: string[], env: object, cleanup: () => Promise<void>}>}
-   *   the shim arguments, environment, and fake-`gh` teardown.
-   */
-  async function preparePrState(repo, extraEnv = {}) {
-    const fakeGh = await createFakeGhBin({ authTokenAlwaysFails: true });
-
-    await seedGithubLikeRepo(repo);
-
-    const env = {
-      ...process.env,
-      ...extraEnv,
-      PATH: `${fakeGh.binDir}:${process.env.PATH}`,
-      FAKE_GH_PR_NUMBER: '42',
-      FAKE_GH_PR_STATE: 'MERGED'
-    };
-
-    return { args: ['pr-state', repo.repoPath], env, cleanup: fakeGh.cleanup };
-  }
-
   let repoPath;
 
   /**
@@ -226,101 +198,5 @@ describe('auto-fix-all-github engine_dispatch routing (via the real github.sh sh
     native: expectReleaseFailed(nativeFetchFailure(SSH_REMOTE_FAILURE)),
     docker: expectReleaseFailed(nativeFetchFailure(SSH_REMOTE_FAILURE)),
     https: expectReleaseFailed(nativeFetchFailure(HTTPS_NOT_ALLOWED))
-  });
-
-  describe('pr-state (engine.mode unset)', () => {
-    it('defaults to the shell implementation when engine.mode is unset', async () => {
-      const repo = await createGitFixtureRepo();
-      // Neutralizes this machine's own ambient global
-      // ~/.claude/arcanum-config.json (config_chain.sh's outermost
-      // tier, consulted whenever the repo-local tier is silent) by
-      // pointing CLAUDE_CONFIG_DIR at an empty directory, so this case
-      // genuinely exercises config_chain_read's hardcoded "shell"
-      // fallback rather than whatever engine.mode this developer's own
-      // machine happens to have configured globally.
-      const emptyConfigDir = await createTempDir('arcanum-core-afagh-dispatch-config-');
-      let cleanup;
-
-      try {
-        const prepared = await preparePrState(repo, { CLAUDE_CONFIG_DIR: emptyConfigDir });
-
-        cleanup = prepared.cleanup;
-
-        const result = await runCommand([SHIM_SCRIPT, ...prepared.args], repo.repoPath, prepared.env);
-
-        expect(result.code).toEqual(0);
-        expect(result.stdout).toEqual('STATE=MERGED\n');
-        expect(result.stderr).not.toContain(NATIVE_TOKEN_FAILURE);
-      } finally {
-        await Promise.all([repo.cleanup(), removeTempDir(emptyConfigDir), cleanup?.()]);
-      }
-    });
-  });
-
-  // `has-label` and its `has-shipit-label` alias (issue #692) share the
-  // single `auto-fix-all-github-has-label` key: in native mode both must
-  // reach `AutoFixAllGithub#hasLabel`, which fails at token resolution
-  // and (by contract, issue #715: labels could not be determined) exits 2
-  // silently — whereas the shell side, with the
-  // same fake `gh` labels, would exit 0. An empty stderr also rules out
-  // engine_dispatch's "no native implementation" error.
-  describe('has-label / has-shipit-label (engine.mode=native)', () => {
-    [
-      { subcommand: 'has-label', args: ['5', 'Epic'] },
-      { subcommand: 'has-shipit-label', args: ['5'] }
-    ].forEach(({ subcommand, args }) => {
-      it(`routes ${subcommand} to the native has-label command`, async () => {
-        const repo = await createGitFixtureRepo();
-        const fakeGh = await createFakeGhBin({ authTokenAlwaysFails: true });
-
-        try {
-          await seedGithubLikeRepo(repo);
-          await seedEngineMode(repo, 'native');
-
-          const result = await runCommand(
-            [SHIM_SCRIPT, subcommand, repo.repoPath, ...args],
-            repo.repoPath,
-            { ...process.env, PATH: `${fakeGh.binDir}:${process.env.PATH}`, FAKE_GH_ISSUE_LABELS: 'Epic\nshipit' }
-          );
-
-          expect(result.code).toEqual(2);
-          expect(result.stdout).toEqual('');
-          expect(result.stderr).toEqual('');
-        } finally {
-          await Promise.all([repo.cleanup(), fakeGh.cleanup()]);
-        }
-      });
-    });
-  });
-
-  describe('unknown or missing subcommand', () => {
-    ['shell', 'native'].forEach((mode) => {
-      [
-        { label: 'an unknown subcommand', args: (repoPath) => ['bogus', repoPath] },
-        { label: 'no subcommand at all', args: () => [] }
-      ].forEach(({ label, args }) => {
-        it(`prints the usage to stderr and exits 1 for ${label} (engine.mode=${mode})`, async () => {
-          const repo = await createGitFixtureRepo();
-
-          try {
-            await seedGithubLikeRepo(repo);
-            await seedEngineMode(repo, mode);
-
-            const result = await runCommand([SHIM_SCRIPT, ...args(repo.repoPath)], repo.repoPath);
-
-            expect(result.code).toEqual(1);
-            expect(result.stdout).toEqual('');
-            // `$0` in the usage line proves the shim itself printed it,
-            // not a fallthrough into github_shell.sh.
-            expect(result.stderr).toContain(`Usage: ${SHIM_SCRIPT} <command> <repo_path> [args]`);
-            expect(result.stderr).not.toContain('github_shell');
-            expect(result.stderr).not.toContain('unknown command');
-            expect(result.stderr).not.toContain('no native implementation');
-          } finally {
-            await repo.cleanup();
-          }
-        });
-      });
-    });
   });
 });
