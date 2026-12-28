@@ -10,7 +10,7 @@ This is a lookup reference for where each arcanum config key is read and how res
 - `type`, plus `values` / `items` / `min` / `integer` / `format` where they apply: the value's shape, checked on CLI writes.
 - `tiers`: the tiers the key may live in. It filters reads in `ConfigChain` / `config_chain_read` and is checked on CLI writes.
 - `default_tier`: where an untargeted write goes (see [Default write tier](#default-write-tier)).
-- `default`: the value the CLI reports when nothing is set. `core/spec/lib/utils/config/KeyRegistryDefaults_spec.js` keeps it equal to the code's own fallbacks.
+- `default`: the value the CLI reports when nothing is set. `core/spec/lib/utils/config/KeyRegistryDefaults/` keeps it equal to the code's own fallbacks.
 - `description`: the text shown by the CLI.
 - `read_only`: the CLI refuses to write the key.
 - `setup`: how the `config setup` wizard offers the key.
