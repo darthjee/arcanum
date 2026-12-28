@@ -36,7 +36,7 @@ const SKIPPED = 'FLOW=none\nSTATUS=skipped\n';
 // no case can reach a REST call. The flow-none cases then prove the Flow C
 // decision (no gh, no REST, manifest deleted) holds in every engine.mode.
 // The Flow A and Flow B end-to-end cases run in-process, in
-// core/spec/lib/commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowLink_spec.js.
+// core/spec/lib/commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowLink/.
 describe('arcanum-split-issue spec-flow-link native-only routing (via the real spec_flow_link.sh shim)', () => {
   let repo;
   let homeDir;

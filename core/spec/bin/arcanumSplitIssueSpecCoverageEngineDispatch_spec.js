@@ -39,7 +39,7 @@ const NO_MANIFEST = 'ERROR=no spec-driven split with a hub is recorded: run spec
 // no case can reach a REST call; only `resolve` talks to GitHub, and it then
 // reports STATUS=failed with exit 0. The behaviour of each subcommand is
 // covered in-process, in
-// core/spec/lib/commands/arcanum-split-issue/ArcanumSplitIssueSpecCoverage_spec.js.
+// core/spec/lib/commands/arcanum-split-issue/ArcanumSplitIssueSpecCoverage/.
 describe('arcanum-split-issue spec-coverage native-only routing (via the real spec_coverage.sh shim)', () => {
   let repo;
   let homeDir;
