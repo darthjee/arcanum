@@ -15,6 +15,15 @@
 # A test running longer than SHELL_TEST_TIMEOUT seconds (default 600) is killed
 # together with its process group and reported as TIMEOUT.
 #
+# Tests run isolated from the developer's arcanum and git configuration:
+#   HOME                 an empty directory in the runner's temporary directory
+#   CLAUDE_CONFIG_DIR    an absent directory in that same temporary directory
+#   GIT_CONFIG_NOSYSTEM  1
+#   GIT_CONFIG_GLOBAL    unset (/dev/null would override the .gitconfig of tests
+#                        that set their own HOME)
+#   XDG_CONFIG_HOME      unset
+# A test run directly with `bash <path>` is not isolated.
+#
 # Exits 0 when no test failed or timed out (skips are allowed), 1 otherwise.
 # Must keep working on bash 3.2 (macOS), and must not rely on a `timeout` binary.
 
@@ -57,6 +66,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# Isolated environment inherited by every test (see the header).
+mkdir "$WORK_DIR/home" || exit 1
+export HOME="$WORK_DIR/home"
+export CLAUDE_CONFIG_DIR="$WORK_DIR/claude"
+export GIT_CONFIG_NOSYSTEM=1
+unset GIT_CONFIG_GLOBAL XDG_CONFIG_HOME
 
 # Runs one test under the time limit, leaving its output in OUTPUT_FILE and its
 # exit code in TEST_STATUS. TIMEOUT_MARKER exists afterwards if it was killed.

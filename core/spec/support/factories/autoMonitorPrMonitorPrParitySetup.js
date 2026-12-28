@@ -43,12 +43,17 @@ export const SHELL_SCRIPT = path.join(REPO_ROOT, 'auto-monitor-pr', 'scripts', '
 /**
  * Rewrites `repo.repoPath`'s `origin` remote to a github.com-shaped URL
  * and sets `user.ghuser` to `OWNER`, so both `get_gh_user`/`GithubToken#ghUser`
- * resolve `PR_OWNER` identically on both sides.
- * @param {{repoPath: string}} repo - the fixture repo.
+ * resolve `PR_OWNER` identically on both sides. Both sides push the current
+ * branch on every pass and tolerate a failure, so the push URL points at a
+ * missing local path: the push fails offline instead of reaching the real
+ * github.com. A successful push would print `git push -u`'s tracking notice
+ * on the shell side's stdout only.
+ * @param {{repoPath: string, remotePath: string}} repo - the fixture repo.
  * @returns {Promise<void>} resolves once seeded.
  */
 export async function seedGithubLikeRepo(repo) {
   await seedOriginUrl(repo.repoPath, FAKE_GITHUB_URL);
+  await git(['remote', 'set-url', '--push', 'origin', `${repo.remotePath}.missing`], repo.repoPath);
   await git(['config', 'user.ghuser', OWNER], repo.repoPath);
 }
 

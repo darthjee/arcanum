@@ -101,6 +101,7 @@ An ESLint flat config enforces: 2-space indentation, single quotes, semicolons, 
 - A **parity test is required for every migrated entrypoint** — shell vs. native, identical inputs, asserting identical stdout and exit code — in addition to that entrypoint's regular native unit tests. This is what actually enforces the output/exit-code contract above, rather than leaving it as an unchecked convention.
 - A [native-only](#native-only-entrypoints) command has no parity test. Instead, a bin-level routing spec runs its real `<skill>/scripts/*.sh` shim end to end in every `engine.mode` (e.g. `core/spec/bin/arcanumCheckConfig_spec.js`).
 - No real network calls happen in CI: `fetch` is mocked/stubbed using fixture data under `core/spec/support/fixtures/`.
+- The suite never reads the developer's global arcanum or git config: the `core/spec/support/isolateEnvironment.js` helper points `HOME` and `CLAUDE_CONFIG_DIR` at empty temporary directories and turns off the system and global git config, along with git's terminal prompt, so an accidental remote access fails instead of blocking. A spec that needs a particular config sets its own. A fixture repo with a remote-shaped `origin` that gets pushed sets its push URL to a local path. The `yarn test:docker` suite does not load it, since it needs the real `HOME` to resolve `gh auth token`.
 
 ## The Docker images
 

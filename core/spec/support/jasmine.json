@@ -6,7 +6,8 @@
     "release/**/*_spec.js"
   ],
   "helpers": [
-    "support/strictConfigKeys.js"
+    "support/strictConfigKeys.js",
+    "support/isolateEnvironment.js"
   ],
   "env": {
     "stopSpecOnExpectationFailure": false,
