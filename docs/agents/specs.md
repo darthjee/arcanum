@@ -112,3 +112,4 @@ Rules:
 | Spec | Summary | Status |
 | --- | --- | --- |
 | [Shell Engine Removal](specs/shell-engine-removal.md) | Remove `engine.mode=shell` and every `*_shell.sh` implementation once every entrypoint has a native counterpart. | Proposed |
+| [Port Arcanum to Multiple Agent Harnesses](specs/port-arcanum-to-multiple-agent-harnesses/specs.md) | One canonical skill source with thin per-harness adapters: multi-harness foundation preserving Claude Code, followed by Pi.dev feature parity. | Ready |
