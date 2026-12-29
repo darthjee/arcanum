@@ -5,7 +5,7 @@ Main plan: [plan.md](plan.md)
 ## Overview
 Document the canonical skill source and thin-adapter architecture, capability and reporting contract, migration and security constraints, ownership handoff, and the required verification and Epic sequencing. Keep all output under the spec pipeline and docs index conventions.
 
-Spec: [Port Arcanum to Multiple Agent Harnesses](../../specs/port-arcanum-to-multiple-agent-harnesses/specs.md)
+Spec: [Port Arcanum to Multiple Agent Harnesses](docs/agents/specs/port-arcanum-to-multiple-agent-harnesses/specs.md)
 
 Spec revision: `sha256:295c3252623c57aedebd5e52e0cd98de4e579ce7fd2be9eb272eaffd611121ea`
 The spec wins on technical detail; the issue on scope.
