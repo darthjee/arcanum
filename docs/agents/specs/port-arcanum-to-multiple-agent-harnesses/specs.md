@@ -26,27 +26,103 @@ Implementation is split into two sequential Epics:
 - **Migration:** Handle layout and installation migration in the installer/updater, including existing Claude installs, git-clone installs, and existing Pi skill installs. Make migration idempotent and non-destructive: preserve or report user-owned conflicts rather than overwriting them. This is an installation migration, not a per-repository config migration unless the design proves a repo-local config shape must change.
 - **Script-driven interaction:** Keep install/update decisions in deterministic scripts with explicit harness selection and safe non-interactive behavior; do not put multi-step selection logic in skill prose. Preserve the project's TTY-first interaction convention where prompts are needed.
 
+## Adapter Contract and Capability Model
+
+### Checked-in adapter manifest
+
+Each implemented harness has a checked-in manifest at `adapters/<harness>/adapter.json`. It is source data, not generated install state. The initial layout is `adapters/claude-code/` and `adapters/pi/`; additional harnesses may add sibling directories without changing canonical skill content.
+
+The version-1 contract has this shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "adapterVersion": "<adapter release version>",
+  "harnessVersion": {
+    "min": "1.11.0",
+    "exactForConformance": "1.11.0"
+  },
+  "discovery": {
+    "skillRoot": "<adapter-relative install target>",
+    "canonicalSource": "<canonical skill source relative to adapter root>"
+  },
+  "capabilities": {
+    "skill.discovery": {
+      "status": "native",
+      "mechanism": "<how this harness provides discovery>",
+      "proof": "<conformance test or smoke-test id>"
+    }
+  }
+}
+```
+
+A shared schema validates manifests before use. Each capability status entry includes `status`, `mechanism`, and `proof`. `mechanism` is a non-empty description for `native` and `emulated`; for `unsupported`, it states the reason and remediation. Unknown schema versions fail explicitly. Unknown fields may be ignored only when the declared schema version permits them. Missing or malformed manifests fail before skill discovery.
+
+Adapters are a narrow translation boundary for discovery, invocation, and host primitives. They do not copy or transform canonical skill bodies at runtime, and canonical skill instructions do not branch on harness names or inspect adapter internals.
+
+### Stable capability vocabulary and skill declarations
+
+Capability identifiers are stable, versioned contract values rather than harness API names. The initial vocabulary is:
+
+- `skill.discovery`, `skill.invocation`, `skill.metadata` — discover/load skills, invoke by name with arguments, and expose name/description metadata.
+- `subagent.dispatch`, `subagent.parallel` — scoped specialist dispatch and concurrent independent dispatch.
+- `context.handoff`, `context.clear` — hand off a command and clear conversation state before continuation.
+- `user.structured_choice`, `tty.prompt` — constrained user choices and deterministic `/dev/tty` prompts.
+- `permission.prompt`, `permission.allowlist` — host-controlled approval and narrowly scoped permission grants.
+- `unattended.loop`, `unattended.reentry` — repeated unattended execution and resumption/re-entry.
+- `config.resolve` — resolve supported configuration tiers consistently.
+- `shell.execute`, `file.read_write`, `git.operations`, `github.operations` — deterministic scripts, repository files, scoped git operations, and issue/PR operations through supported boundaries.
+
+Canonical `SKILL.md` frontmatter declares a flat list of required capabilities and a separate ordered alternatives map:
+
+```yaml
+requires:
+  - skill.discovery
+  - skill.invocation
+  - shell.execute
+alternatives:
+  user.choice:
+    - user.structured_choice
+    - tty.prompt
+```
+
+Every requirement must be available as `native` or `emulated` at the point of use. Alternatives are tried in declared order; adapters do not infer alternatives. Renaming or removing a capability is a breaking contract change. New vocabulary is added only when canonical skills need it.
+
+### Reporting, fallback, and step-level failures
+
+Capability reports use exactly three statuses:
+
+- `native`: the host provides the primitive directly.
+- `emulated`: the adapter or a deterministic script preserves the observable contract and has conformance-test proof.
+- `unsupported`: the primitive is unavailable; the entry gives a reason and remediation.
+
+Before each capability-dependent step, the launcher checks that step's required capability and resolves its declared alternatives. If a required capability is missing, `unsupported`, or has an unproven emulation, the adapter returns an explicit diagnostic and blocks that step only; unrelated steps may continue. A skill must not silently weaken behavior or assume a default. In headless mode, user-choice fallback is permitted only through a declared mechanism and must not become free-text yes/no.
+
+A capability-by-capability conformance matrix records status, implementation mechanism, proof, harness/version, interactive/headless behavior, and blockers. A parity claim is prohibited while a capability required for the claimed behavior is unsupported or has unproven emulation. Permission emulation must preserve least privilege; adapters may narrow permissions but must not broaden them to claim parity. Handoff remains restricted to Arcanum skills.
+
+### Supported Pi version
+
+The current Pi.dev installation is `1.11.0`. The initial Pi adapter uses `1.11.0` as both its minimum supported version and exact conformance/smoke-test pin. Broadening or changing the supported range requires updating the manifest and running repeatable conformance and smoke tests.
+
 ## Ownership
 
-- **New `harness` specialist agent:** Created in a dedicated implementation issue during the later spec-driven split (not during spec generation). Owns harness-specific adapters after the migration handoff.
-- **`architect` shared responsibility:** Shares responsibility with `harness` through completion of the multi-harness foundation and initial Pi.dev parity migration, coordinating layout migration and cross-agent changes, then hands off harness-specific adapters.
+- **New `harness` specialist agent:** Created in a dedicated implementation issue during the later spec-driven split (not during spec generation). Owns `adapters/<harness>/` manifests and harness-specific adapters after the migration handoff.
+- **`architect` shared responsibility:** Owns the cross-harness schema and capability contract, and shares responsibility with `harness` through completion of the multi-harness foundation and initial Pi.dev parity migration. The architect coordinates layout migration and cross-agent changes, then hands off harness-specific adapters.
 - **Existing specialists:** Retain ownership of shared skill content by type.
 - **Documentation and roster:** Update the agent roster and project instructions for the new layout and ownership.
 
 ## Open Points
 
-Detailed technical design and any split into part files remain open for #1093 / #1094:
+Detailed implementation planning and any split into part files remain open for #1093 / #1094:
 
-- Exact adapter contract schema and capability definitions.
-- Final top-level folder layout for harness adapters.
-- Supported Pi version pin for conformance and smoke testing.
-- Per-capability conformance checklist and regression matrix details.
+- The full per-capability conformance checklist and regression-matrix details, including the implementation-specific proof cases for each adapter.
 
 ## Fold map
 
 | Part / section | Destination |
 | --- | --- |
 | hub: Goal, Scope and Epic Boundaries | `drop` (tracking/planning context superseded by implementation) |
-| hub: Key Decisions | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (update with durable multi-harness architecture and installer decisions) |
+| hub: Key Decisions and Adapter Contract and Capability Model | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record the durable canonical-source/adapter contract, capability semantics, and installer decisions) |
 | hub: Ownership | `docs/agents/architecture/agent-roster-and-delegation.md` (record `harness` specialist ownership and handoff) |
-| hub: Open Points | `drop` (resolved before or during implementation) |
+| hub: Open Points | `drop` (remaining adapter-specific conformance matrix detail is tracked for #1093 / #1094) |
