@@ -66,6 +66,44 @@ for extra in ${EXTRA_PATHS[@]+"${EXTRA_PATHS[@]}"}; do
   [[ -e "$extra" ]] || { echo "Error: --extra-path not found: $extra" >&2; exit 1; }
 done
 
+validate_spec_declaration() {
+  local candidate name line target
+
+  candidate="${PLAN_DIR}/plan.md"
+  if [[ -f "$candidate" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      if [[ "$line" =~ ^Spec:[[:space:]] ]]; then
+        target="$(printf '%s\n' "$line" | sed -nE 's|^Spec:[[:space:]]*\[[^]]*\]\(([^[:space:]()]+)\)[[:space:]]*$|\1|p')"
+        if [[ -z "$target" ]] || [[ ! "$target" =~ ^docs/agents/specs/[a-z0-9]+(-[a-z0-9]+)*(\.md|/specs\.md)$ ]]; then
+          echo "Error: invalid Spec: declaration in ${PLAN_DIR}/plan.md. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${target:-$line}" >&2
+          exit 1
+        fi
+        return
+      fi
+    done < "$candidate"
+  fi
+
+  shopt -s nullglob
+  local files=("$PLAN_DIR"/*.md)
+  shopt -u nullglob
+  for candidate in "${files[@]}"; do
+    name="${candidate##*/}"
+    [[ "$name" == "plan.md" ]] && continue
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      if [[ "$line" =~ ^Spec:[[:space:]] ]]; then
+        target="$(printf '%s\n' "$line" | sed -nE 's|^Spec:[[:space:]]*\[[^]]*\]\(([^[:space:]()]+)\)[[:space:]]*$|\1|p')"
+        if [[ -z "$target" ]] || [[ ! "$target" =~ ^docs/agents/specs/[a-z0-9]+(-[a-z0-9]+)*(\.md|/specs\.md)$ ]]; then
+          echo "Error: invalid Spec: declaration in ${PLAN_DIR}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${target:-$line}" >&2
+          exit 1
+        fi
+        return
+      fi
+    done < "$candidate"
+  done
+}
+
+validate_spec_declaration
+
 git add "$PLAN_DIR" ${EXTRA_PATHS[@]+"${EXTRA_PATHS[@]}"}
 
 TRAILERS="$(coauthor_trailers "architect" "$MODEL_NAME" "$MODEL_EMAIL")"

@@ -1,10 +1,11 @@
-import { stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import AgentEmail from '../../../../shared/lib/config/AgentEmail.js';
 import ConfigChain from '../../../../shared/lib/config/ConfigChain.js';
 import CoauthorTrailers from '../../utils/git/CoauthorTrailers.js';
+import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import GitClient from '../../utils/git/GitClient.js';
 
 const promisifiedExecFile = promisify(execFile);
@@ -156,6 +157,8 @@ class AutoPlanIssueCommitPlan {
       throw new Error(`Error: directory not found: ${planDir}`);
     }
 
+    await this._validateSpecDeclaration(repoPath, planDir);
+
     await this._execFileAsync('git', ['add', planDir, ...extraPaths], { cwd: repoPath });
 
     const message = await this._buildMessage(repoPath, id, modelName, modelEmail);
@@ -200,6 +203,45 @@ class AutoPlanIssueCommitPlan {
    * @throws {Error} when the path is not an existing, repo-relative path
    *   under `docs/agents/specs/`.
    */
+  async _validateSpecDeclaration(repoPath, planDir) {
+    const absolutePlanDir = path.resolve(repoPath, planDir);
+    let names = [];
+
+    try {
+      names = await readdir(absolutePlanDir);
+    } catch {
+      return;
+    }
+
+    const candidates = [];
+    if (names.includes('plan.md')) candidates.push('plan.md');
+    candidates.push(...names.filter((name) => name.endsWith('.md') && name !== 'plan.md').sort());
+
+    for (const name of candidates) {
+      let content;
+      try {
+        content = await readFile(path.join(absolutePlanDir, name), 'utf8');
+      } catch {
+        continue;
+      }
+
+      const line = content.split(/\r?\n/).find((candidate) => /^Spec:\s/.test(candidate));
+      if (!line) continue;
+
+      const match = /^Spec:\s*\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line);
+      if (!match) {
+        throw new Error(`Error: invalid Spec: declaration in ${planDir}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${line}`);
+      }
+
+      const [, , target] = match;
+      if (!SpecHubPointer.isHubPath(target)) {
+        throw new Error(`Error: invalid Spec: declaration in ${planDir}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${target}`);
+      }
+
+      return;
+    }
+  }
+
   async _validateExtraPath(repoPath, extraPath) {
     if (path.isAbsolute(extraPath) || extraPath.split('/').includes('..')) {
       throw new Error(`Error: invalid extra path: ${extraPath}`);
