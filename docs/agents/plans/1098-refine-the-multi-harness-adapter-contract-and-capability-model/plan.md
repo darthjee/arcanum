@@ -8,7 +8,7 @@ This plan resolves the adapter contract and capability-model open point in the m
 ## Context
 The hub is the source of truth for the later multi-harness implementation. This issue must turn its adapter/capability open point into a concrete contract, while preserving the existing scope boundary that Claude Code behavior and Pi parity are the first implementation targets.
 
-Spec: [Port Arcanum to Multiple Agent Harnesses](../../specs/port-arcanum-to-multiple-agent-harnesses/specs.md)
+Spec: [Port Arcanum to Multiple Agent Harnesses](docs/agents/specs/port-arcanum-to-multiple-agent-harnesses/specs.md)
 Spec revision: `sha256:6a21de46a64419573c72416e2abbbea4ddeb7cf502bb0442ba98030004d70958`
 The spec wins on technical detail; the issue on scope.
 
