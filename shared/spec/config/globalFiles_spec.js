@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { harnessDir, harnessFile, sharedFile } from '../../lib/config/globalFiles.js';
+import { harnessDir, harnessFile, inContainer, sharedFile } from '../../lib/config/globalFiles.js';
 
 describe('globalFiles', () => {
   describe('harnessDir', () => {
@@ -39,13 +39,59 @@ describe('globalFiles', () => {
     });
   });
 
+  describe('inContainer', () => {
+    it('is true only for ARCANUM_IN_DOCKER=1', () => {
+      expect(inContainer({ ARCANUM_IN_DOCKER: '1' })).toBeTrue();
+      expect(inContainer({ ARCANUM_IN_DOCKER: '0' })).toBeFalse();
+      expect(inContainer({ ARCANUM_IN_DOCKER: '' })).toBeFalse();
+      expect(inContainer({})).toBeFalse();
+    });
+  });
+
+  describe('outside a container', () => {
+    it('ignores ARCANUM_HOST_HOME', () => {
+      const env = { HOME: '/home/u', ARCANUM_HOST_HOME: '/host/u' };
+
+      expect(harnessDir(env)).toEqual(path.join('/home/u', '.claude'));
+      expect(sharedFile(env)).toEqual(path.join('/home/u', '.arcanum', 'config.json'));
+      expect(sharedFile({ ARCANUM_HOST_HOME: '/host/u' })).toBeNull();
+    });
+  });
+
+  describe('inside a container', () => {
+    const container = { ARCANUM_IN_DOCKER: '1', HOME: '/container/home' };
+
+    for (const [name, dir] of [['with', '/config'], ['without', undefined]]) {
+      for (const [hostName, hostHome] of [['with', '/host/u'], ['without', undefined]]) {
+        it(`resolves ${name} a harness file and ${hostName} a shared file`, () => {
+          const env = { ...container, CLAUDE_CONFIG_DIR: dir, ARCANUM_HOST_HOME: hostHome };
+
+          expect(harnessFile(env)).toEqual(dir ? path.join(dir, 'arcanum-config.json') : null);
+          expect(sharedFile(env)).toEqual(hostHome ? path.join(hostHome, '.arcanum', 'config.json') : null);
+        });
+      }
+    }
+
+    it('treats empty variables as unset, never using HOME', () => {
+      const env = { ...container, CLAUDE_CONFIG_DIR: '', ARCANUM_HOST_HOME: '' };
+
+      expect(harnessDir(env)).toBeNull();
+      expect(sharedFile(env)).toBeNull();
+    });
+  });
+
   describe('without an env argument', () => {
     let original;
 
     beforeEach(() => {
-      original = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR };
+      original = {
+        HOME: process.env.HOME,
+        CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+        ARCANUM_IN_DOCKER: process.env.ARCANUM_IN_DOCKER
+      };
       process.env.HOME = '/tmp/arcanum-spec-home';
       delete process.env.CLAUDE_CONFIG_DIR;
+      delete process.env.ARCANUM_IN_DOCKER;
     });
 
     afterEach(() => {

@@ -76,6 +76,83 @@ describe('GlobalConfigWriter', () => {
     expect(new GlobalConfigWriter()._env).toBe(process.env);
   });
 
+  describe('inside a container', () => {
+    let mutate;
+
+    beforeEach(() => {
+      env = { ARCANUM_IN_DOCKER: '1', ARCANUM_HOST_HOME: home, CLAUDE_CONFIG_DIR: harnessDir };
+      mutate = jasmine.createSpy('mutate').and.returnValue('b');
+      writer = build({
+        fs: Object.fromEntries(['readFile', 'writeFile', 'rename', 'mkdir', 'stat']
+          .map((name) => [name, jasmine.createSpy(name).and.throwError(`${name} must not be called`)]))
+      });
+    });
+
+    const targets = () => [
+      ['the default target', {}, null],
+      ['the shared target', { shared: true }, 'shared'],
+      ['an explicit harness target', { claudeConfigDir: harnessDir }, 'harness'],
+      ['a missing explicit harness directory', { claudeConfigDir: path.join(dir, 'nope') }, 'harness']
+    ];
+
+    async function expectUntouched() {
+      expect(events).toEqual([]);
+      expect(await readdir(home)).toEqual(['.claude']);
+      expect(await readdir(harnessDir)).toEqual([]);
+    }
+
+    it('refuses write on every target, touching nothing', async () => {
+      for (const [name, target, origin] of targets()) {
+        expect(await writer.write({ ...KEY, value: 'b', ...target })).withContext(name).toEqual(
+          { changed: false, file: null, origin, previous: undefined, skipped: 'container' }
+        );
+      }
+
+      await expectUntouched();
+    });
+
+    it('refuses update on every target without calling mutate', async () => {
+      for (const [name, target, origin] of targets()) {
+        expect(await writer.update({ ...KEY, mutate, ...target })).withContext(name).toEqual(
+          { changed: false, file: null, origin, previous: undefined, value: undefined, skipped: 'container' }
+        );
+      }
+
+      expect(mutate).not.toHaveBeenCalled();
+      await expectUntouched();
+    });
+
+    it('refuses unset on every target', async () => {
+      for (const [name, target, origin] of targets()) {
+        expect(await writer.unset({ ...KEY, ...target })).withContext(name).toEqual({
+          changed: false, file: null, origin, previous: undefined, remaining: null, sharedUnchecked: false,
+          skipped: 'container'
+        });
+      }
+
+      await expectUntouched();
+    });
+
+    it('leaves existing files as they are, with no lock or temporary file', async () => {
+      await seed(harness, git('a'));
+      await seed(shared, git('s'));
+
+      await writer.write({ ...KEY, value: 'b' });
+      await writer.unset({ ...KEY });
+
+      expect(await read(harness)).toEqual(git('a'));
+      expect(await read(shared)).toEqual(git('s'));
+      expect(await readdir(harnessDir)).toEqual(['arcanum-config.json']);
+      expect(await readdir(path.dirname(shared))).toEqual(['config.json']);
+    });
+
+    it('still rejects two explicit targets', async () => {
+      const error = await rejection(writer.write({ ...KEY, value: 'b', shared: true, claudeConfigDir: harnessDir }));
+
+      expect(error).toBeInstanceOf(TypeError);
+    });
+  });
+
   describe('#write', () => {
     it('writes the harness file when it defines the key, keeping content and order', async () => {
       await seed(harness, { z: 1, git: { other: true, mode: 'a' } });
