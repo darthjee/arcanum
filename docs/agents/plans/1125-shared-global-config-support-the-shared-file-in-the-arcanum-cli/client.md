@@ -6,7 +6,7 @@ Main plan: [plan.md](plan.md)
 `cli/` gains the `--shared` flag, `origin` reporting, the new write targeting, refusals, warnings and skew checks for `~/.arcanum/config.json`. The read and write logic already lives in `shared/lib/config/` (`ConfigChain`, `GlobalConfigWriter`, `globalFiles`): consume it, do not duplicate it.
 
 ## Context
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 
