@@ -29,7 +29,7 @@ This part specifies `arcanum config` behaviour for the shared and harness-global
 - A missing harness directory no longer refuses a global write, which goes to the shared file. A `--claude-config-dir` that does not exist stays a usage error.
 - A harness location that is not a directory keeps exiting `4`, for global reads and writes, except with `--shared`.
 - A write whose target is unresolved (the shared file with `HOME` unset) exits `4`, with a hint to pass `--claude-config-dir`.
-- Refusal precedence is unchanged: usage, target (`4`), malformed file (`7`), registry (`3`), skew (`5`), lock (`6`). Skew is checked on the file that would be written; how a shared file's version is judged belongs to [runtime.md](runtime.md).
+- Refusal precedence is unchanged: usage, target (`4`), malformed file (`7`), registry (`3`), skew (`5`), lock (`6`). Skew is checked on the file that would be written; how each file's version is judged is specified in [runtime.md](runtime.md#version-skew).
 - The target is re-evaluated under the lock, and that result is the one written and reported.
 
 ## Read warnings
@@ -77,7 +77,7 @@ This part specifies `arcanum config` behaviour for the shared and harness-global
 
 - The account section adds a shared config row with its path and `[exists]`, `[missing]`, or `[malformed]`. With `HOME` unset it reports that the shared file is unresolved.
 - `--json` adds a top-level `shared` block (`file`, `exists`, and the version and skew fields). The `account` block keeps its shape.
-- What the shared file's version and skew show belongs to [runtime.md](runtime.md).
+- The shared file's version and skew follow [runtime.md](runtime.md#version-skew).
 
 ## `doctor`
 
@@ -96,7 +96,7 @@ This part specifies `arcanum config` behaviour for the shared and harness-global
 
 ## Version skew
 
-An older CLI does not see the shared file. The version-skew handling and `doctor` say so instead of silently reporting a value as unset (see [runtime.md](runtime.md)).
+An older CLI does not see the shared file, and an older install does not read it. How far each is reported, including the older-install note on writes and in `doctor`, is specified in [runtime.md](runtime.md#version-skew).
 
 No new prompt is expected. Any prompt keeps the TTY-first scripts with the `AskUserQuestion` fallback.
 
