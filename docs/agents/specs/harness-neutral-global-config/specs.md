@@ -32,6 +32,11 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 - Precedence is local, repository, harness global, then shared global.
 - The harness-global file keeps winning for existing keys and remains the target for writes of keys it already defines.
 - A key absent from the harness-global file is written to the shared-global file.
+- A file defines a key only when it holds a non-`null` value for it.
+- Only the `--claude-config-dir` flag targets a harness file explicitly; `CLAUDE_CONFIG_DIR` only locates it.
+- A `--shared` flag targets the shared file, so a shadowed value can be changed.
+- Default-targeted writes take the harness lock, then the shared lock, and are refused when the harness file is malformed.
+- `global` stays one tier. An `origin` field (`harness` or `shared`) tells its two files apart.
 - Global unset removes a key from the effective source and reports if the other source still supplies it.
 - The shared file is read-only in Docker mounts and is created only as the result of a write.
 - No automatic migration moves existing values.
@@ -47,7 +52,7 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 
 ## Open points
 
-Each part lists its own. Source naming, write targeting, and CLI output belong to #1111; migrations, Docker, and version skew belong to #1112.
+Source naming, write targeting, and CLI output are settled. Migrations, Docker, and version skew belong to #1112 and are listed in [runtime.md](runtime.md).
 
 ## Parts
 
@@ -64,6 +69,7 @@ Each part lists its own. Source naming, write targeting, and CLI output belong t
 | hub: Key Decisions | `docs/agents/architecture/shared-state-and-configuration.md` |
 | hub: Rejected alternatives | `docs/agents/architecture/shared-state-and-configuration.md` |
 | hub: Open points | `drop` (resolved by the enhancement issues) |
+| hub: Parts, Fold map | `drop` (spec navigation only) |
 | `resolution.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
 | `writes.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
 | `cli.md` | `docs/agents/architecture/arcanum-cli.md` |
