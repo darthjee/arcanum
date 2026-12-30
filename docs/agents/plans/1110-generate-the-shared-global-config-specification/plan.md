@@ -8,7 +8,7 @@ The spec hub and its four parts already exist on `main` as outlines (issue #1115
 ## Context
 The work is documentation only, under `docs/agents/`, so the architect owns it and no specialist agent is involved. The hub, the parts, `Status: Drafting`, `**Folded by:** #1114` and the index row are already in place.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:3fbdc3e4b26b9e442b39b428b2839873ad140813e0325c8fbed3a6742ea8a984`
 The spec wins on technical detail; the issue on scope.
 
