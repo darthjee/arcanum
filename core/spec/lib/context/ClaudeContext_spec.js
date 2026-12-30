@@ -86,6 +86,15 @@ describe('ClaudeContext', () => {
 
       expect(context.configDir()).toEqual('/home/me/.claude');
     });
+
+    [{}, { CLAUDE_CONFIG_DIR: '', HOME: '' }].forEach((env) => {
+      it(`is null, as is the settings path, for ${JSON.stringify(env)}`, () => {
+        const context = newContext({ env });
+
+        expect(context.configDir()).toBeNull();
+        expect(context.globalSettingsPath()).toBeNull();
+      });
+    });
   });
 
   describe('#installRoot', () => {
