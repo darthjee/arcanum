@@ -19,7 +19,7 @@ The layout is flat, with no `utils/` level. Core's `utils/` only means something
 ```text
 shared/
   lib/
-    config/   ConfigChain.js, RepoConfig.js, RepoConfigWriter.js, ConfigError.js, AgentEmail.js, KeyRegistry.js, globalFiles.js, keys.json
+    config/   ConfigChain.js, RepoConfig.js, RepoConfigWriter.js, GlobalConfigWriter.js, ConfigError.js, AgentEmail.js, KeyRegistry.js, globalFiles.js, keys.json
     file/     Lock.js, LockTimeoutError.js, RepoPath.js
   spec/
     config/     <Name>_spec.js, mirroring lib/config/ 1:1
@@ -104,7 +104,7 @@ See [Install & Release Pipeline](install-and-release.md) and [Docker Engine](doc
 
 ## Writer API
 
-`shared/lib/config/RepoConfigWriter.js` performs every config write. Every method takes one object argument:
+`shared/lib/config/RepoConfigWriter.js` performs every single-file config write. `shared/lib/config/GlobalConfigWriter.js` sits on top of it for targeted writes to the two global files (see [The shared global file](shared-state-and-configuration.md#the-shared-global-file)). Every method takes one object argument:
 
 - **`write({ newFile, legacyFile, namespace, key, value, timeoutMs })`** sets a value.
   - With a `namespace`, it first seeds `.<namespace>` from `legacyFile` when `newFile` lacks it, then sets `.<namespace>.<key>`.
@@ -140,6 +140,8 @@ These are the services on the surface besides the writer (see [Writer API](#writ
 | --- | --- | --- |
 | `NOT_AN_OBJECT` | `RepoConfigWriter`: the file, the namespace or an intermediate path holds a non-object value | `Cannot index <file\|.path>: not a JSON object` |
 | `INVALID_JSON` | `RepoConfigWriter`, reading a legacy file | The parse error, unchanged |
+| `MALFORMED` | `GlobalConfigWriter`: a global file the write depends on is unreadable, not UTF-8, not JSON or not an object | `<file> is malformed: <reason>` |
+| `UNWRITABLE` | `GlobalConfigWriter`: the target's directory cannot hold the file | Names the file |
 | `LOCK_TIMEOUT` | `Lock`, when its optional `timeoutMs` bound runs out. Thrown as `LockTimeoutError` (`shared/lib/file/LockTimeoutError.js`), not a `ConfigError`, with the same kind of `code` | Names the lock file |
 
 - **Native fs errors** (`EACCES`, `ENOSPC`, `EISDIR`, …) are never wrapped: they already carry `error.code`.

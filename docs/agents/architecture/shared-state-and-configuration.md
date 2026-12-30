@@ -146,7 +146,13 @@ The `global` tier is read from two files, resolved key by key: the harness file 
 
 A dotted key that goes through an array (such as `agents.0`) does not define the key.
 
-Writes still target the harness file, the version pointer stays in it, and the Docker engine does not mount the shared file yet.
+Writes are targeted by `global_config_write` (shell) and `shared/lib/config/GlobalConfigWriter.js` (JavaScript, used by the `core/` config classes):
+
+- A default write updates the harness file when it defines the key, and the shared file otherwise. `--shared` / `shared: true` and `--claude-config-dir <dir>` / `claudeConfigDir` name the file instead.
+- Locks are taken in the order harness, then shared.
+- A malformed global file is never overwritten, and a malformed harness file refuses default-targeted writes.
+- Every write reports the file it changed. Skips and refusals in the shell and `core/` writers warn and exit `0`.
+- The version pointer stays with the harness file. The `arcanum` CLI still writes the harness file only, through `RepoConfigWriter`. The Docker engine does not mount the shared file yet.
 
 ## The `next_step` namespace
 
