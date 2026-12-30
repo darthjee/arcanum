@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import NamespacedBooleanKeyConfig from '../../../lib/utils/config/NamespacedBooleanKeyConfig.js';
 import ConfigChain from '../../../../shared/lib/config/ConfigChain.js';
+import GlobalConfigWriter from '../../../../shared/lib/config/GlobalConfigWriter.js';
 import KeyRegistry from '../../../../shared/lib/config/KeyRegistry.js';
 import Lock from '../../../../shared/lib/file/Lock.js';
 import { createTempDir, removeTempDir } from '../utils/tempDir.js';
@@ -27,19 +28,23 @@ async function readJson(file) {
  * Register the temp repo lifecycle of the `NamespacedBooleanKeyConfig` specs;
  * call it from inside a `describe`.
  * @returns {object} `{ dir, repoFile, stateFile, legacyFile, home, globalFile,
- *   lock, stubRegistry, config }` (populated once `beforeEach` runs) plus
- *   `writeJson`, `readJson` and `newHomelessConfig`, which builds a config
- *   with no global location.
+ *   sharedFile, lock, stubRegistry, config }` (populated once `beforeEach`
+ *   runs) plus `writeJson`, `readJson`, `newConfig(env)`, which builds a
+ *   config whose global files are located by `env`, and
+ *   `newHomelessConfig`, which builds one with no global location.
  */
 export function namespacedBooleanKeyConfigFixture() {
   const world = { writeJson, readJson };
 
-  world.newHomelessConfig = () => new NamespacedBooleanKeyConfig({
+  world.newConfig = (env) => new NamespacedBooleanKeyConfig({
     namespace: 'ns',
     lock: world.lock,
     registry: world.stubRegistry,
-    configChain: new ConfigChain({ env: {}, registry: world.stubRegistry })
+    configChain: new ConfigChain({ env, registry: world.stubRegistry }),
+    globalWriter: new GlobalConfigWriter({ env, lock: world.lock })
   });
+
+  world.newHomelessConfig = () => world.newConfig({});
 
   beforeEach(async () => {
     world.dir = await createTempDir();
@@ -57,12 +62,8 @@ export function namespacedBooleanKeyConfigFixture() {
         { key: 'ns.everywhere', type: 'boolean', tiers: ['local', 'repo', 'global'], default_tier: 'global' }
       ]
     });
-    world.config = new NamespacedBooleanKeyConfig({
-      namespace: 'ns',
-      lock: world.lock,
-      registry: world.stubRegistry,
-      configChain: new ConfigChain({ env: { HOME: world.home }, registry: world.stubRegistry })
-    });
+    world.sharedFile = path.join(world.home, '.arcanum', 'config.json');
+    world.config = world.newConfig({ HOME: world.home });
   });
 
   afterEach(async () => {

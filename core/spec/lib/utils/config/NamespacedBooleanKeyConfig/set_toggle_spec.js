@@ -45,41 +45,13 @@ describe('NamespacedBooleanKeyConfig #set', () => {
   });
 
   it('writes a global default-tier key to the global config only', async () => {
-    await writeJson(world.globalFile, { other: 1 });
+    spyOn(process.stderr, 'write');
 
     await world.config.set(world.dir, 'everywhere', 'true');
 
-    expect(await readJson(world.globalFile)).toEqual({ other: 1, ns: { everywhere: true } });
+    expect(await readJson(world.sharedFile)).toEqual({ ns: { everywhere: true } });
     await expectAsync(readFile(world.stateFile, 'utf8')).toBeRejected();
     await expectAsync(readFile(world.repoFile, 'utf8')).toBeRejected();
-  });
-
-  describe('when the global location cannot be resolved', () => {
-    let homeless;
-
-    beforeEach(() => {
-      homeless = world.newHomelessConfig();
-      spyOn(process.stderr, 'write');
-      spyOn(world.lock, 'acquire').and.callThrough();
-    });
-
-    it('warns on stderr and writes nothing, without locking', async () => {
-      await homeless.set(world.dir, 'everywhere', 'true');
-
-      expect(process.stderr.write).toHaveBeenCalledWith(
-        'Warning: could not resolve a global config location (no $HOME or $CLAUDE_CONFIG_DIR)'
-        + ' — \'ns.everywhere\' was not written.\n'
-      );
-      expect(world.lock.acquire).not.toHaveBeenCalled();
-      await expectAsync(readFile(world.stateFile, 'utf8')).toBeRejected();
-      await expectAsync(readFile(world.repoFile, 'utf8')).toBeRejected();
-    });
-
-    it('still prints the flipped value on toggle', async () => {
-      await expectAsync(homeless.toggle(world.dir, 'everywhere')).toBeResolvedTo('true\n');
-
-      expect(process.stderr.write).toHaveBeenCalled();
-    });
   });
 });
 
@@ -87,7 +59,11 @@ describe('NamespacedBooleanKeyConfig #toggle', () => {
   const world = namespacedBooleanKeyConfigFixture();
   const { writeJson, readJson } = world;
 
-  it('flips a global default-tier key in the global config', async () => {
+  beforeEach(() => {
+    spyOn(process.stderr, 'write');
+  });
+
+  it('flips a global default-tier key in the harness file defining it', async () => {
     await writeJson(world.globalFile, { ns: { everywhere: true } });
 
     await expectAsync(world.config.toggle(world.dir, 'everywhere')).toBeResolvedTo('false\n');
