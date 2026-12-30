@@ -1,9 +1,33 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import ConfigChain from '../../lib/config/ConfigChain.js';
 import KeyRegistry from '../../lib/config/KeyRegistry.js';
 import { createRepoContextMock } from '../support/factories/repoContextFactory.js';
 import { createTempDir, removeTempDir } from '../support/utils/tempDir.js';
+
+/**
+ * The `global` entry `#readTiers` gives when only the harness file may be
+ * set and the shared one is unresolved (no `HOME`).
+ * @param {string} dir - the harness directory.
+ * @param {object} [options] - `file`, `value` (set when given) and
+ *   `allowed` (`undefined` leaves it out).
+ * @returns {object} the expected entry.
+ */
+function globalEntry(dir, options = {}) {
+  const { file = path.join(dir, 'arcanum-config.json'), value } = options;
+  const allowed = 'allowed' in options ? options.allowed : true;
+  const set = value !== undefined;
+  const held = set ? { set, value } : { set };
+
+  return {
+    tier: 'global',
+    file,
+    ...held,
+    ...(set ? { origin: 'harness' } : {}),
+    sources: [{ origin: 'harness', file, ...held }, { origin: 'shared', file: null, set: false }],
+    ...(allowed === undefined ? {} : { allowed })
+  };
+}
 
 describe('ConfigChain', () => {
   let repoPath;
@@ -293,7 +317,7 @@ describe('ConfigChain', () => {
       await writeGlobalConfig({ git: { email: 'global@x' } });
 
       await expectAsync(newConfigChain().readWithSource(repoPath, 'git', 'email'))
-        .toBeResolvedTo({ value: 'global@x', tier: 'global', file: globalFile(), key: 'email' });
+        .toBeResolvedTo({ value: 'global@x', tier: 'global', origin: 'harness', file: globalFile(), key: 'email' });
     });
 
     it('reports the winning key as passed, a nested path included', async () => {
@@ -365,7 +389,7 @@ describe('ConfigChain', () => {
       await expectAsync(newConfigChain().readTiers(repoPath, 'git', 'merge_body_mode')).toBeResolvedTo([
         { tier: 'local', file: localFile(), set: true, value: 'coauthors', allowed: true },
         { tier: 'repo', file: repoFile(), set: true, value: 'full', allowed: true },
-        { tier: 'global', file: globalFile(), set: true, value: 'empty', allowed: true }
+        globalEntry(globalDir, { value: 'empty' })
       ]);
     });
 
@@ -375,7 +399,7 @@ describe('ConfigChain', () => {
       await expectAsync(newConfigChain().readTiers(repoPath, 'git', 'merge_body_mode')).toBeResolvedTo([
         { tier: 'local', file: localFile(), set: false, allowed: true },
         { tier: 'repo', file: repoFile(), set: false, allowed: true },
-        { tier: 'global', file: globalFile(), set: true, value: 'empty', allowed: true }
+        globalEntry(globalDir, { value: 'empty' })
       ]);
     });
 
@@ -385,7 +409,7 @@ describe('ConfigChain', () => {
       expect(tiers).toEqual([
         { tier: 'local', file: localFile(), set: false, allowed: true },
         { tier: 'repo', file: repoFile(), set: false, allowed: true },
-        { tier: 'global', file: globalFile(), set: false, allowed: true }
+        globalEntry(globalDir)
       ]);
       tiers.forEach((tier) => expect(Object.keys(tier)).not.toContain('value'));
     });
@@ -420,7 +444,7 @@ describe('ConfigChain', () => {
       const configChain = new ConfigChain({ env: {} });
       const [, , global] = await configChain.readTiers(repoPath, 'git', 'merge_body_mode');
 
-      expect(global).toEqual({ tier: 'global', file: null, set: false, allowed: true });
+      expect(global).toEqual(globalEntry(globalDir, { file: null }));
     });
 
     it('uses CLAUDE_CONFIG_DIR over HOME when both are set', async () => {
@@ -429,7 +453,10 @@ describe('ConfigChain', () => {
       const configChain = new ConfigChain({ env: { CLAUDE_CONFIG_DIR: globalDir, HOME: repoPath } });
       const [, , global] = await configChain.readTiers(repoPath, 'git', 'merge_body_mode');
 
-      expect(global).toEqual({ tier: 'global', file: globalFile(), set: true, value: 'empty', allowed: true });
+      expect(global).toEqual(jasmine.objectContaining({
+        tier: 'global', file: globalFile(), set: true, value: 'empty', origin: 'harness', allowed: true
+      }));
+      expect(global.sources[1].file).toEqual(path.join(repoPath, '.arcanum', 'config.json'));
     });
 
     it('falls back to $HOME/.claude when CLAUDE_CONFIG_DIR is unset', async () => {
@@ -496,7 +523,7 @@ describe('ConfigChain', () => {
         await writeGlobalConfig({ git: { safe_branch: 'origin/global' } });
 
         await expectAsync(newConfigChain().readWithSource(repoPath, 'git', 'safe_branch'))
-          .toBeResolvedTo({ value: 'origin/global', tier: 'global', file: globalFile(), key: 'safe_branch' });
+          .toBeResolvedTo({ value: 'origin/global', tier: 'global', origin: 'harness', file: globalFile(), key: 'safe_branch' });
       });
 
       it('still reports the disallowed repo tier and its value in #readTiers', async () => {
@@ -506,7 +533,7 @@ describe('ConfigChain', () => {
         await expectAsync(newConfigChain().readTiers(repoPath, 'git', 'safe_branch')).toBeResolvedTo([
           { tier: 'local', file: localFile(), set: false, allowed: true },
           { tier: 'repo', file: repoFile(), set: true, value: 'origin/repo', allowed: false },
-          { tier: 'global', file: globalFile(), set: true, value: 'origin/global', allowed: true }
+          globalEntry(globalDir, { value: 'origin/global' })
         ]);
       });
 
@@ -551,7 +578,7 @@ describe('ConfigChain', () => {
         await writeGlobalConfig({ 'auto-fix-all': { clear_context: true } });
 
         await expectAsync(newConfigChain().readWithSource(repoPath, 'auto-fix-all', 'clear_context'))
-          .toBeResolvedTo({ value: true, tier: 'global', file: globalFile(), key: 'clear_context' });
+          .toBeResolvedTo({ value: true, tier: 'global', origin: 'harness', file: globalFile(), key: 'clear_context' });
       });
 
       it('lets an explicit local false win over the global true', async () => {
@@ -638,9 +665,224 @@ describe('ConfigChain', () => {
         await expectAsync(newConfigChain().readTiers(repoPath, 'foo', 'bar')).toBeResolvedTo([
           { tier: 'local', file: localFile(), set: true, value: 'local' },
           { tier: 'repo', file: repoFile(), set: false },
-          { tier: 'global', file: globalFile(), set: false }
+          globalEntry(globalDir, { allowed: undefined })
         ]);
       });
+    });
+  });
+
+  describe('the two global files', () => {
+    let home;
+    let env;
+
+    const harnessPath = () => path.join(globalDir, 'arcanum-config.json');
+    const sharedPath = () => path.join(home, '.arcanum', 'config.json');
+    const chain = () => new ConfigChain({ env });
+
+    beforeEach(async () => {
+      home = await createTempDir('arcanum-shared-spec-home-');
+      env = { CLAUDE_CONFIG_DIR: globalDir, HOME: home };
+    });
+
+    afterEach(async () => {
+      await removeTempDir(home);
+    });
+
+    async function writeRaw(file, content) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, content);
+    }
+
+    const writeHarness = (content) => writeRaw(harnessPath(), JSON.stringify(content));
+    const writeShared = (content) => writeRaw(sharedPath(), JSON.stringify(content));
+    const readSource = (...keys) => chain().readWithSource(repoPath, 'git', ...keys);
+    const globalTier = async (key = 'email') => (await chain().readTiers(repoPath, 'git', key))[2];
+
+    describe('precedence across the four files', () => {
+      const files = [
+        { name: 'local', write: writeLocalState },
+        { name: 'repo', write: writeRepoConfig },
+        { name: 'harness', write: writeHarness },
+        { name: 'shared', write: writeShared }
+      ];
+
+      for (let mask = 0; mask < 16; mask += 1) {
+        const present = files.filter((_, index) => mask & (1 << index));
+        const names = present.map(({ name }) => name);
+
+        it(`resolves the first of [${names.join(', ')}]`, async () => {
+          for (const { name, write } of present) {
+            await write({ git: { email: name } });
+          }
+
+          await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo(names[0]);
+        });
+      }
+    });
+
+    it('reports a shared result with its origin and file', async () => {
+      await writeShared({ git: { email: 'shared@x' } });
+
+      await expectAsync(readSource('email'))
+        .toBeResolvedTo({ value: 'shared@x', tier: 'global', origin: 'shared', file: sharedPath(), key: 'email' });
+    });
+
+    it('reads the shared file when CLAUDE_CONFIG_DIR is unset', async () => {
+      env = { HOME: home };
+      await writeShared({ git: { email: 'shared@x' } });
+
+      await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo('shared@x');
+    });
+
+    it('tries every key in the harness file before the shared one', async () => {
+      await writeHarness({ git: { email: 'generic@harness' } });
+      await writeShared({ git: { agents: { node: 'node@shared' } } });
+
+      await expectAsync(readSource('agents.node', 'email')).toBeResolvedTo(
+        { value: 'generic@harness', tier: 'global', origin: 'harness', file: harnessPath(), key: 'email' }
+      );
+    });
+
+    it('does not read the shared file when the harness one resolves', async () => {
+      await writeHarness({ git: { email: 'harness@x' } });
+      const configChain = chain();
+
+      spyOn(configChain, '_readJson').and.callThrough();
+      await configChain.read(repoPath, 'git', 'email');
+
+      expect(configChain._readJson.calls.allArgs().flat()).not.toContain(sharedPath());
+    });
+
+    for (const [label, value] of [['an array', ['a']], ['an object', { a: 1 }]]) {
+      it(`takes ${label} from one file, without merging`, async () => {
+        await writeHarness({ git: { remove_coauthors: value } });
+        await writeShared({ git: { remove_coauthors: Array.isArray(value) ? ['b'] : { b: 2 } } });
+
+        await expectAsync(chain().read(repoPath, 'git', 'remove_coauthors')).toBeResolvedTo(value);
+      });
+    }
+
+    for (const value of ['', false, 0, []]) {
+      it(`stops at ${JSON.stringify(value)} in the harness file`, async () => {
+        await writeHarness({ git: { email: value } });
+        await writeShared({ git: { email: 'shared@x' } });
+
+        await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo(value);
+      });
+    }
+
+    it('falls through a null in the harness file', async () => {
+      await writeHarness({ git: { email: null } });
+      await writeShared({ git: { email: 'shared@x' } });
+
+      await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo('shared@x');
+    });
+
+    for (const [label, section] of [['a string', 'x'], ['an array', ['x']]]) {
+      it(`falls through ${label} on the way to the key`, async () => {
+        await writeHarness({ git: { agents: section } });
+        await writeShared({ git: { agents: { 0: 'shared@x' } } });
+
+        await expectAsync(chain().read(repoPath, 'git', 'agents.0')).toBeResolvedTo('shared@x');
+      });
+    }
+
+    for (const content of ['{not json', '42', 'null', '']) {
+      it(`ignores a harness file holding ${JSON.stringify(content)}`, async () => {
+        await writeRaw(harnessPath(), content);
+        await writeShared({ git: { email: 'shared@x' } });
+
+        await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo('shared@x');
+      });
+    }
+
+    it('ignores a malformed shared file', async () => {
+      await writeRaw(sharedPath(), '{not json');
+      await writeHarness({ git: { email: 'harness@x' } });
+
+      await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo('harness@x');
+      await expectAsync(chain().read(repoPath, 'git', 'merge_body_mode')).toBeResolvedTo(undefined);
+    });
+
+    it('ignores an unreadable shared file (a directory in its place)', async () => {
+      await mkdir(sharedPath(), { recursive: true });
+
+      await expectAsync(chain().read(repoPath, 'git', 'email')).toBeResolvedTo(undefined);
+    });
+
+    it('creates nothing on read', async () => {
+      env = { HOME: home };
+      await chain().read(repoPath, 'git', 'email');
+      await chain().readTiers(repoPath, 'git', 'email');
+
+      await expectAsync(readdir(home)).toBeResolvedTo([]);
+    });
+
+    it('skips both global files when HOME and CLAUDE_CONFIG_DIR are empty', async () => {
+      env = { HOME: '', CLAUDE_CONFIG_DIR: '' };
+
+      await expectAsync(readSource('email')).toBeResolvedTo(undefined);
+    });
+
+    it('reports both sources, the harness file winning', async () => {
+      await writeHarness({ git: { email: 'harness@x' } });
+      await writeShared({ git: { email: 'shared@x' } });
+
+      await expectAsync(globalTier()).toBeResolvedTo({
+        tier: 'global',
+        file: harnessPath(),
+        set: true,
+        value: 'harness@x',
+        origin: 'harness',
+        sources: [
+          { origin: 'harness', file: harnessPath(), set: true, value: 'harness@x' },
+          { origin: 'shared', file: sharedPath(), set: true, value: 'shared@x' }
+        ],
+        allowed: true
+      });
+    });
+
+    it('reports the shared file as effective when only it sets the key', async () => {
+      await writeShared({ git: { email: 'shared@x' } });
+
+      await expectAsync(globalTier()).toBeResolvedTo({
+        tier: 'global',
+        file: sharedPath(),
+        set: true,
+        value: 'shared@x',
+        origin: 'shared',
+        sources: [
+          { origin: 'harness', file: harnessPath(), set: false },
+          { origin: 'shared', file: sharedPath(), set: true, value: 'shared@x' }
+        ],
+        allowed: true
+      });
+    });
+
+    it('names the harness file, with no origin, when neither file sets the key', async () => {
+      await expectAsync(globalTier()).toBeResolvedTo({
+        tier: 'global',
+        file: harnessPath(),
+        set: false,
+        sources: [
+          { origin: 'harness', file: harnessPath(), set: false },
+          { origin: 'shared', file: sharedPath(), set: false }
+        ],
+        allowed: true
+      });
+    });
+
+    it('keeps the global tier file on the harness file', async () => {
+      await writeShared({ git: { email: 'shared@x' } });
+
+      expect(chain().tierFile(repoPath, 'global')).toEqual(harnessPath());
+    });
+
+    it('filters both global files through the key\'s tiers', async () => {
+      await writeShared({ 'auto-fix-all': { ignored_check_patterns: ['shared'] } });
+
+      await expectAsync(chain().read(repoPath, 'auto-fix-all', 'ignored_check_patterns'))
+        .toBeResolvedTo(undefined);
     });
   });
 
