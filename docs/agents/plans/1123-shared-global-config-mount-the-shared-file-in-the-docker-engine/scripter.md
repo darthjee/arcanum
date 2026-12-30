@@ -10,7 +10,7 @@ Main plan: [plan.md](plan.md)
 - Inside a container every global write (set, update, unset, version pointer, explicit or default target) writes nothing, creates nothing (no directory, lock or tmp file), and still exits 0, with this stderr line: `Warning: global config files are read-only inside a container — '<namespace>.<key>' was not written.`
 - JavaScript result shape for a refused container write: the usual writer result with `changed: false`, `file: null` and `skipped: 'container'`; `mutate` is not called.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 

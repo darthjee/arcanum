@@ -4,7 +4,7 @@ Issue: [1123-shared-global-config-mount-the-shared-file-in-the-docker-engine.md]
 
 ## Overview
 Docker dispatch mounts both global files read-only and passes the host home as `ARCANUM_HOST_HOME`; shell and JavaScript resolve the shared file from it inside a container and refuse global writes there. The architect updates `docs/agents/architecture/docker-engine.md`.
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 
