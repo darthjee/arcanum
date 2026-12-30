@@ -10,7 +10,7 @@ Run the spec-driven split of this issue, then mark the spec hub as `Implementing
 
 The spec of #1109 is finished (hub `Status` is `Ready`, no open enhancement issue). No implementation issue exists yet.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:d0efb420c17a4874c68865c8647a1617d0a3480ff3eb9e1d5854d633dc01bcaf`
 The spec wins on technical detail; the issue on scope.
 
