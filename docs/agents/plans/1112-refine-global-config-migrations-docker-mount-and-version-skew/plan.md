@@ -10,7 +10,7 @@ Refine the runtime part of the shared global config spec and close the enhanceme
 
 #1112 is the last spec enhancement of #1109, so the hub moves to `Ready`.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:2388f632e91785d70cfd5f888316766e6bd75448f0e00f96e3b2a935c09b8b6a`
 The spec wins on technical detail; the issue on scope.
 
