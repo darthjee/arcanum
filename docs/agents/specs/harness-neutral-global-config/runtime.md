@@ -30,6 +30,7 @@ All owned by #1112.
 - How an existing shared file without a pointer is reported by version skew.
 - How an older CLI, which cannot be changed, can be made to report that it does not see the shared file.
 - What the Docker mount does when either file is missing.
+- Whether a migration must fail, and keep its pointer, when its global write is skipped or refused (the shell writer warns and exits `0`, see [writes.md](writes.md#reporting)).
 
 ## Likely implementation surfaces
 

@@ -24,9 +24,14 @@ This part specifies key-by-key resolution across local state, repository configu
 - The harness directory keeps the current `CLAUDE_CONFIG_DIR` / `~/.claude` rule, resolved in one place so an adapter (#1092) can supply it later.
 - Report harness-global and shared-global sources separately in inspection output.
 
-## Open points
+## Source naming
 
-- How a source is named in results that today carry `tier: "global"` (`readWithSource`, `readTiers`, `arcanum-check-config`, the CLI): a second tier name, or `global` plus a field telling the two files apart. Owner: #1111.
+Results keep `tier: "global"` for both files and add `origin`, with value `harness` or `shared`, next to the `file` that names the path.
+
+- `readWithSource` adds `origin` to a global result.
+- `readTiers` keeps one entry per tier. The `global` entry holds the effective global `file`, `set`, and `value`, and adds `sources` with one `{ origin, file, set, value }` per global file. When neither file sets the key, `file` is the harness file, or the shared file when the harness location is unresolved.
+- `/arcanum-check-config` mirrors this: `global` keeps the effective `file`, `set`, and `value` and adds `sources.harness` and `sources.shared`; `final` adds `origin` when its source is `global`.
+- CLI output is specified in [cli.md](cli.md).
 
 ## Likely implementation surfaces
 
