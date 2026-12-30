@@ -84,6 +84,16 @@
 #                                        continuing — and must skip
 #                                        their own version-advance step
 #                                        when this happens.
+#   Global write skipped or refused  -> whatever the script's exit code
+#                                        and even when skippable ==
+#                                        true: records the error and
+#                                        exits 2 (halt).
+#
+# Environment:
+#   ARCANUM_GLOBAL_WRITE_FAILURES    internal, set for "<file> run": the
+#                                        file global_config.sh appends
+#                                        each skipped or refused write to
+#                                        (an unchanged value is not one).
 #
 # --- type: instructions ---
 #
@@ -261,13 +271,21 @@ if [[ -z "$SKIPPABLE" ]]; then
 fi
 
 STDERR_TMP="$(mktemp)"
-trap 'rm -f "$STDERR_TMP"' EXIT
+FAILURES_TMP="$(mktemp)"
+trap 'rm -f "$STDERR_TMP" "$FAILURES_TMP"' EXIT
 
 RC=0
-"$FILE_PATH" run 2>"$STDERR_TMP" || RC=$?
+ARCANUM_GLOBAL_WRITE_FAILURES="$FAILURES_TMP" "$FILE_PATH" run 2>"$STDERR_TMP" || RC=$?
 STDERR_OUTPUT="$(cat "$STDERR_TMP")"
-rm -f "$STDERR_TMP"
+WRITE_FAILURES="$(cat "$FAILURES_TMP")"
+rm -f "$STDERR_TMP" "$FAILURES_TMP"
 trap - EXIT
+
+# A lost global write halts, so the entry is retried once it can land.
+if [[ -n "$WRITE_FAILURES" ]]; then
+  _record_error "${SKIPPABLE:-false}" "$WRITE_FAILURES"
+  exit 2
+fi
 
 if [[ "$RC" -eq 0 ]]; then
   exit 0

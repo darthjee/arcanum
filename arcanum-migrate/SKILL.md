@@ -30,7 +30,7 @@ Once the call returns, relay its full captured stdout/stderr verbatim into the c
 
 ## Step 1b — No terminal: ask with `AskUserQuestion`
 
-On exit `4` the output is only machine-readable lines: `FALLBACK=chat`, `CURRENT=<version>`, `LOCAL=<version>`, `GLOBAL=<version>`, then one `PENDING=<version>` line per pending version (ascending). Relay it as in Step 1, then ask once with `AskUserQuestion` — the question names the current version and every pending version, with options **All**, **None**, **Select**, **Chat** — and act on the answer:
+On exit `4` the output is only machine-readable lines: `FALLBACK=chat`, `CURRENT=<version>`, `LOCAL=<version>`, `GLOBAL=<version>`, optionally `SHARED=<version>` (the shared global file's pointer, present only when a shipped migration targets that file), then one `PENDING=<version>` line per pending version (ascending). Relay it as in Step 1, then ask once with `AskUserQuestion` — the question names the current version and every pending version, with options **All**, **None**, **Select**, **Chat** — and act on the answer:
 
 - **All** → `../arcanum/migrations/run.sh apply --all --repo "$REPO_PATH"`.
 - **None** → nothing runs. Done — stop here.
@@ -67,9 +67,17 @@ For a version-level or `script`-entry discussion (unchanged behavior): read the 
 Reached whenever an `instructions`-type manifest entry is hit via `[R]un` (or under `--no-confirm`) — not optional the way `[C]hat` is, since a bash script cannot perform this entry's work itself:
 
 1. Read `../arcanum/migrations/repos/<version>/<id>.instructions.md` (resolved the same way as `run.sh` above) — the AI-facing content, never shown at the terminal prompt.
-2. Perform the work it describes, autonomously — no further user confirmation beyond the original `[R]un` choice (or `--no-confirm`) that triggered this hand-off.
+2. Perform the work it describes, autonomously — no further user confirmation beyond the original `[R]un` choice (or `--no-confirm`) that triggered this hand-off. If a global write fails, follow "Failed global writes" below instead of steps 3 and 4.
 3. Mark it done: `../arcanum/migrations/ledger.sh mark-complete "$REPO_PATH" <version> <id>`.
 4. Resume with `run.sh apply --select <version> --repo "$REPO_PATH"` above (not `--all`/`--none` — a hand-off always identifies a specific version to resume).
+
+### Failed global writes (instructions entries)
+
+The global config writer exits `0` even when it skips or refuses a write, so the exit code proves nothing. While performing an `instructions` entry (or a user's alternative to it), check each global write's stderr for `Warning: <reason> — '<namespace.key>' was not written<hint>.`. That warning means the entry **failed**:
+
+- Do not run `ledger.sh mark-complete` for it.
+- Do not resume with `run.sh apply` — no later entry or version may run.
+- Relay the warning verbatim, tell the user to fix its cause and run `/arcanum-migrate` again to retry the entry, and stop.
 
 ### `[C]hat` on an instructions entry (new)
 
@@ -79,4 +87,4 @@ Reached whenever an `instructions`-type manifest entry is hit via `[R]un` (or un
 - **User proposes an alternative** — perform that alternative directly instead of the literal instructions, then `ledger.sh mark-complete "$REPO_PATH" <version> <id>` (same call as the autonomous branch above — the entry's intent was satisfied, just not via the literal file), then resume.
 - **User wants both** — perform the alternative and the original `<id>.instructions.md` content, in whichever order the user asked for, then `ledger.sh mark-complete`, then resume.
 
-In every outcome you decide yourself when the entry is done and whether to mark the ledger — there's no re-entry into the `/dev/tty` prompt to reconcile back with the script chain's own state.
+In every outcome you decide yourself when the entry is done and whether to mark the ledger (never after a failed global write, see "Failed global writes" above) — there's no re-entry into the `/dev/tty` prompt to reconcile back with the script chain's own state.

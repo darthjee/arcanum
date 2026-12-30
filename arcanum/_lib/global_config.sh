@@ -20,7 +20,8 @@
 # non-null value at the full key path), else from the shared file;
 # values are never merged across the two. A write updates the harness
 # file when it defines the key and the shared file otherwise (see
-# global_config_write); the version pointer stays on the harness file.
+# global_config_write). Each file carries its own version pointer
+# (.migrations.version), never resolved through that key-by-key chain.
 #
 # The harness directory follows the same env var Claude Code itself uses to relocate its own config
 # directory for multi-account setups, falling back to Claude Code's own
@@ -40,11 +41,16 @@
 # Alongside the read/write pair (global_config_read/global_config_write)
 # for arbitrary namespaced keys, this file also carries the "global"
 # migration scope's version pointer (global_config_get_version/
-# global_config_set_version) — .migrations.version in the same file,
+# global_config_set_version) — .migrations.version in either file,
 # reading it with repo_config_get_version (see repo_config.sh)
-# against the resolved harness file path. See
-# arcanum/migrations/_manifest.sh for how the "global" applies_to scope
-# uses this pointer.
+# against the resolved file path. See arcanum/migrations/_manifest.sh
+# for how the "global" applies_to scope and its "origin" use these
+# pointers.
+#
+# Environment:
+#   ARCANUM_GLOBAL_WRITE_FAILURES  internal, set by
+#       arcanum/migrations/update_per_file.sh: a file to which every
+#       skipped or refused write appends its warning line.
 
 _GLOBAL_CONFIG_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lock.sh
@@ -175,7 +181,11 @@ _global_config_holds() {
 
 # _global_config_warn <reason> <namespace.key> [<hint>]
 _global_config_warn() {
-  echo "Warning: $1 — '$2' was not written${3:-}." >&2
+  local message="Warning: $1 — '$2' was not written${3:-}."
+  echo "$message" >&2
+  if [[ -n "${ARCANUM_GLOBAL_WRITE_FAILURES:-}" ]]; then
+    echo "$message" >> "$ARCANUM_GLOBAL_WRITE_FAILURES" 2>/dev/null || true
+  fi
 }
 
 # _global_config_refuse_in_container <namespace.key>
@@ -357,38 +367,54 @@ global_config_write() {
   esac
 }
 
-# global_config_get_version <repo_path>
-#   Prints the global, cross-project migrations version pointer
-#   (.migrations.version in the global config file — same namespaced
-#   shape the local-only pointer already uses in
-#   .claude/state/arcanum-config.json), or nothing if the global file's
-#   location can't be resolved, or the file/field is absent. Read-only,
-#   no locking. Always exits 0. <repo_path> is accepted but unused/
-#   ignored, see this file's header.
-global_config_get_version() {
-  local file
-  file="$(_global_config_file)"
-  [[ -n "$file" ]] || return 0
-  repo_config_get_version "$file" migrations
+# _global_config_pointer_file <harness|shared>
+#   Prints the resolved path of the file holding that pointer, or nothing
+#   if its location can't be resolved. Always exits 0.
+_global_config_pointer_file() {
+  if [[ "$1" == "shared" ]]; then
+    _global_config_shared_file
+  else
+    _global_config_file
+  fi
 }
 
-# global_config_set_version <repo_path> <version>
+# global_config_get_version <repo_path> [harness|shared]
+#   Prints the global, cross-project migrations version pointer
+#   (.migrations.version — same namespaced shape the local-only pointer
+#   already uses in .claude/state/arcanum-config.json) of the harness
+#   file (default) or the shared file, never falling through from one to
+#   the other. Prints nothing if the file's location can't be resolved,
+#   or the file/field is absent, or the file is malformed. Read-only, no
+#   locking. Always exits 0. <repo_path> is accepted but unused/ignored,
+#   see this file's header.
+global_config_get_version() {
+  local file
+  file="$(_global_config_pointer_file "${2:-harness}")"
+  [[ -n "$file" ]] || return 0
+  repo_config_get_version "$file" migrations || true
+}
+
+# global_config_set_version <repo_path> <version> [harness|shared]
 #   Sets the global, cross-project migrations version pointer
-#   (.migrations.version) in the harness file: the pointer stays with the
-#   file it describes, it is not a targeted write. Lock-protected, atomic
-#   write. Degrades silently (warns on stderr, writes nothing, still
+#   (.migrations.version) in the harness file (default) or the shared
+#   file: a pointer stays with the file it describes, it is not a
+#   targeted write. Creates the file's directory when missing, so a
+#   caller that must not create the harness folder passes "shared".
+#   Lock-protected, atomic write. Degrades silently (warns on stderr, writes nothing, still
 #   exits 0) if the file's location can't be resolved, its directory
 #   can't be created or written to, or the file is malformed (never
 #   overwritten). Inside a container it is refused and nothing is
 #   created. <repo_path> is accepted but unused/ignored, see this file's
 #   header.
 global_config_set_version() {
-  local version="$2"
+  local version="$2" origin="${3:-harness}"
   local file dir
   _global_config_refuse_in_container "migrations.version" && return 0
-  file="$(_global_config_file)"
+  file="$(_global_config_pointer_file "$origin")"
   if [[ -z "$file" ]]; then
-    echo "Warning: could not resolve a global config location (no \$HOME or \$CLAUDE_CONFIG_DIR) — 'migrations.version' was not written." >&2
+    local missing="a global config location (no \$HOME or \$CLAUDE_CONFIG_DIR)"
+    [[ "$origin" == "shared" ]] && missing="the shared global config location (HOME is unset)"
+    _global_config_warn "could not resolve ${missing}" "migrations.version"
     return 0
   fi
   dir="$(dirname "$file")"

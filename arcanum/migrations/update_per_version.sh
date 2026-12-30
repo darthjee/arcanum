@@ -19,7 +19,10 @@
 # <version>, a "local" entry when the local version already does, or a
 # "global" entry when the global, cross-project version already does —
 # are silently skipped, not even shown, same as a fully-passed version
-# isn't shown today. A "type": "instructions" entry is also considered
+# isn't shown today. A "global" entry has one of two pointers: the shared
+# file's for "origin": "shared", else the harness file's — or the shared
+# file's too when there is no harness folder (see _pending_versions.sh).
+# A manifest with an invalid "origin" halts (exit 2). A "type": "instructions" entry is also considered
 # satisfied, regardless of pointer position, once
 # .claude/state/arcanum-migrations-ledger.json (see _ledger.sh) has
 # recorded it complete — this is what makes resume-without-replay work:
@@ -30,8 +33,8 @@
 # listed/executed below.
 #
 # A "global"-scoped entry that is not satisfied by the pointer check
-# above, but whose global config location can't be resolved at all (no
-# $HOME or CLAUDE_CONFIG_DIR), hard-errors instead of being silently
+# above, but whose pointer's file can't be resolved (harness: no $HOME
+# or CLAUDE_CONFIG_DIR; shared: no $HOME), hard-errors instead of being silently
 # treated as pending forever — see the "global" entry handling below,
 # right after the manifest-reading loop.
 #
@@ -73,10 +76,10 @@
 # processed, so the relevant pointer(s) advance — the committed one to
 # <version> if the manifest has any "repo"-scoped entry (and it isn't
 # already there), the local one to <version> if it has any
-# "local"-scoped entry (and it isn't already there), the global one to
-# <version> if it has any "global"-scoped entry (and it isn't already
-# there, and no "global"-scoped entry hit the unresolvable-location
-# hard error below — the global pointer never advances past an entry
+# "local"-scoped entry (and it isn't already there), each global one to
+# <version> if it has any "global"-scoped entry using it (and it isn't
+# already there, and no entry using it hit the unresolvable-location
+# hard error below — a global pointer never advances past an entry
 # that was skipped rather than actually run). This is the per-manifest
 # (not per-file) version-advance fix: mid-version progress lives in the
 # errors file, not in an early, partial pointer bump. A user-chosen
@@ -135,41 +138,64 @@ VERSION_DIR="${SCRIPT_DIR}/repos/${VERSION}"
 CONFIG_FILE="${REPO_PATH}/.claude/configuration/arcanum-repo-config.json"
 LOCAL_CONFIG_FILE="${REPO_PATH}/.claude/state/arcanum-config.json"
 
+# Inherited from run.sh/select_version.sh; decided here when called
+# directly.
+[[ -n "${ARCANUM_MIGRATIONS_HARNESS_FOLDER:-}" ]] || _decide_harness_folder
+_manifest_validate "$VERSION_DIR" || exit 2
+
 COMMITTED="$(repo_config_get_version "$CONFIG_FILE")"
 COMMITTED="${COMMITTED:-0.0.0}"
 LOCAL_VERSION="$(repo_config_get_version "$LOCAL_CONFIG_FILE" migrations)"
 LOCAL_VERSION="${LOCAL_VERSION:-0.0.0}"
-GLOBAL_VERSION="$(global_config_get_version "$REPO_PATH")"
-GLOBAL_VERSION="${GLOBAL_VERSION:-0.0.0}"
+HARNESS_VERSION="$(global_config_get_version "$REPO_PATH" harness)"
+HARNESS_VERSION="${HARNESS_VERSION:-0.0.0}"
+SHARED_VERSION="$(global_config_get_version "$REPO_PATH" shared)"
+SHARED_VERSION="${SHARED_VERSION:-0.0.0}"
 
 HAS_REPO_ENTRY=false
 HAS_LOCAL_ENTRY=false
-HAS_GLOBAL_ENTRY=false
-GLOBAL_ENTRY_UNRESOLVABLE=false
+HAS_HARNESS_ENTRY=false
+HAS_SHARED_ENTRY=false
+HARNESS_UNRESOLVABLE=false
+SHARED_UNRESOLVABLE=false
 ENTRY_ID=() ENTRY_TYPE=() ENTRY_FILE=() ENTRY_INSTRUCTIONS_FILE=() ENTRY_SKIPPABLE=()
 
 if [[ -d "$VERSION_DIR" ]]; then
-  while IFS=$'\t' read -r id type primary_file instructions_file skippable applies_to; do
+  while IFS=$'\t' read -r id type primary_file instructions_file skippable applies_to origin; do
     [[ -n "$id" ]] || continue
     [[ "$applies_to" == "repo" ]] && HAS_REPO_ENTRY=true
     [[ "$applies_to" == "local" ]] && HAS_LOCAL_ENTRY=true
-    [[ "$applies_to" == "global" ]] && HAS_GLOBAL_ENTRY=true
+    pointer=""
+    if [[ "$applies_to" == "global" ]]; then
+      pointer="$(_entry_pointer "$origin")"
+      if [[ "$pointer" == "shared" ]]; then
+        HAS_SHARED_ENTRY=true
+        pointer_version="$SHARED_VERSION"
+      else
+        HAS_HARNESS_ENTRY=true
+        pointer_version="$HARNESS_VERSION"
+      fi
+    fi
 
     satisfied=false
     if [[ "$applies_to" == "repo" ]] && ! _version_gt "$VERSION" "$COMMITTED"; then
       satisfied=true
     elif [[ "$applies_to" == "local" ]] && ! _version_gt "$VERSION" "$LOCAL_VERSION"; then
       satisfied=true
-    elif [[ "$applies_to" == "global" ]] && ! _version_gt "$VERSION" "$GLOBAL_VERSION"; then
+    elif [[ "$applies_to" == "global" ]] && ! _version_gt "$VERSION" "$pointer_version"; then
       satisfied=true
     elif [[ "$type" == "instructions" ]] && _ledger_is_complete "$REPO_PATH" "$VERSION" "$id"; then
       satisfied=true
     fi
     [[ "$satisfied" == true ]] && continue
 
-    if [[ "$applies_to" == "global" && -z "$(_global_config_file)" ]]; then
+    if [[ -n "$pointer" && -z "$(_global_config_pointer_file "$pointer")" ]]; then
       echo "Error: cannot resolve the global config location (no \$HOME or \$CLAUDE_CONFIG_DIR) — \"global\"-scoped entry ${id} in version ${VERSION} cannot be processed." >&2
-      GLOBAL_ENTRY_UNRESOLVABLE=true
+      if [[ "$pointer" == "shared" ]]; then
+        SHARED_UNRESOLVABLE=true
+      else
+        HARNESS_UNRESOLVABLE=true
+      fi
       continue
     fi
 
@@ -203,13 +229,21 @@ _advance_pointers() {
       repo_config_set_version "$LOCAL_CONFIG_FILE" "$VERSION" migrations
     fi
   fi
-  if [[ "$HAS_GLOBAL_ENTRY" == true && "$GLOBAL_ENTRY_UNRESOLVABLE" == false ]]; then
-    local cur
-    cur="$(global_config_get_version "$REPO_PATH")"
-    cur="${cur:-0.0.0}"
-    if _version_gt "$VERSION" "$cur"; then
-      global_config_set_version "$REPO_PATH" "$VERSION"
-    fi
+  if [[ "$HAS_HARNESS_ENTRY" == true && "$HARNESS_UNRESOLVABLE" == false ]]; then
+    _advance_global_pointer harness
+  fi
+  if [[ "$HAS_SHARED_ENTRY" == true && "$SHARED_UNRESOLVABLE" == false ]]; then
+    _advance_global_pointer shared
+  fi
+}
+
+# _advance_global_pointer <harness|shared>
+_advance_global_pointer() {
+  local cur
+  cur="$(global_config_get_version "$REPO_PATH" "$1")"
+  cur="${cur:-0.0.0}"
+  if _version_gt "$VERSION" "$cur"; then
+    global_config_set_version "$REPO_PATH" "$VERSION" "$1"
   fi
 }
 
