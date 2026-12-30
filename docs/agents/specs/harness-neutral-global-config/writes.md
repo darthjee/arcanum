@@ -80,7 +80,7 @@ A file is malformed when it is unreadable, not UTF-8, not valid JSON, or not a J
 - Every global write names the file that changed. A call that changes nothing says so and names no changed file.
 - JavaScript writers return the changed file (or none) and, for an unset, the other file when it still defines the key.
 - The shell writer prints one line to stderr naming the key and the file it wrote. Stdout stays unchanged, so callers that capture it are not affected.
-- The shell writer keeps its degrade-on-write behaviour: a skipped or refused write warns on stderr, changes nothing, and still exits `0`. Whether a migration must notice this belongs to [runtime.md](runtime.md).
+- The shell writer keeps its degrade-on-write behaviour: a skipped or refused write warns on stderr, changes nothing, and still exits `0`. A migration does notice it, as [runtime.md](runtime.md#skipped-or-refused-writes) specifies.
 - CLI output is specified in [cli.md](cli.md).
 
 The version pointer (`global_config_set_version`) is not a targeted write: it stays with the file it describes, as [runtime.md](runtime.md) specifies.

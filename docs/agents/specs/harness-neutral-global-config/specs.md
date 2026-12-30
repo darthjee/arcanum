@@ -1,6 +1,6 @@
 # Harness-Neutral Global Config
 
-- **Status:** Drafting
+- **Status:** Ready
 - **Origin:** #1109
 - **Folded by:** #1114
 
@@ -40,7 +40,10 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 - Global unset removes a key from the effective source and reports if the other source still supplies it.
 - The shared file is read-only in Docker mounts and is created only as the result of a write.
 - No automatic migration moves existing values.
-- Existing installs behave the same: a value already in a harness file still wins and is still updated in place. The one behaviour change is that a global write of a key the harness file does not define goes to the shared file.
+- Each global file has its own migrations pointer. Without a harness folder, global migrations use the shared one.
+- A global migration whose write is skipped or refused halts, and no pointer advances.
+- Docker mounts each global file read-only when it exists.
+- Existing installs behave the same: a value already in a harness file still wins and is still updated in place. The behaviour changes are that a global write of a key the harness file does not define goes to the shared file, and that, once migrated, an older CLI refuses global writes without `--force`.
 - The harness directory keeps the current `CLAUDE_CONFIG_DIR` / `~/.claude` rule. Until the adapters of #1092 exist, a user of another harness who also has a `~/.claude/arcanum-config.json` sees its values override the shared ones.
 - This work complements the `config.resolve` capability of #1092 and should land before the Pi.dev parity work.
 
@@ -52,7 +55,7 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 
 ## Open points
 
-Source naming, write targeting, and CLI output are settled. Migrations, Docker, and version skew belong to #1112 and are listed in [runtime.md](runtime.md).
+None. Source naming, write targeting, CLI output, migrations, Docker, and version skew are settled.
 
 ## Parts
 
@@ -73,4 +76,8 @@ Source naming, write targeting, and CLI output are settled. Migrations, Docker, 
 | `resolution.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
 | `writes.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
 | `cli.md` | `docs/agents/architecture/arcanum-cli.md` |
-| `runtime.md` | `docs/agents/architecture/per-repo-migrations.md` and `docs/agents/architecture/docker-engine.md` |
+| `runtime.md`: Current behaviour, Likely implementation surfaces, Testing | `drop` (superseded by the delivered code) |
+| `runtime.md`: Migration pointers | `docs/agents/architecture/per-repo-migrations.md` |
+| `runtime.md`: Docker | `docs/agents/architecture/docker-engine.md` |
+| `runtime.md`: Version skew | `docs/agents/architecture/arcanum-cli/targeting.md` |
+| `runtime.md`: Constraints | `docs/agents/architecture/shared-state-and-configuration.md` |
