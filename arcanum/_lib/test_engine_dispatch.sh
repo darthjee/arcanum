@@ -373,5 +373,79 @@ code=$?
 _ENGINE_DISPATCH_MIGRATION_STATUS_FILE="$REAL_MIGRATION_STATUS_FILE"
 echo "OK: engine.mode=docker execs docker run as a direct child of dispatch, keeping its exit code (125 falls back to native)"
 
+# --- Case 14: --needs=global-config, `docker run`'s argv and env through
+#     the fake docker: each global file mounted read-only only when it is a
+#     file, ARCANUM_HOST_HOME only with a HOME, and no /.claude. ---
+
+cat > "${FAKE_DOCKER_BIN}/docker" <<'FAKE'
+#!/usr/bin/env bash
+[[ "${1:-}" == "run" ]] || exit 0
+printf '%s\n' "$@" > "${FAKE_DOCKER_ARGV_FILE}"
+printf '%s\n' "host_home=${ARCANUM_HOST_HOME-<unset>}" "config_dir=${CLAUDE_CONFIG_DIR-<unset>}" > "${FAKE_DOCKER_ENV_FILE}"
+exit 0
+FAKE
+export FAKE_DOCKER_ARGV_FILE="${TMP_DIR}/fake-docker.argv"
+export FAKE_DOCKER_ENV_FILE="${TMP_DIR}/fake-docker.env"
+_ENGINE_DISPATCH_MIGRATION_STATUS_FILE="${TMP_DIR}/migration-status.json"
+echo '{"auto-fix-all-config-get": "docker"}' > "$_ENGINE_DISPATCH_MIGRATION_STATUS_FILE"
+unset ARCANUM_HOST_HOME
+
+HARNESS_FILE="${CLAUDE_CONFIG_DIR}/arcanum-config.json"
+SHARED_FILE="${HOME}/.arcanum/config.json"
+mkdir -p "${HOME}/.arcanum"
+
+# docker_needs_global: dispatches in the current (sub)shell's environment.
+docker_needs_global() {
+  rm -f "$FAKE_DOCKER_ARGV_FILE" "$FAKE_DOCKER_ENV_FILE"
+  PATH="${FAKE_DOCKER_BIN}:${PATH}" _ENGINE_DISPATCH_DOCKER_IMAGE="darthjee/arcanum:test" \
+    engine_dispatch "$REPO_DIR" "auto-fix-all-config-get" "$FIXTURE_SCRIPT" --needs=global-config -- "$REPO_DIR" "$FIXTURE_KEY" \
+    >/dev/null 2>"${TMP_DIR}/case14.stderr" || fail "case 14: dispatch failed: $(cat "${TMP_DIR}/case14.stderr")"
+  [[ -f "$FAKE_DOCKER_ARGV_FILE" ]] || fail "case 14: docker run not reached: $(cat "${TMP_DIR}/case14.stderr")"
+}
+has_arg() { grep -qxF -- "$1" "$FAKE_DOCKER_ARGV_FILE"; }
+has_env() { grep -qxF -- "$1" "$FAKE_DOCKER_ENV_FILE"; }
+
+for harness in present missing directory; do
+  for shared in present missing directory; do
+    label="case 14 (harness ${harness}, shared ${shared})"
+    rm -rf "$HARNESS_FILE" "$SHARED_FILE"
+    [[ "$harness" == present ]] && echo '{}' > "$HARNESS_FILE"
+    [[ "$harness" == directory ]] && mkdir "$HARNESS_FILE"
+    [[ "$shared" == present ]] && echo '{}' > "$SHARED_FILE"
+    [[ "$shared" == directory ]] && mkdir "$SHARED_FILE"
+    (docker_needs_global) || exit 1
+    for pair in "${harness}:${HARNESS_FILE}" "${shared}:${SHARED_FILE}"; do
+      file="${pair#*:}"
+      if [[ "${pair%%:*}" == present ]]; then
+        has_arg "${file}:${file}:ro" || fail "${label}: ${file} not mounted read-only"
+      else
+        grep -qF -- "${file}:" "$FAKE_DOCKER_ARGV_FILE" && fail "${label}: ${file} mounted"
+      fi
+    done
+    has_arg "${HOME}/.arcanum:${HOME}/.arcanum:ro" && fail "${label}: directory mounted"
+    has_arg ARCANUM_HOST_HOME || fail "${label}: ARCANUM_HOST_HOME not passed"
+    has_env "host_home=${HOME}" || fail "${label}: wrong ARCANUM_HOST_HOME"
+  done
+done
+rm -rf "$HARNESS_FILE" "$SHARED_FILE"
+echo '{}' > "$HARNESS_FILE"
+echo '{}' > "$SHARED_FILE"
+
+(HOME=""; docker_needs_global) || exit 1
+has_arg ARCANUM_HOST_HOME && fail "case 14 (empty HOME): ARCANUM_HOST_HOME passed"
+grep -qF '.arcanum/config.json' "$FAKE_DOCKER_ARGV_FILE" && fail "case 14 (empty HOME): shared file mounted"
+has_arg "${HARNESS_FILE}:${HARNESS_FILE}:ro" || fail "case 14 (empty HOME): harness file not mounted"
+
+(unset HOME CLAUDE_CONFIG_DIR; docker_needs_global) || exit 1
+has_arg CLAUDE_CONFIG_DIR && fail "case 14 (both unset): CLAUDE_CONFIG_DIR passed"
+has_arg ARCANUM_HOST_HOME && fail "case 14 (both unset): ARCANUM_HOST_HOME passed"
+has_env "config_dir=<unset>" || fail "case 14 (both unset): CLAUDE_CONFIG_DIR was set"
+
+names="$(ARCANUM_HOST_HOME=x _engine_dispatch_docker_infra_env_names)"
+grep -qx ARCANUM_HOST_HOME <<< "$names" || fail "case 14: ARCANUM_HOST_HOME is not infrastructure env"
+
+_ENGINE_DISPATCH_MIGRATION_STATUS_FILE="$REAL_MIGRATION_STATUS_FILE"
+echo "OK: --needs=global-config mounts each global file read-only when it is a file and passes the host home"
+
 echo "PASS: arcanum/_lib/engine_dispatch.sh — shell/native/docker dispatch guard behaves per docs/agents/architecture/script-engine.md"
 exit 0
