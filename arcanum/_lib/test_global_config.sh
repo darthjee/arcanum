@@ -44,10 +44,18 @@ cd "$REPO_DIR"
 source "${SCRIPT_DIR}/config_chain.sh"
 
 read_global() {
+  # config-key: git.email
+  # config-key: git.agents.<agent>
+  # config-key: git.safe_branch
+  # config-key: git.remove_coauthors
   global_config_read "." git "$1"
 }
 
 read_chain() {
+  # config-key: git.email
+  # config-key: git.agents.<agent>
+  # config-key: git.safe_branch
+  # config-key: git.remove_coauthors
   config_chain_read "." git "$@"
 }
 
@@ -87,42 +95,42 @@ done
 
 # --- Arrays and objects are not merged ---
 
-echo '{"git": {"list": ["h"], "obj": {"h": 1}}}' > "$HARNESS_FILE"
-echo '{"git": {"list": ["s"], "obj": {"s": 1}}}' > "$SHARED_FILE"
-assert_eq '["h"]' "$(read_chain list)" "array"
-assert_eq '{"h":1}' "$(read_chain obj)" "object"
+echo '{"git": {"remove_coauthors": ["h"], "agents": {"a": {"h": 1}}}}' > "$HARNESS_FILE"
+echo '{"git": {"remove_coauthors": ["s"], "agents": {"a": {"s": 1}}}}' > "$SHARED_FILE"
+assert_eq '["h"]' "$(read_chain remove_coauthors)" "array"
+assert_eq '{"h":1}' "$(read_chain agents.a)" "object"
 
 # --- All keys are tried in the harness file before the shared one ---
 
-echo '{"git": {"generic": "h"}}' > "$HARNESS_FILE"
-echo '{"git": {"specific": "s"}}' > "$SHARED_FILE"
-assert_eq '"h"' "$(read_chain specific generic)" "harness key beats shared key"
+echo '{"git": {"email": "h"}}' > "$HARNESS_FILE"
+echo '{"git": {"agents": {"a": "s"}}}' > "$SHARED_FILE"
+assert_eq '"h"' "$(read_chain agents.a email)" "harness key beats shared key"
 
 # --- Local and repo tiers win over both global files ---
 
-echo '{"git": {"specific": "repo"}}' > ".claude/configuration/arcanum-repo-config.json"
-assert_eq '"repo"' "$(read_chain specific)" "repo beats shared"
+echo '{"git": {"agents": {"a": "repo"}}}' > ".claude/configuration/arcanum-repo-config.json"
+assert_eq '"repo"' "$(read_chain agents.a)" "repo beats shared"
 rm ".claude/configuration/arcanum-repo-config.json"
 
 # --- A malformed file on one side leaves the other applying ---
 
 echo 'not json' > "$HARNESS_FILE"
-assert_eq '"s"' "$(read_chain specific)" "malformed harness"
-assert_eq '"s"' "$(read_global specific)" "malformed harness (tier)"
-echo '{"git": {"specific": "h"}}' > "$HARNESS_FILE"
+assert_eq '"s"' "$(read_chain agents.a)" "malformed harness"
+assert_eq '"s"' "$(read_global agents.a)" "malformed harness (tier)"
+echo '{"git": {"agents": {"a": "h"}}}' > "$HARNESS_FILE"
 echo 'not json' > "$SHARED_FILE"
-assert_eq '"h"' "$(read_chain specific)" "malformed shared"
-assert_eq "" "$(read_chain missing)" "malformed shared, absent key"
+assert_eq '"h"' "$(read_chain agents.a)" "malformed shared"
+assert_eq "" "$(read_chain safe_branch)" "malformed shared, absent key"
 
 # --- Unresolved locations ---
 
 echo '{"git": {"email": "harness"}}' > "$HARNESS_FILE"
-echo '{"git": {"email": "shared", "other": "shared"}}' > "$SHARED_FILE"
+echo '{"git": {"email": "shared", "safe_branch": "shared"}}' > "$SHARED_FILE"
 
 # HOME unset or empty: only CLAUDE_CONFIG_DIR locates a file.
 assert_eq '"harness"' "$(unset HOME; read_chain email)" "HOME unset"
-assert_eq "" "$(unset HOME; read_chain other)" "HOME unset, shared skipped"
-assert_eq "" "$(HOME=""; read_chain other)" "HOME empty, shared skipped"
+assert_eq "" "$(unset HOME; read_chain safe_branch)" "HOME unset, shared skipped"
+assert_eq "" "$(HOME=""; read_chain safe_branch)" "HOME empty, shared skipped"
 
 # CLAUDE_CONFIG_DIR unset or empty: the harness file is under HOME.
 mkdir -p "${TEST_HOME}/.claude"
@@ -141,9 +149,9 @@ warning="$(unset HOME CLAUDE_CONFIG_DIR; global_config_write "." git email '"x"'
 
 rm "$HARNESS_FILE"
 shared_before="$(cat "$SHARED_FILE")"
-global_config_write "." git other '"written"'
+global_config_write "." git safe_branch '"written"'
 global_config_set_version "." "1.2.3"
-assert_eq "written" "$(jq -r '.git.other' "$HARNESS_FILE")" "write target"
+assert_eq "written" "$(jq -r '.git.safe_branch' "$HARNESS_FILE")" "write target"
 assert_eq "1.2.3" "$(jq -r '.migrations.version' "$HARNESS_FILE")" "pointer target"
 assert_eq "$shared_before" "$(cat "$SHARED_FILE")" "shared file untouched"
 
