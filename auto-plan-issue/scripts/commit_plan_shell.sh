@@ -19,8 +19,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../arcanum/_lib/push.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/push.sh"
+# shellcheck source=../../arcanum/_lib/repo_path.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/repo_path.sh"
+# shellcheck source=../../arcanum/_lib/agent_email.sh
 source "${SCRIPT_DIR}/../../arcanum/_lib/agent_email.sh"
 
 REPO_PATH="${1:-}"

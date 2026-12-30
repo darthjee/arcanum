@@ -197,15 +197,16 @@ class AutoPlanIssueCommitPlan {
   }
 
   /**
+   * Validate the effective Spec declaration before staging or committing.
    * @param {string} repoPath - the target repo's local checkout path.
-   * @param {string} extraPath - one `--extra-path` value.
-   * @returns {Promise<void>} resolves when valid.
+   * @param {string} planDir - the implementation plan directory.
+   * @returns {Promise<void>} resolves when valid or no declaration exists.
    * @throws {Error} when the path is not an existing, repo-relative path
    *   under `docs/agents/specs/`.
    */
   async _validateSpecDeclaration(repoPath, planDir) {
     const absolutePlanDir = path.resolve(repoPath, planDir);
-    let names = [];
+    let names;
 
     try {
       names = await readdir(absolutePlanDir);
@@ -242,6 +243,12 @@ class AutoPlanIssueCommitPlan {
     }
   }
 
+  /**
+   * Validate one repeatable extra spec path.
+   * @param {string} repoPath - the target repo's local checkout path.
+   * @param {string} extraPath - one `--extra-path` value.
+   * @returns {Promise<void>} resolves when valid.
+   */
   async _validateExtraPath(repoPath, extraPath) {
     if (path.isAbsolute(extraPath) || extraPath.split('/').includes('..')) {
       throw new Error(`Error: invalid extra path: ${extraPath}`);
