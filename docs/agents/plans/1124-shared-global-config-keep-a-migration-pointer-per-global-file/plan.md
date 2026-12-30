@@ -5,7 +5,7 @@ Issue: [1124-shared-global-config-keep-a-migration-pointer-per-global-file.md](.
 ## Overview
 The migration runner keeps one `.migrations.version` per global file, honours `"origin": "shared"`, falls back to the shared pointer without a harness folder, halts on a skipped or refused global write, and ships a no-op seed entry. Version skew in the CLI is out of scope (#1126).
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 
