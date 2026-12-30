@@ -142,6 +142,7 @@ describeDockerDispatch('nested guard env', ({ world }) => {
   }
 
   const infra = {
+    ARCANUM_HOST_HOME: '/somewhere/host-home',
     GH_TOKEN: 'nested-token',
     GIT_CONFIG_COUNT: '1',
     GIT_CONFIG_KEY_0: 'safe.directory',
@@ -156,6 +157,7 @@ describeDockerDispatch('nested guard env', ({ world }) => {
     expect(received.ARCANUM_IN_DOCKER).toEqual('1');
     expect(received.HOME).toEqual(world.tmpDir);
     expect(received.CLAUDE_CONFIG_DIR).toEqual(world.configDir);
+    expect(received.ARCANUM_HOST_HOME).toEqual('/somewhere/host-home');
     expect(received.GH_TOKEN).toEqual('nested-token');
     expect(received.GIT_CONFIG_COUNT).toEqual('1');
     expect(received.GIT_CONFIG_KEY_0).toEqual('safe.directory');
@@ -171,7 +173,7 @@ describeDockerDispatch('nested guard env', ({ world }) => {
     const received = await nativeEnv(infra);
 
     expect(received.ARCANUM_REPO_PATH).toEqual(world.repoPath);
-    ['HOME', 'CLAUDE_CONFIG_DIR', 'GH_TOKEN', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'UNRELATED'].forEach((name) => {
+    ['ARCANUM_HOST_HOME', 'HOME', 'CLAUDE_CONFIG_DIR', 'GH_TOKEN', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'UNRELATED'].forEach((name) => {
       expect(received[name]).withContext(name).toBeUndefined();
     });
   });

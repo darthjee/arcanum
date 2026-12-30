@@ -27,7 +27,7 @@ _ENGINE_DISPATCH_DOCKER_NEEDS_TAGS="global-config gitconfig gh remote"
 # container forwards on top of its own allowlist, each only when set.
 # GIT_CONFIG_KEY_<n>/GIT_CONFIG_VALUE_<n> are added per GIT_CONFIG_COUNT
 # by _engine_dispatch_docker_infra_env_names.
-_ENGINE_DISPATCH_DOCKER_INFRA_ENV="ARCANUM_IN_DOCKER HOME CLAUDE_CONFIG_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_SSH_COMMAND SSH_AUTH_SOCK GH_TOKEN GH_HOST GH_ENTERPRISE_TOKEN LD_PRELOAD NSS_WRAPPER_PASSWD NSS_WRAPPER_GROUP"
+_ENGINE_DISPATCH_DOCKER_INFRA_ENV="ARCANUM_IN_DOCKER ARCANUM_HOST_HOME HOME CLAUDE_CONFIG_DIR GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_SSH_COMMAND SSH_AUTH_SOCK GH_TOKEN GH_HOST GH_ENTERPRISE_TOKEN LD_PRELOAD NSS_WRAPPER_PASSWD NSS_WRAPPER_GROUP"
 
 # _engine_dispatch_docker_valid_needs <value>
 #   Exits 0 when <value> (the part after `--needs=`) is a non-empty,
@@ -304,10 +304,22 @@ _engine_dispatch_docker_run() (
   local needs_env=() gh_needed="false"
 
   if [[ "$tags" == *" global-config "* ]]; then
-    export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
-    local global_file="${CLAUDE_CONFIG_DIR}/arcanum-config.json"
-    [[ -f "$global_file" ]] && run_args+=(-v "${global_file}:${global_file}:ro")
-    needs_env+=(CLAUDE_CONFIG_DIR)
+    # The two global files, each mounted read-only on its own and only
+    # when it is a file; neither directory is ever mounted.
+    if [[ -n "${CLAUDE_CONFIG_DIR:-}" || -n "${HOME:-}" ]]; then
+      export CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}"
+      local global_file="${CLAUDE_CONFIG_DIR}/arcanum-config.json"
+      [[ -f "$global_file" ]] && run_args+=(-v "${global_file}:${global_file}:ro")
+      needs_env+=(CLAUDE_CONFIG_DIR)
+    fi
+    # The container's HOME is synthetic: the host's tells it where the
+    # shared file is (see global_config.sh).
+    if [[ -n "${HOME:-}" ]]; then
+      export ARCANUM_HOST_HOME="$HOME"
+      local shared_file="${HOME}/.arcanum/config.json"
+      [[ -f "$shared_file" ]] && run_args+=(-v "${shared_file}:${shared_file}:ro")
+      needs_env+=(ARCANUM_HOST_HOME)
+    fi
   fi
 
   if [[ "$tags" == *" gitconfig "* ]]; then

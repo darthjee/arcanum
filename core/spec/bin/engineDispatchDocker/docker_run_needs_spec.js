@@ -7,33 +7,6 @@ import { git } from '../../support/utils/runCommand.js';
 
 // The `--needs=*` additions to the `docker run` argv.
 
-describeDockerDispatch('docker run argv --needs=global-config', ({ world, useFakeDocker, onlyRunCall }) => {
-  it('mounts arcanum-config.json read-only and passes CLAUDE_CONFIG_DIR', async () => {
-    const file = path.join(world.configDir, 'arcanum-config.json');
-
-    await writeFile(file, '{}');
-    const env = await useFakeDocker();
-
-    await world.dispatch({ env, flags: ['--needs=global-config'] });
-    const { argv, env: runEnv } = await onlyRunCall();
-    const run = splitRunArgv(argv);
-
-    expect(run.mounts).toEqual([`${world.repoPath}:${world.repoPath}`, `${file}:${file}:ro`]);
-    expect(run.envNames).toContain('CLAUDE_CONFIG_DIR');
-    expect(runEnv.CLAUDE_CONFIG_DIR).toEqual(world.configDir);
-  });
-
-  it('mounts nothing when arcanum-config.json does not exist, still passing CLAUDE_CONFIG_DIR', async () => {
-    const env = await useFakeDocker();
-
-    await world.dispatch({ env, flags: ['--needs=global-config'] });
-    const { argv, env: runEnv } = await onlyRunCall();
-
-    expect(splitRunArgv(argv).mounts).toEqual([`${world.repoPath}:${world.repoPath}`]);
-    expect(runEnv.CLAUDE_CONFIG_DIR).toEqual(world.configDir);
-  });
-});
-
 describeDockerDispatch('docker run argv --needs=gitconfig', ({ world, useFakeDocker, onlyRunCall }) => {
   it('mounts $GIT_CONFIG_GLOBAL read-only and passes it', async () => {
     const file = path.join(world.tmpDir, 'custom-gitconfig');

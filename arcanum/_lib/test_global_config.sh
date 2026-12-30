@@ -34,6 +34,7 @@ HARNESS_FILE="${CONFIG_DIR}/arcanum-config.json"
 SHARED_DIR="${TEST_HOME}/.arcanum"
 SHARED_FILE="${SHARED_DIR}/config.json"
 
+unset ARCANUM_IN_DOCKER ARCANUM_HOST_HOME
 export HOME="$TEST_HOME"
 export CLAUDE_CONFIG_DIR="$CONFIG_DIR"
 mkdir -p "$TEST_HOME" "$CONFIG_DIR" \
@@ -360,5 +361,60 @@ assert_eq "" "$(global_config_get_version ".")" "pointer not read from shared"
 global_config_set_version "." "1.2.3"
 assert_eq "1.2.3" "$(jq -r '.migrations.version' "$HARNESS_FILE")" "pointer target"
 assert_eq "9.9.9" "$(jq -r '.migrations.version' "$SHARED_FILE")" "shared pointer untouched"
+
+# --- Inside a container ---
+
+HOST_HOME="${TMP_DIR}/host-home"
+HOST_SHARED="${HOST_HOME}/.arcanum/config.json"
+reset_files
+mkdir -p "$SHARED_DIR" "${HOST_HOME}/.arcanum" "${TEST_HOME}/.claude"
+echo '{"git": {"safe_branch": "container"}}' > "$SHARED_FILE"
+echo '{"git": {"email": "host-shared", "safe_branch": "host-shared"}}' > "$HOST_SHARED"
+echo '{"git": {"email": "harness"}}' > "$HARNESS_FILE"
+echo '{"git": {"email": "default"}}' > "${TEST_HOME}/.claude/arcanum-config.json"
+
+# Outside a container ARCANUM_HOST_HOME is ignored.
+assert_eq '"container"' "$(export ARCANUM_HOST_HOME="$HOST_HOME"; read_chain safe_branch)" "host home ignored natively"
+
+export ARCANUM_IN_DOCKER=1 ARCANUM_HOST_HOME="$HOST_HOME"
+assert_eq "$HOST_SHARED" "$(_global_config_shared_file)" "container shared file"
+assert_eq '"harness"' "$(read_chain email)" "container harness"
+assert_eq '"host-shared"' "$(read_chain safe_branch)" "container shared"
+assert_eq "" "$(unset ARCANUM_HOST_HOME; read_chain safe_branch)" "host home unset"
+assert_eq "" "$(ARCANUM_HOST_HOME=""; read_chain safe_branch)" "host home empty"
+assert_eq "" "$(unset CLAUDE_CONFIG_DIR; _global_config_file)" "container harness unresolved"
+assert_eq '"host-shared"' "$(unset CLAUDE_CONFIG_DIR; read_chain email)" "container never uses HOME for the harness"
+
+# Every write is refused, creating nothing.
+refused() {
+  echo "Warning: global config files are read-only inside a container — '$1' was not written."
+}
+snapshot() {
+  find "$TMP_DIR" ! -name err | sort
+  cat "$HARNESS_FILE" "$SHARED_FILE" "$HOST_SHARED"
+}
+before="$(snapshot)"
+for target in "" --shared "--claude-config-dir $CONFIG_DIR" "--claude-config-dir ${TMP_DIR}/absent"; do
+  # shellcheck disable=SC2086  # the target flags are meant to split
+  write_key email '"c"' $target
+  assert_eq "$(refused git.email)" "$ERR" "container write: ${target}"
+done
+# config-key: git.email
+config_tier_write "." global git email '"c"' 2>"${TMP_DIR}/err"
+assert_eq "$(refused git.email)" "$(cat "${TMP_DIR}/err")" "container tier write"
+global_config_set_version "." "3.0.0" 2>"${TMP_DIR}/err"
+assert_eq "$(refused migrations.version)" "$(cat "${TMP_DIR}/err")" "container pointer"
+assert_eq "$before" "$(snapshot)" "container writes changed something"
+
+reset_files
+rm -rf "$HOST_HOME"
+write_key email '"c"'
+assert_eq "$(refused git.email)" "$ERR" "container write, no files"
+global_config_set_version "." "3.0.0" 2>/dev/null
+[[ ! -e "$HOST_HOME" && ! -e "$SHARED_DIR" && ! -e "$HARNESS_FILE" ]] || fail "container write created a file"
+no_locks container
+
+if global_config_write "." git email 'nope' 2>/dev/null; then fail "container: invalid value accepted"; fi
+unset ARCANUM_IN_DOCKER ARCANUM_HOST_HOME
 
 echo "OK: global config reads and writes target the harness and shared files"

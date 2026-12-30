@@ -141,6 +141,17 @@ describe('arcanum-check-config docker parity', () => {
       }, TIMEOUT);
     });
 
+    it('matches native for a key only the shared file defines', async () => {
+      await writeJson(path.join(homeDir, '.arcanum', 'config.json'), { git: { email: 'shared@example.com' } });
+
+      const parity = await runParity(getRepoPath(), 'git.email');
+
+      expect(JSON.parse(parity.native.stdout).final.origin).toEqual('shared');
+      expect(withoutPlatformNotice(parity.docker.stderr)).toEqual('');
+      expectDockerParity(parity);
+      expectReadOnly(parity);
+    }, TIMEOUT);
+
     it('matches native for a malformed key (exit 1, same arcanum: error)', async () => {
       const parity = await runParity(getRepoPath(), 'git');
 

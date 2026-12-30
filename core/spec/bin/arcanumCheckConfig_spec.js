@@ -20,7 +20,7 @@ const SHIM_SCRIPT = path.join(REPO_ROOT, 'arcanum-check-config', 'scripts', 'che
 // the native-only rule of docs/agents/architecture/docker-engine.md#native-only-commands: with its
 // real migration-status.json status (`docker`, the pilot of #741) it
 // reaches `docker run` (a passthrough fake `docker`) with the global
-// config mounted read-only and CLAUDE_CONFIG_DIR forwarded, through its
+// files mounted read-only and their locations forwarded, through its
 // own `--needs=global-config`; with Docker unavailable it falls back to
 // native on the host with the "Docker is unavailable" warning. The real
 // container is compared with native in core/spec/docker/ (local only).
@@ -143,29 +143,31 @@ describe('arcanum-check-config native-only routing (via the real check_config.sh
       await fakeDocker.cleanup();
     });
 
-    it('runs in docker with the global config mounted read-only and CLAUDE_CONFIG_DIR forwarded', async () => {
+    it('runs in docker with both global files mounted read-only and their locations forwarded', async () => {
+      const sharedConfigFile = path.join(homeDir, '.arcanum', 'config.json');
+
+      await mkdir(path.dirname(sharedConfigFile), { recursive: true });
+      await writeFile(sharedConfigFile, '{}');
       await useFakeDocker({ mode: 'passthrough' });
       const docker = await runShim(repoPath, 'git.authors');
       const runs = runCalls(await fakeDocker.readCalls());
 
       expect(native.code).toEqual(0);
-      // Until #1123 mounts it, the container looks for the shared file
-      // under its own synthetic HOME.
-      const stdout = native.stdout.replace(
-        path.join(homeDir, '.arcanum', 'config.json'),
-        path.join(fakeDocker.binDir, 'home', '.arcanum', 'config.json')
-      );
-
-      expect(docker).toEqual({ stdout, stderr: '', code: native.code });
+      // The container reports the same host paths as the native run.
+      expect(docker).toEqual({ stdout: native.stdout, stderr: '', code: native.code });
       expect(runs.length).toEqual(1);
 
       const run = splitRunArgv(runs[0].argv);
       const configFile = path.join(configDir, 'arcanum-config.json');
 
       expect(run.flags.slice(0, fixedRunFlags(repoPath).length)).toEqual(fixedRunFlags(repoPath));
-      expect(run.mounts).toEqual([`${repoPath}:${repoPath}`, `${configFile}:${configFile}:ro`]);
+      expect(run.mounts).toEqual([
+        `${repoPath}:${repoPath}`, `${configFile}:${configFile}:ro`, `${sharedConfigFile}:${sharedConfigFile}:ro`
+      ]);
       expect(run.envNames).toContain('CLAUDE_CONFIG_DIR');
+      expect(run.envNames).toContain('ARCANUM_HOST_HOME');
       expect(runs[0].env.CLAUDE_CONFIG_DIR).toEqual(configDir);
+      expect(runs[0].env.ARCANUM_HOST_HOME).toEqual(homeDir);
       expect(run.after).toEqual(['arcanum-check-config', repoPath, 'git.authors']);
     });
 

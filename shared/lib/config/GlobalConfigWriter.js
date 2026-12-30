@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import Lock from '../file/Lock.js';
 import ConfigError from './ConfigError.js';
-import { harnessFile, sharedFile } from './globalFiles.js';
+import { harnessFile, inContainer, sharedFile } from './globalFiles.js';
 import RepoConfigWriter from './RepoConfigWriter.js';
 
 const HARNESS_FILE_NAME = 'arcanum-config.json';
@@ -32,12 +32,19 @@ const BOM = '\uFEFF';
  * on the way to the key is not an object. `ConfigError#file` names the
  * config file. Neither the shared file nor `~/.arcanum/` is created by a
  * call that writes nothing.
+ *
+ * Inside a container (`inContainer`) every call is refused: nothing is
+ * read, locked, created or written, and the result has `changed: false`,
+ * `file: null` and `skipped: 'container'`. Its `origin` is the file named
+ * by `shared` or `claudeConfigDir`, else `null` (choosing it would mean
+ * reading the files). Reporting the refusal is the caller's job.
  */
 class GlobalConfigWriter {
   /**
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {object} [deps.env] - the environment locating both files
-   *   (`CLAUDE_CONFIG_DIR`, `HOME`; defaults to `process.env`).
+   *   (`CLAUDE_CONFIG_DIR`, `HOME`, `ARCANUM_IN_DOCKER`,
+   *   `ARCANUM_HOST_HOME`; defaults to `process.env`).
    * @param {Lock} [deps.lock] - the lock helper.
    * @param {object} [deps.fs] - `fs/promises`-compatible `readFile`,
    *   `writeFile`, `rename`, `mkdir` and `stat` implementations.
@@ -59,12 +66,12 @@ class GlobalConfigWriter {
    * @param {string} [args.claudeConfigDir] - write the harness file in
    *   this directory, which must exist.
    * @param {number} [args.timeoutMs] - bound on waiting for each lock.
-   * @returns {Promise<{changed: boolean, file: (string|null), origin: string,
+   * @returns {Promise<{changed: boolean, file: (string|null), origin: (string|null),
    *   previous: unknown, skipped: (string|null)}>} `origin` (`harness` or
    *   `shared`) is the targeted file and `file` its path, `null` when
    *   nothing was written; `previous` is what that file held; `skipped`
    *   is `'unresolved'` when the target is the shared file and `HOME` is
-   *   unset.
+   *   unset, or `'container'` (see the class comment).
    * @throws {ConfigError} `MALFORMED`, `NOT_AN_OBJECT` or `UNWRITABLE`
    *   (nothing is written).
    */
@@ -99,7 +106,7 @@ class GlobalConfigWriter {
    * @param {string} [args.claudeConfigDir] - target the harness file in
    *   this directory.
    * @param {number} [args.timeoutMs] - bound on waiting for each lock.
-   * @returns {Promise<{changed: boolean, file: (string|null), origin: string,
+   * @returns {Promise<{changed: boolean, file: (string|null), origin: (string|null),
    *   previous: unknown, value: unknown, skipped: (string|null)}>} like
    *   `write`, except that `previous` is the value `mutate` received and
    *   `value` the value after the call.
@@ -130,13 +137,14 @@ class GlobalConfigWriter {
    * @param {string} [args.claudeConfigDir] - touch only the harness file
    *   in this directory, which must exist.
    * @param {number} [args.timeoutMs] - bound on waiting for each lock.
-   * @returns {Promise<{changed: boolean, file: (string|null), origin: string,
+   * @returns {Promise<{changed: boolean, file: (string|null), origin: (string|null),
    *   previous: unknown, remaining: ({origin: string, file: string, value: unknown}|null),
    *   sharedUnchecked: boolean}>} `origin` is the file changed, or the one
    *   looked at when nothing was; `previous` is the removed value;
    *   `remaining` is the other file when it still defines the key;
    *   `sharedUnchecked` is `true` when the shared file is malformed, or
-   *   named by `shared` while `HOME` is unset.
+   *   named by `shared` while `HOME` is unset. Inside a container the
+   *   result also has `skipped: 'container'`, and nothing is looked at.
    * @throws {ConfigError} `MALFORMED` or `UNWRITABLE` (nothing is
    *   written).
    */
@@ -144,6 +152,13 @@ class GlobalConfigWriter {
     const context = { keyPath: GlobalConfigWriter._keyPath(namespace, key), timeoutMs };
 
     GlobalConfigWriter._assertOneTarget(shared, claudeConfigDir);
+
+    if (inContainer(this._env)) {
+      return {
+        ...GlobalConfigWriter._unchanged(GlobalConfigWriter._namedOrigin(shared, claudeConfigDir)),
+        skipped: 'container'
+      };
+    }
 
     if (shared) {
       return this._unsetShared(context);
@@ -185,6 +200,17 @@ class GlobalConfigWriter {
     const { namespace, key, shared, claudeConfigDir, timeoutMs } = request;
 
     GlobalConfigWriter._assertOneTarget(shared, claudeConfigDir);
+
+    if (inContainer(this._env)) {
+      return {
+        changed: false,
+        file: null,
+        origin: GlobalConfigWriter._namedOrigin(shared, claudeConfigDir),
+        previous: undefined,
+        value: undefined,
+        skipped: 'container'
+      };
+    }
 
     const context = { ...request, keyPath: GlobalConfigWriter._keyPath(namespace, key), segments: key.split('.') };
 
@@ -642,6 +668,20 @@ class GlobalConfigWriter {
     if (shared && claudeConfigDir) {
       throw new TypeError('shared and claudeConfigDir are mutually exclusive');
     }
+  }
+
+  /**
+   * @param {boolean} [shared] - the `shared` argument.
+   * @param {string} [claudeConfigDir] - the `claudeConfigDir` argument.
+   * @returns {(string|null)} the origin of the file they name, or `null`
+   *   for the default target.
+   */
+  static _namedOrigin(shared, claudeConfigDir) {
+    if (shared) {
+      return 'shared';
+    }
+
+    return claudeConfigDir ? 'harness' : null;
   }
 
   /**

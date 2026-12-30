@@ -144,7 +144,7 @@ describe('arcanum-split-issue spec-split-mode native-only routing (via the real 
      */
     function expectRun(calls, after) {
       expectRunWith(calls, repo.repoPath, after, {
-        mounts: [world.mounts[0]], envNames: ['CLAUDE_CONFIG_DIR', 'GH_TOKEN']
+        mounts: [world.mounts[0]], envNames: ['CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME', 'GH_TOKEN']
       });
 
       const [run] = runCalls(calls);

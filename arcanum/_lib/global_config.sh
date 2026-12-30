@@ -10,6 +10,12 @@
 #                 unset or empty.
 #   shared file   $HOME/.arcanum/config.json; unresolved when HOME is
 #                 unset or empty. Never created by a read.
+# Inside a container (ARCANUM_IN_DOCKER=1) the harness directory is
+# CLAUDE_CONFIG_DIR only, the shared file is
+# $ARCANUM_HOST_HOME/.arcanum/config.json (never the container's
+# synthetic HOME), and both files are read-only: every write below is
+# refused with a warning. Outside a container ARCANUM_HOST_HOME is
+# ignored.
 # Reads take each key from the harness file when it defines it (holds a
 # non-null value at the full key path), else from the shared file;
 # values are never merged across the two. A write updates the harness
@@ -46,14 +52,21 @@ source "${_GLOBAL_CONFIG_LIB_DIR}/lock.sh"
 # shellcheck source=repo_config.sh
 source "${_GLOBAL_CONFIG_LIB_DIR}/repo_config.sh"
 
+# _global_config_in_container
+#   Exits 0 when running inside a container (ARCANUM_IN_DOCKER=1).
+_global_config_in_container() {
+  [[ "${ARCANUM_IN_DOCKER:-}" == "1" ]]
+}
+
 # _global_config_file
 #   Prints the resolved path to the harness global config file, or
 #   nothing if it can't be resolved (CLAUDE_CONFIG_DIR and HOME both
-#   unset or empty). Always exits 0.
+#   unset or empty; inside a container, CLAUDE_CONFIG_DIR unset or
+#   empty). Always exits 0.
 _global_config_file() {
   local dir="${CLAUDE_CONFIG_DIR:-}"
   if [[ -z "$dir" ]]; then
-    [[ -n "${HOME:-}" ]] || return 0
+    ! _global_config_in_container && [[ -n "${HOME:-}" ]] || return 0
     dir="${HOME}/.claude"
   fi
   echo "${dir}/arcanum-config.json"
@@ -61,11 +74,13 @@ _global_config_file() {
 
 # _global_config_shared_file
 #   Prints the resolved path to the shared global config file, or
-#   nothing if it can't be resolved (HOME unset or empty). Always
-#   exits 0.
+#   nothing if it can't be resolved (HOME unset or empty; inside a
+#   container, ARCANUM_HOST_HOME unset or empty). Always exits 0.
 _global_config_shared_file() {
-  [[ -n "${HOME:-}" ]] || return 0
-  echo "${HOME}/.arcanum/config.json"
+  local home="${HOME:-}"
+  _global_config_in_container && home="${ARCANUM_HOST_HOME:-}"
+  [[ -n "$home" ]] || return 0
+  echo "${home}/.arcanum/config.json"
 }
 
 # _global_config_read_file <file> <namespace> <key>
@@ -161,6 +176,15 @@ _global_config_holds() {
 # _global_config_warn <reason> <namespace.key> [<hint>]
 _global_config_warn() {
   echo "Warning: $1 — '$2' was not written${3:-}." >&2
+}
+
+# _global_config_refuse_in_container <namespace.key>
+#   Exits 0, warning that <namespace.key> was not written, when inside a
+#   container; 1 (silently) otherwise. Callers check it before anything
+#   that would create a directory, lock or tmp file.
+_global_config_refuse_in_container() {
+  _global_config_in_container || return 1
+  _global_config_warn "global config files are read-only inside a container" "$1"
 }
 
 # _global_config_apply <file> <namespace> <key> <json_value>
@@ -290,7 +314,8 @@ _global_config_write_default() {
 #   <file>.lock and written atomically (.tmp + mv); a malformed file is
 #   never overwritten, and a malformed harness file also refuses a
 #   default-targeted write. A value equal to what the target holds
-#   writes nothing.
+#   writes nothing. Inside a container every target is refused and
+#   nothing is created.
 #
 #   Reports on stderr only (stdout stays empty): the file written, that
 #   nothing changed, or why the write was skipped or refused. Skips and
@@ -316,6 +341,8 @@ global_config_write() {
     echo "Error: '${json_value}' is not a JSON value — '${namespace}.${key}' was not written." >&2
     return 1
   fi
+
+  _global_config_refuse_in_container "${namespace}.${key}" && return 0
 
   case "$target" in
     --shared) _global_config_write_shared "$namespace" "$key" "$json_value" ;;
@@ -352,11 +379,13 @@ global_config_get_version() {
 #   write. Degrades silently (warns on stderr, writes nothing, still
 #   exits 0) if the file's location can't be resolved, its directory
 #   can't be created or written to, or the file is malformed (never
-#   overwritten). <repo_path> is accepted but unused/ignored, see this
-#   file's header.
+#   overwritten). Inside a container it is refused and nothing is
+#   created. <repo_path> is accepted but unused/ignored, see this file's
+#   header.
 global_config_set_version() {
   local version="$2"
   local file dir
+  _global_config_refuse_in_container "migrations.version" && return 0
   file="$(_global_config_file)"
   if [[ -z "$file" ]]; then
     echo "Warning: could not resolve a global config location (no \$HOME or \$CLAUDE_CONFIG_DIR) — 'migrations.version' was not written." >&2

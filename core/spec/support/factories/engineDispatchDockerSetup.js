@@ -179,7 +179,7 @@ export function expectRepoMountOnlyRun(calls, repoPath, after) {
 export const SPEC_GH_TOKEN = 'spec-gh-token-never-in-argv';
 
 /** The `-e` names `--needs=global-config,gitconfig,gh` adds on github.com. */
-export const GH_NEEDS_ENV_NAMES = ['CLAUDE_CONFIG_DIR', 'GIT_CONFIG_GLOBAL', 'GH_TOKEN'];
+export const GH_NEEDS_ENV_NAMES = ['CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME', 'GIT_CONFIG_GLOBAL', 'GH_TOKEN'];
 
 /**
  * Builds the host-side world a `--needs=global-config,gitconfig,gh`
@@ -216,7 +216,7 @@ export async function createGhNeedsWorld() {
  * `--needs=global-config,gitconfig,gh` on a github.com (or origin-less)
  * repo: `expectRunWith` with the world's global-config and gitconfig
  * `:ro` mounts (then `pathMounts`) and the `CLAUDE_CONFIG_DIR`,
- * `GIT_CONFIG_GLOBAL` and `GH_TOKEN` names; the token reaches the run's
+ * `ARCANUM_HOST_HOME`, `GIT_CONFIG_GLOBAL` and `GH_TOKEN` names; the token reaches the run's
  * env by name only and never appears in any logged argv.
  * @param {object[]} calls - the fake docker's logged calls.
  * @param {string} repoPath - the repo path the shim dispatched with.
@@ -469,7 +469,7 @@ export function remoteNeedsExtras(needs, origin, world) {
 
   if (needs.includes('global-config')) {
     mounts.push(`${world.configFile}:${world.configFile}:ro`);
-    envNames.push('CLAUDE_CONFIG_DIR');
+    envNames.push('CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME');
   }
   if (needs.includes('gitconfig')) {
     mounts.push(`${world.gitconfig}:${world.gitconfig}:ro`);

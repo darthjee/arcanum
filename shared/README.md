@@ -5,7 +5,8 @@ Arcanum's config surface: `ConfigChain`, `RepoConfig`, `RepoConfigWriter`,
 `GlobalConfigWriter` (targeted writes to the two global config files),
 `ConfigError`, `AgentEmail`, `KeyRegistry` (with `keys.json`), `globalFiles`
 (where the harness and shared global config files live), `Lock`,
-`LockTimeoutError` and `RepoPath`.
+`LockTimeoutError` and `RepoPath`. Inside a container the global files are
+read-only: `GlobalConfigWriter` refuses every write.
 
 The design lives in [Shared Lib](../docs/agents/architecture/shared-lib.md).
 
