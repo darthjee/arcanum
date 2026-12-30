@@ -263,9 +263,28 @@ class RepoConfigWriter {
    * @returns {Promise<void>} resolves once written and unlocked.
    */
   async _locked(file, mutate, { timeoutMs } = {}) {
-    const lockFile = `${file}.lock`;
-
     await this._fs.mkdir(path.dirname(file), { recursive: true });
+
+    await this._withLock(file, async () => {
+      const config = await mutate();
+
+      if (config !== null) {
+        await this._writeAtomic(file, config);
+      }
+    }, { timeoutMs });
+  }
+
+  /**
+   * Holds `<file>.lock` while `action` runs, releasing it whenever it was
+   * acquired.
+   * @param {string} file - the config file's path.
+   * @param {function(): Promise<*>} action - what to run under the lock.
+   * @param {object} [opts] - locking options.
+   * @param {number} [opts.timeoutMs] - forwarded to `Lock.acquire`.
+   * @returns {Promise<*>} what `action` resolves to.
+   */
+  async _withLock(file, action, { timeoutMs } = {}) {
+    const lockFile = `${file}.lock`;
 
     if (timeoutMs === undefined) {
       await this._lock.acquire(lockFile);
@@ -274,17 +293,23 @@ class RepoConfigWriter {
     }
 
     try {
-      const config = await mutate();
-
-      if (config !== null) {
-        const tmp = `${file}.tmp`;
-
-        await this._fs.writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`);
-        await this._fs.rename(tmp, file);
-      }
+      return await action();
     } finally {
       await this._lock.release(lockFile);
     }
+  }
+
+  /**
+   * Writes `config` to `file` through `<file>.tmp` and a rename.
+   * @param {string} file - the config file's path.
+   * @param {object} config - the object to serialize.
+   * @returns {Promise<void>} resolves once renamed into place.
+   */
+  async _writeAtomic(file, config) {
+    const tmp = `${file}.tmp`;
+
+    await this._fs.writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`);
+    await this._fs.rename(tmp, file);
   }
 
   /**

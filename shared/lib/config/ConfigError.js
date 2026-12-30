@@ -5,7 +5,8 @@
  * `Error` and keeps the original messages, so the dispatcher's
  * bare-`Error` path (`arcanum: <message>`, exit 1) is unchanged.
  *
- * Codes: `NOT_AN_OBJECT`, `INVALID_JSON`, `UNREGISTERED_KEY`.
+ * Codes: `NOT_AN_OBJECT`, `INVALID_JSON`, `UNREGISTERED_KEY`, and from
+ * `GlobalConfigWriter` also `MALFORMED` and `UNWRITABLE`.
  * Native fs errors are never wrapped (they already carry `error.code`).
  */
 class ConfigError extends Error {
