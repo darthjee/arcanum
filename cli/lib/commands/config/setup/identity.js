@@ -5,6 +5,7 @@
 
 import AgentEmail from '../../../../../shared/lib/config/AgentEmail.js';
 import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
+import { chainEnv } from '../../../tierFiles.js';
 import { agentKey, repoAgents } from '../shortcuts/agentsEmail.js';
 import { askSetting, confirm } from './setting.js';
 
@@ -49,8 +50,7 @@ export async function askAgents(session, item) {
     return;
   }
 
-  const { account } = session.targets;
-  const env = account.dir === null ? {} : { CLAUDE_CONFIG_DIR: account.dir };
+  const env = chainEnv(session.targets.account, session.context.env);
   const agentEmail = new AgentEmail({ configChain: new ConfigChain({ env }) });
 
   for (const agent of agents) {

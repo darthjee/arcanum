@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { harnessFile, sharedFile } from './globalFiles.js';
 import KeyRegistry, { assertRegisteredConfigKey } from './KeyRegistry.js';
 
 const TIER_NAMES = ['local', 'repo', 'global'];
@@ -10,7 +11,11 @@ const TIER_NAMES = ['local', 'repo', 'global'];
  * three arcanum config tiers, in precedence order — local state
  * (`.claude/state/arcanum-config.json`), repo config
  * (`.claude/configuration/arcanum-repo-config.json`), then global
- * config (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json`).
+ * config. The `global` tier is two files (located by `globalFiles.js`):
+ * the harness one (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json`),
+ * then the shared one (`$HOME/.arcanum/config.json`). Resolution is key
+ * by key: values are never merged across files, and reading never
+ * creates a file or a directory.
  * Which tiers a key is read from comes from its `keys.json` entry's
  * `tiers` (through `KeyRegistry#allowsTier`): a tier the entry does not
  * list is skipped on read and flagged `allowed: false` by `#readTiers`.
@@ -27,6 +32,7 @@ class ConfigChain {
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {object} [deps.env] - the environment to resolve
    *   `CLAUDE_CONFIG_DIR`/`HOME` from (defaults to `process.env`).
+   *   Without `HOME` the shared global file is unresolved and skipped.
    * @param {import('../../context/RepoContext.js').default} [deps.repoContext] -
    *   the target repo's context, whose `repoPath` `#read` falls back to
    *   when its own `repoPath` argument is omitted. Optional, core-only —
@@ -53,7 +59,8 @@ class ConfigChain {
    * and the first one that resolves there wins; only once every key
    * has been tried and found absent/null in the current tier does the
    * chain advance to the next tier — a tier is always fully resolved
-   * before the next one is consulted. Each key may itself be a
+   * before the next one is consulted. In the `global` tier every key is
+   * tried in the harness file before the shared one. Each key may itself be a
    * dot-separated nested path (e.g. `"agents.architect"`), resolved as
    * a nested lookup under `namespace`. A JSON `null` value at any
    * tier/key is treated the same as absent and falls through; an
@@ -93,10 +100,11 @@ class ConfigChain {
    * @param {string} namespace - the top-level config namespace.
    * @param {...string} keys - one or more keys (each possibly a
    *   dot-separated nested path) to try, in order, within each tier.
-   * @returns {Promise<({value: unknown, tier: string, file: string, key: string}|undefined)>}
+   * @returns {Promise<({value: unknown, tier: string, origin?: string, file: string, key: string}|undefined)>}
    *   the raw resolved `value`, its `tier` (`local`/`repo`/`global`),
-   *   the tier's absolute `file` path and the winning `key` as passed;
-   *   `undefined` when every key in every tier is absent/null.
+   *   the absolute `file` path it came from and the winning `key` as
+   *   passed; a `global` result also has `origin` (`harness` or
+   *   `shared`). `undefined` when every key in every tier is absent/null.
    * @throws {Error} when `ARCANUM_STRICT_CONFIG_KEYS=1` (specs only) and
    *   some `<namespace>.<key>` matches no `keys.json` entry.
    */
@@ -111,22 +119,19 @@ class ConfigChain {
     for (const [index, tier] of TIER_NAMES.entries()) {
       const tierKeys = keys.filter((key) => this._allowsTier(namespace, key, tier) !== false);
 
-      if (!files[index] || tierKeys.length === 0) {
+      if (tierKeys.length === 0) {
         continue;
       }
 
-      const file = path.resolve(files[index]);
-      const config = await this._readJson(file);
+      for (const source of this._tierSources(tier, files[index])) {
+        const config = source.file ? await this._readJson(source.file) : null;
+        const key = tierKeys.find((candidate) => this._tierValue(config, namespace, candidate).set);
 
-      if (!config) {
-        continue;
-      }
+        if (key !== undefined) {
+          const { value } = this._tierValue(config, namespace, key);
+          const origin = source.origin ? { origin: source.origin } : {};
 
-      for (const key of tierKeys) {
-        const { set, value } = this._tierValue(config, namespace, key);
-
-        if (set) {
-          return { value, tier, file, key };
+          return { value, tier, ...origin, file: source.file, key };
         }
       }
     }
@@ -146,17 +151,27 @@ class ConfigChain {
    * (`set`/`value` as usual) but flagged `allowed: false`; an allowed
    * tier is flagged `allowed: true`. A key with no registry entry gets
    * no `allowed` field at all.
+   *
+   * The `global` entry covers both global files: `file`, `set`, `value`
+   * and `origin` describe the effective one (the harness file when it
+   * sets the key, otherwise the shared one), and `sources` reports each
+   * file, harness first. When neither sets the key, `file` is the
+   * harness file, or the shared one when the harness location is
+   * unresolved, and there is no `origin`.
    * @param {string} [repoPath] - the target repo's local checkout path.
    *   Falls back to the constructor-injected `repoContext`'s `repoPath`
    *   when omitted, like `#read`.
    * @param {string} namespace - the top-level config namespace.
    * @param {string} key - the key (possibly a dot-separated nested path)
    *   to resolve under `namespace`.
-   * @returns {Promise<Array<{tier: string, file: (string|null), set: boolean, value?: unknown, allowed?: boolean}>>}
-   *   one entry per tier, in precedence order. `file` is the tier's
-   *   absolute path (`null` for an unresolvable global path); `value`
-   *   is only present when `set` is `true`; `allowed` is only present
-   *   when the key matches a registry entry.
+   * @returns {Promise<Array<{tier: string, file: (string|null), set: boolean, value?: unknown,
+   *   origin?: string, sources?: Array<{origin: string, file: (string|null), set: boolean, value?: unknown}>,
+   *   allowed?: boolean}>>} one entry per tier, in precedence order.
+   *   `file` is the tier's absolute path (`null` for an unresolvable
+   *   global path); `value` is only present when `set` is `true`;
+   *   `origin` (only when set) and `sources` only appear on the
+   *   `global` entry; `allowed` is only present when the key matches a
+   *   registry entry.
    */
   async readTiers(repoPath, namespace, key) {
     const resolvedRepoPath = repoPath ?? this._repoContext?.repoPath;
@@ -164,10 +179,16 @@ class ConfigChain {
     const tiers = [];
 
     for (const [index, tier] of TIER_NAMES.entries()) {
-      const file = files[index] ? path.resolve(files[index]) : null;
-      const config = file ? await this._readJson(file) : null;
-      const { set, value } = this._tierValue(config, namespace, key);
-      const entry = set ? { tier, file, set, value } : { tier, file, set };
+      const sources = [];
+
+      for (const source of this._tierSources(tier, files[index])) {
+        const config = source.file ? await this._readJson(source.file) : null;
+        const { set, value } = this._tierValue(config, namespace, key);
+
+        sources.push(set ? { ...source, set, value } : { ...source, set });
+      }
+
+      const entry = tier === 'global' ? this._globalEntry(sources) : { tier, ...sources[0] };
       const allowed = this._allowsTier(namespace, key, tier);
 
       tiers.push(typeof allowed === 'boolean' ? { ...entry, allowed } : entry);
@@ -181,7 +202,8 @@ class ConfigChain {
    * `<repo>/.claude/state/arcanum-config.json`, repo →
    * `<repo>/.claude/configuration/arcanum-repo-config.json`, global →
    * `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json`. The same
-   * mapping `#read` resolves through, exposed for writers.
+   * mapping `#read` resolves through, exposed for writers. For `global`
+   * this is the harness file only, never the shared one.
    * @param {string} [repoPath] - the target repo's local checkout path.
    *   Falls back to the constructor-injected `repoContext`'s `repoPath`
    *   when omitted, like `#read`.
@@ -210,6 +232,40 @@ class ConfigChain {
     }
 
     return path.resolve(this._tierFiles(resolvedRepoPath)[index]);
+  }
+
+  /**
+   * @param {string} tier - `local`, `repo` or `global`.
+   * @param {(string|null)} tierFile - the tier's path as `#_tierFiles`
+   *   gives it (the harness file for `global`).
+   * @returns {Array<{origin?: string, file: (string|null)}>} the files
+   *   the tier is read from, in precedence order, as absolute paths:
+   *   one, or the harness and shared files for `global`.
+   */
+  _tierSources(tier, tierFile) {
+    const resolve = (file) => (file ? path.resolve(file) : null);
+
+    if (tier !== 'global') {
+      return [{ file: resolve(tierFile) }];
+    }
+
+    return [
+      { origin: 'harness', file: resolve(tierFile) },
+      { origin: 'shared', file: resolve(sharedFile(this._env)) }
+    ];
+  }
+
+  /**
+   * @param {Array<{origin: string, file: (string|null), set: boolean, value?: unknown}>} sources -
+   *   what each global file holds, harness first.
+   * @returns {object} the `global` entry of `#readTiers`.
+   */
+  _globalEntry(sources) {
+    const winner = sources.find(({ set }) => set);
+    const { origin, file, set, value } = winner ?? sources.find((source) => source.file) ?? sources[0];
+    const effective = winner ? { file, set, value, origin } : { file, set };
+
+    return { tier: 'global', ...effective, sources };
   }
 
   /**
@@ -253,7 +309,8 @@ class ConfigChain {
   /**
    * @param {string} repoPath - the target repo's local checkout path.
    * @returns {string[]} the three tier files' paths, in precedence
-   *   order (the global tier's path may be `null` when unresolvable).
+   *   order; the global one is the harness file (`null` when
+   *   unresolvable), `#_tierSources` adds the shared one.
    */
   _tierFiles(repoPath) {
     return [
@@ -264,13 +321,11 @@ class ConfigChain {
   }
 
   /**
-   * @returns {string|null} the resolved global config file's path, or
+   * @returns {string|null} the harness global config file's path, or
    *   `null` when neither `CLAUDE_CONFIG_DIR` nor `HOME` is set.
    */
   _globalConfigFile() {
-    const dir = this._env.CLAUDE_CONFIG_DIR || (this._env.HOME ? path.join(this._env.HOME, '.claude') : null);
-
-    return dir ? path.join(dir, 'arcanum-config.json') : null;
+    return harnessFile(this._env);
   }
 
   /**
@@ -278,13 +333,13 @@ class ConfigChain {
    * `section`, mirroring `repo_config_read`/`global_config_read`'s
    * `getpath`/direct-indexing split.
    * @param {*} section - the namespace's section value (may be
-   *   `undefined`/`null`/non-object).
+   *   `undefined`/`null`/non-object; an array counts as non-object).
    * @param {string} key - the key to resolve.
    * @returns {*} the resolved value, or `undefined` when `section`
    *   isn't a usable object or the path doesn't resolve.
    */
   _resolveKey(section, key) {
-    if (section === null || section === undefined || typeof section !== 'object') {
+    if (!this._isObject(section)) {
       return undefined;
     }
 
@@ -295,7 +350,7 @@ class ConfigChain {
     let current = section;
 
     for (const part of key.split('.')) {
-      if (current === null || current === undefined || typeof current !== 'object') {
+      if (!this._isObject(current)) {
         return undefined;
       }
 
@@ -303,6 +358,15 @@ class ConfigChain {
     }
 
     return current;
+  }
+
+  /**
+   * @param {*} value - any parsed JSON value.
+   * @returns {boolean} whether it is a JSON object (not `null`, not an
+   *   array).
+   */
+  _isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
   /**

@@ -1,4 +1,4 @@
-import { realpath, writeFile } from 'node:fs/promises';
+import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   dockerUnavailableWarning, fixedRunFlags, runCalls, splitRunArgv
@@ -75,9 +75,31 @@ describe('arcanum-check-config native-only routing (via the real check_config.sh
           key: 'git.authors',
           local: { file: path.join(repoPath, '.claude', 'state', 'arcanum-config.json'), set: false },
           repo: { file: path.join(repoPath, '.claude', 'configuration', 'arcanum-repo-config.json'), set: false },
-          global: { file: path.join(configDir, 'arcanum-config.json'), set: true, value: ['global@example.com'] },
-          final: { value: ['global@example.com'], source: 'global' }
+          global: {
+            file: path.join(configDir, 'arcanum-config.json'),
+            set: true,
+            value: ['global@example.com'],
+            sources: {
+              harness: {
+                file: path.join(configDir, 'arcanum-config.json'), set: true, value: ['global@example.com']
+              },
+              shared: { file: path.join(homeDir, '.arcanum', 'config.json'), set: false }
+            }
+          },
+          final: { value: ['global@example.com'], source: 'global', origin: 'harness' }
         }, null, 2)}\n`);
+      });
+
+      it('falls back to the shared file under the forwarded HOME', async () => {
+        const sharedConfigFile = path.join(homeDir, '.arcanum', 'config.json');
+
+        await mkdir(path.dirname(sharedConfigFile), { recursive: true });
+        await writeFile(sharedConfigFile, JSON.stringify({ git: { email: 'shared@example.com' } }));
+
+        const output = JSON.parse((await runShim(repoPath, 'git.email')).stdout);
+
+        expect(output.global.file).toEqual(sharedConfigFile);
+        expect(output.final).toEqual({ value: 'shared@example.com', source: 'global', origin: 'shared' });
       });
 
       it('reports engine.mode from the local tier when seeded there', async () => {
@@ -127,7 +149,14 @@ describe('arcanum-check-config native-only routing (via the real check_config.sh
       const runs = runCalls(await fakeDocker.readCalls());
 
       expect(native.code).toEqual(0);
-      expect(docker).toEqual({ stdout: native.stdout, stderr: '', code: native.code });
+      // Until #1123 mounts it, the container looks for the shared file
+      // under its own synthetic HOME.
+      const stdout = native.stdout.replace(
+        path.join(homeDir, '.arcanum', 'config.json'),
+        path.join(fakeDocker.binDir, 'home', '.arcanum', 'config.json')
+      );
+
+      expect(docker).toEqual({ stdout, stderr: '', code: native.code });
       expect(runs.length).toEqual(1);
 
       const run = splitRunArgv(runs[0].argv);

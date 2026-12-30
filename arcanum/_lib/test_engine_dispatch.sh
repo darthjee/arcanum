@@ -57,8 +57,12 @@ jq -n --arg key "$FIXTURE_KEY" '{"auto-fix-all": {($key): true}}' \
   > "${REPO_DIR}/.claude/configuration/arcanum-repo-config.json"
 
 # Isolate the global config tier too, so a real developer machine's own
-# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json (which may set
-# engine.mode) can never leak into this test's assertions.
+# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json or
+# ~/.arcanum/config.json (which may set engine.mode) can never leak into
+# this test's assertions.
+HOME="${TMP_DIR}/home"
+export HOME
+mkdir -p "$HOME"
 CLAUDE_CONFIG_DIR="${TMP_DIR}/global-config"
 export CLAUDE_CONFIG_DIR
 mkdir -p "$CLAUDE_CONFIG_DIR"

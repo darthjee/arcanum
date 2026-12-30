@@ -3,7 +3,8 @@ import path from 'node:path';
 import ConfigChain from '../../../shared/lib/config/ConfigChain.js';
 import { FileError } from '../../lib/exitCodes.js';
 import {
-  isMalformed, lookupKey, malformedReason, readTier, readTierForWrite, readTierTolerant, tierFile
+  chainEnv, isMalformed, lookupKey, lookupTier, malformedReason, readGlobalSources, readTier, readTierForWrite,
+  readTierTolerant, tierFile, tierSources
 } from '../../lib/tierFiles.js';
 import { removeDir, tmpDir } from '../support/fixtures.js';
 
@@ -34,6 +35,83 @@ describe('tierFiles', () => {
       expect(tierFile('global', targets)).toBeNull();
       expect(tierFile('repo', targets)).toBeNull();
       expect(tierFile('local', targets)).toBeNull();
+    });
+  });
+
+  describe('readGlobalSources', () => {
+    const harness = { file: '/acct/arcanum-config.json', read: { data: {} } };
+    const warn = () => {};
+
+    it('adds the shared file, a relative HOME resolved against cwd', async () => {
+      await mkdir(path.join(tmp, 'home', '.arcanum'), { recursive: true });
+      await writeFile(path.join(tmp, 'home', '.arcanum', 'config.json'), '{"a":1}');
+
+      const [first, second] = await readGlobalSources(harness, { env: { HOME: 'home' }, cwd: tmp, warn });
+
+      expect(first).toEqual({ origin: 'harness', ...harness });
+      expect(second).toEqual({
+        origin: 'shared',
+        file: path.join(tmp, 'home', '.arcanum', 'config.json'),
+        read: { state: 'ok', data: { a: 1 }, error: null }
+      });
+    });
+
+    it('leaves the shared file unresolved without HOME', async () => {
+      const [, shared] = await readGlobalSources(harness, { env: { HOME: '' }, cwd: tmp, warn });
+
+      expect(shared).toEqual({ origin: 'shared', file: null, read: { state: 'missing', data: {}, error: null } });
+    });
+  });
+
+  describe('tierSources and lookupTier', () => {
+    const source = (origin, file, data) => ({ origin, file, read: { data } });
+    const global = (harness, shared, files = ['/h', '/s']) => ({
+      file: files[0],
+      read: { data: harness },
+      sources: [source('harness', files[0], harness), source('shared', files[1], shared)]
+    });
+
+    it('reads a single-file tier from its file alone, without origin or sources', () => {
+      const entry = { file: '/r', read: { data: { a: 1 } } };
+
+      expect(tierSources(entry)).toEqual([entry]);
+      expect(lookupTier(entry, 'a')).toEqual({ set: true, value: 1, file: '/r' });
+    });
+
+    it('lets the harness file win', () => {
+      expect(lookupTier(global({ a: 1 }, { a: 2 }), 'a')).toEqual({
+        set: true,
+        value: 1,
+        file: '/h',
+        origin: 'harness',
+        sources: { harness: { set: true, value: 1, file: '/h' }, shared: { set: true, value: 2, file: '/s' } }
+      });
+    });
+
+    ['', false, 0, []].forEach((value) => {
+      it(`counts ${JSON.stringify(value)} as defined`, () => {
+        expect(lookupTier(global({ a: value }, { a: 'x' }), 'a').origin).toBe('harness');
+      });
+    });
+
+    it('falls back to the shared file past null, never merging', () => {
+      const found = lookupTier(global({ a: null, o: { x: 1 } }, { a: 2, o: { y: 2 } }), 'a');
+
+      expect([found.value, found.origin, found.file]).toEqual([2, 'shared', '/s']);
+      expect(lookupTier(global({ o: { x: 1 } }, { o: { y: 2 } }), 'o').value).toEqual({ x: 1 });
+    });
+
+    it('names the harness file when unset, or the shared one without a harness location', () => {
+      expect(lookupTier(global({}, {}), 'a').file).toBe('/h');
+      expect(lookupTier(global({}, {}, [null, '/s']), 'a').file).toBe('/s');
+      expect('origin' in lookupTier(global({}, {}), 'a')).toBeFalse();
+    });
+  });
+
+  describe('chainEnv', () => {
+    it('carries the account directory and HOME only', () => {
+      expect(chainEnv({ dir: '/acct' }, { HOME: '/home/x', OTHER: '1' })).toEqual({ CLAUDE_CONFIG_DIR: '/acct', HOME: '/home/x' });
+      expect(chainEnv({ dir: null }, {})).toEqual({});
     });
   });
 

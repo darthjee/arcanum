@@ -2,7 +2,8 @@
 
 Code consumed by both [`core/`](../core) and [`cli/`](../cli). Its first content is
 Arcanum's config surface: `ConfigChain`, `RepoConfig`, `RepoConfigWriter`,
-`ConfigError`, `AgentEmail`, `KeyRegistry` (with `keys.json`), `Lock`,
+`ConfigError`, `AgentEmail`, `KeyRegistry` (with `keys.json`), `globalFiles`
+(where the harness and shared global config files live), `Lock`,
 `LockTimeoutError` and `RepoPath`.
 
 The design lives in [Shared Lib](../docs/agents/architecture/shared-lib.md).
@@ -13,7 +14,7 @@ The design lives in [Shared Lib](../docs/agents/architecture/shared-lib.md).
 shared/
   lib/
     config/   ConfigChain.js, RepoConfig.js, RepoConfigWriter.js, ConfigError.js,
-              AgentEmail.js, KeyRegistry.js, keys.json
+              AgentEmail.js, KeyRegistry.js, keys.json, globalFiles.js
     file/     Lock.js, LockTimeoutError.js, RepoPath.js
   spec/
     config/   <Name>_spec.js, mirroring lib/config/ 1:1

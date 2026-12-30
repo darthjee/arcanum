@@ -1,6 +1,6 @@
 import { EXIT_ERROR, EXIT_OK } from '../../exitCodes.js';
 import { formatValue } from '../../output.js';
-import { lookupKey } from '../../tierFiles.js';
+import { lookupTier } from '../../tierFiles.js';
 import { displayFile, readTiers, registryDefault } from './shared.js';
 
 /** `config get`'s own flags, beyond the global ones. */
@@ -19,7 +19,9 @@ export const acceptsTier = true;
  * every tier's value, shadowed ones included. Tiers the key registry
  * does not allow for the key are skipped when resolving, and marked
  * `ignored: tier not allowed` when shown. Reads take no lock. An
- * unset key exits `1`.
+ * unset key exits `1`. The global tier's value is the effective one:
+ * the harness file's, else the shared file's; a set value's JSON names
+ * its `file` and, for the global tier, its `origin`.
  * @param {object} context - the subcommand context.
  * @param {string[]} context.args - `[key]`.
  * @param {(string|undefined)} context.tier - the tier flag, if any.
@@ -32,10 +34,10 @@ export async function run(context) {
   const { args: [key], tier, values, output, registry } = context;
   const { targets, tiers } = await readTiers(context, { allTiers: Boolean(values['all-tiers']) });
   const fallback = registryDefault(registry.lookup(key));
-  const found = tiers.map(({ tier: name, file, read }) => withAllowed(registry, key, { tier: name, file, ...lookupKey(read.data, key) }));
+  const found = tiers.map((entry) => withAllowed(registry, key, { tier: entry.tier, ...lookupTier(entry, key) }));
   const winner = tier === undefined ? found.find((entry) => entry.set && entry.allowed !== false) : found.find((entry) => entry.set);
   const resolved = winner
-    ? { set: true, value: winner.value, source: winner.tier, default: fallback }
+    ? { set: true, value: winner.value, source: winner.tier, file: winner.file, ...originField(winner), default: fallback }
     : { set: false, value: null, source: null, default: fallback };
 
   if (values['all-tiers']) {
@@ -88,7 +90,22 @@ function allowedField(entry) {
  * @returns {object} the `--all-tiers` JSON for one tier.
  */
 function tierJson(entry) {
-  return { set: entry.set, value: entry.value, file: entry.file, ...allowedField(entry) };
+  return {
+    set: entry.set,
+    value: entry.value,
+    file: entry.file,
+    ...originField(entry),
+    ...(entry.sources ? { sources: entry.sources } : {}),
+    ...allowedField(entry)
+  };
+}
+
+/**
+ * @param {object} entry - a tier lookup.
+ * @returns {object} `{ origin }` for a set global value, else `{}`.
+ */
+function originField(entry) {
+  return entry.origin ? { origin: entry.origin } : {};
 }
 
 /**

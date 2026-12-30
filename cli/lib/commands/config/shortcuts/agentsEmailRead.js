@@ -11,7 +11,7 @@ import path from 'node:path';
 import AgentEmail from '../../../../../shared/lib/config/AgentEmail.js';
 import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
 import { formatValue } from '../../../output.js';
-import { lookupKey } from '../../../tierFiles.js';
+import { chainEnv, lookupKey, tierSources } from '../../../tierFiles.js';
 import { readTiers } from '../shared.js';
 import { memoizeTargets } from './common.js';
 
@@ -73,7 +73,7 @@ export function agentKey(agent) {
 export async function readEmailTiers(context) {
   const resolveTargets = memoizeTargets(context.resolveTargets);
   const { targets, tiers } = await readTiers({ ...context, resolveTargets, tier: undefined }, { allTiers: true });
-  const env = targets.account.dir === null ? {} : { CLAUDE_CONFIG_DIR: targets.account.dir };
+  const env = chainEnv(targets.account, context.env);
   const configChain = targets.repo.root === null ? new GlobalOnlyConfigChain({ env }) : new ConfigChain({ env });
 
   return {
@@ -130,7 +130,7 @@ export async function repoAgents(root) {
 export function configuredAgents(tiers) {
   const agents = new Set();
 
-  for (const { read } of tiers) {
+  for (const { read } of tiers.flatMap(tierSources)) {
     const section = lookupKey(read.data, 'git.agents');
 
     if (section.set && typeof section.value === 'object' && !Array.isArray(section.value)) {

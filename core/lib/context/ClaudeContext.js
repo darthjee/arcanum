@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { harnessDir } from '../../../shared/lib/config/globalFiles.js';
 import DispatchFailure from '../utils/errors/DispatchFailure.js';
 import { INSTALL_ROOT } from '../utils/file/InstallRoot.js';
 
@@ -74,19 +75,22 @@ class ClaudeContext {
   }
 
   /**
-   * @returns {string} the Claude config dir — `CLAUDE_CONFIG_DIR` when
-   *   set, else `$HOME/.claude`.
+   * @returns {(string|null)} the Claude config dir, as `harnessDir`
+   *   resolves it — `CLAUDE_CONFIG_DIR` when set, else `$HOME/.claude`,
+   *   or `null` when both are unset or empty.
    */
   configDir() {
-    return this._env.CLAUDE_CONFIG_DIR || path.join(this._env.HOME, '.claude');
+    return harnessDir(this._env);
   }
 
   /**
-   * @returns {string} the global settings path — `settings.json` under
-   *   `this.configDir()`.
+   * @returns {(string|null)} the global settings path — `settings.json`
+   *   under `this.configDir()`, or `null` when that is unresolved.
    */
   globalSettingsPath() {
-    return path.join(this.configDir(), 'settings.json');
+    const dir = this.configDir();
+
+    return dir ? path.join(dir, 'settings.json') : null;
   }
 
   /**

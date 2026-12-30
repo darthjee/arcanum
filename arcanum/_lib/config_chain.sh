@@ -29,7 +29,8 @@ _CONFIG_CHAIN_REPO_FILE=".claude/configuration/arcanum-repo-config.json"
 #   value found:
 #     1. Local state   (.claude/state/arcanum-config.json)
 #     2. Repo config    (.claude/configuration/arcanum-repo-config.json)
-#     3. Global config   (see global_config.sh)
+#     3. Global config   (see global_config.sh): the harness file,
+#        then the shared file
 #   Within each tier, the given keys are tried in order and the first
 #   one that resolves there wins; only once every key has been tried
 #   and found absent/null in the current tier does the chain advance to
@@ -37,7 +38,9 @@ _CONFIG_CHAIN_REPO_FILE=".claude/configuration/arcanum-repo-config.json"
 #   the next one is ever consulted — e.g. a generic key set at a
 #   higher-precedence tier still beats a more specific key set at a
 #   lower-precedence tier. A single key is the degenerate case of this
-#   loop, so existing single-key callers are unaffected.
+#   loop, so existing single-key callers are unaffected. The same rule
+#   holds between the two global files: every key is tried in the
+#   harness file before any is tried in the shared one.
 #
 #   Each <key> may itself be a dot-separated nested path (see
 #   repo_config_read/global_config_read). A JSON `null` value at any
@@ -66,7 +69,7 @@ config_chain_read() {
   local repo_path="$1" namespace="$2"
   shift 2
   local keys=("$@")
-  local value key
+  local value key file
 
   for key in "${keys[@]}"; do
     [[ "$(key_registry_allows_tier "${namespace}.${key}" local)" == "false" ]] && continue
@@ -80,10 +83,12 @@ config_chain_read() {
     [[ -n "$value" && "$value" != "null" ]] && { echo "$value"; return 0; }
   done
 
-  for key in "${keys[@]}"; do
-    [[ "$(key_registry_allows_tier "${namespace}.${key}" global)" == "false" ]] && continue
-    value=$(global_config_read "$repo_path" "$namespace" "$key")
-    [[ -n "$value" && "$value" != "null" ]] && { echo "$value"; return 0; }
+  for file in "$(_global_config_file)" "$(_global_config_shared_file)"; do
+    for key in "${keys[@]}"; do
+      [[ "$(key_registry_allows_tier "${namespace}.${key}" global)" == "false" ]] && continue
+      value=$(_global_config_read_file "$file" "$namespace" "$key")
+      [[ -n "$value" && "$value" != "null" ]] && { echo "$value"; return 0; }
+    done
   done
 
   return 0
@@ -95,7 +100,8 @@ config_chain_read() {
 #   reader's presence-checked semantics (an explicit `null` prints
 #   `null`; nothing falls through to another tier and the registry's
 #   tier filter is not applied). Prints nothing for an absent key or an
-#   unknown <tier>. Always exits 0.
+#   unknown <tier>. The global tier gives the effective value of its
+#   two files (see global_config_read). Always exits 0.
 config_tier_read() {
   local repo_path="$1" tier="$2" namespace="$3" key="$4"
 

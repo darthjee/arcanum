@@ -4,7 +4,7 @@
 import path from 'node:path';
 import { TargetUnavailableError } from '../../exitCodes.js';
 import { readWarning, tierSkew } from '../../skew.js';
-import { TIERS, readTierTolerant, tierFile } from '../../tierFiles.js';
+import { TIERS, readGlobalSources, readTierTolerant, tierFile } from '../../tierFiles.js';
 
 /**
  * @param {{path: string}} repo - the resolved repo target.
@@ -38,23 +38,29 @@ export function checkAccountForRead(account, warn) {
  * given tier, or every tier that has a target (local → repo → global).
  * With no tier and no repo, only the global tier is read, with a note.
  * Malformed files warn and read as empty; a tier ahead of the CLI, or
- * behind it with migrations pending, warns too.
+ * behind it with migrations pending, warns too. The global tier's `file`
+ * and `read` are the harness file's; unless `effective` is off, its
+ * `sources` add the shared file (see `lookupTier`).
  * @param {object} context - the subcommand context.
  * @param {(string|undefined)} context.tier - the tier flag, if any.
  * @param {() => Promise<object>} context.resolveTargets - resolves the account and repo.
  * @param {(message: string) => void} context.warn - prints a stderr warning.
  * @param {string} context.version - the CLI's version.
  * @param {object} context.migrationVersions - the per-scope migration versions.
+ * @param {object} context.env - the environment.
+ * @param {string} context.cwd - the working directory.
  * @param {object} [options] - read options.
  * @param {boolean} [options.allTiers] - report every tier, a tier with
  *   no target included (with `file: null`).
- * @returns {Promise<{targets: object, tiers: Array<{tier: string, file: (string|null), read: object}>}>}
+ * @param {boolean} [options.effective] - read the shared global file too
+ *   (default); off for the commands that report the harness file alone.
+ * @returns {Promise<{targets: object, tiers: Array<{tier: string, file: (string|null), read: object, sources?: object[]}>}>}
  *   the resolved targets and the tiers read, in resolution order.
  * @throws {TargetUnavailableError} for an explicit `--repo`/`--local`
  *   with no repo, or a Claude config dir that is not a directory.
  */
-export async function readTiers(context, { allTiers = false } = {}) {
-  const { tier, resolveTargets, warn, version, migrationVersions } = context;
+export async function readTiers(context, { allTiers = false, effective = true } = {}) {
+  const { tier, resolveTargets, warn, version, migrationVersions, env, cwd } = context;
   const targets = await resolveTargets();
   const { repo, account } = targets;
 
@@ -91,7 +97,11 @@ export async function readTiers(context, { allTiers = false } = {}) {
       }
     }
 
-    tiers.push({ tier: name, file, read });
+    const sources = name === 'global' && effective
+      ? { sources: await readGlobalSources({ file, read }, { env, cwd, warn }) }
+      : {};
+
+    tiers.push({ tier: name, file, read, ...sources });
   }
 
   return { targets, tiers };

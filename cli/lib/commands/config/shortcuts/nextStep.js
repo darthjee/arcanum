@@ -7,7 +7,7 @@
 import { checkKey } from '../../../args.js';
 import { EXIT_OK, UsageError } from '../../../exitCodes.js';
 import { formatValue } from '../../../output.js';
-import { lookupKey } from '../../../tierFiles.js';
+import { lookupKey, tierSources } from '../../../tierFiles.js';
 import { readTiers } from '../shared.js';
 import { checkShortcutFlags } from './common.js';
 import { runSingleValue } from './singleValue.js';
@@ -63,7 +63,9 @@ export async function listAuto(context) {
   const { tiers } = await readTiers({ ...context, tier });
   const resolved = new Map();
 
-  for (const { tier: source, read } of tiers) {
+  const sources = tiers.flatMap((entry) => tierSources(entry).map(({ read }) => ({ source: entry.tier, read })));
+
+  for (const { source, read } of sources) {
     const auto = lookupKey(read.data, PREFIX);
 
     if (!auto.set || typeof auto.value !== 'object' || Array.isArray(auto.value)) {

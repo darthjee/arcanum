@@ -22,7 +22,9 @@ import BooleanKeyConfig from './BooleanKeyConfig.js';
  * the write is skipped with a stderr warning, exactly like the shell's
  * `global_config_write`. A key registered in `keys.json` is read through `ConfigChain`,
  * so its entry's `tiers` decide which tier files are consulted (a JSON
- * `null` there falls through, like any chain read); an unregistered key
+ * `null` there falls through, like any chain read, and the global tier
+ * also falls back to the shared `~/.arcanum/config.json`, which is
+ * never written here); an unregistered key
  * is read straight from the repo file, as `repo_config_read` does.
  * Legacy per-skill files (e.g. `auto-fix-all.json`) are never read nor
  * used to seed a write. Writes are guarded by `<target file>.lock`, the
