@@ -237,8 +237,9 @@ _global_config_write_shared() {
 #   The harness file when it defines the key (a non-null value), else the
 #   shared file. Lock order: harness, then shared. The harness lock is
 #   held until the shared write ends, and skipped (never creating the
-#   directory) when the harness location is unresolved or not a writable
-#   directory.
+#   directory) only when the harness location is unresolved or its
+#   directory is missing (or not a directory). An existing directory that
+#   can't be written to can't be locked, so it refuses the write.
 _global_config_write_default() {
   local namespace="$1" key="$2" json_value="$3"
   local file dir="" harness_lock=""
@@ -246,7 +247,12 @@ _global_config_write_default() {
 
   if [[ -n "$file" ]]; then
     dir="$(dirname "$file")"
-    if [[ -d "$dir" && -w "$dir" ]]; then
+    if [[ -d "$dir" ]]; then
+      # _acquire_lock would retry forever here.
+      if [[ ! -w "$dir" || ! -x "$dir" ]]; then
+        _global_config_warn "could not create the global config directory for ${file}" "${namespace}.${key}"
+        return 0
+      fi
       harness_lock="${file}.lock"
       local LOCK_FILE="$harness_lock"
       _acquire_lock
@@ -256,11 +262,7 @@ _global_config_write_default() {
   if [[ -n "$file" ]] && ! _global_config_load "$file"; then
     _global_config_warn "${file} is malformed" "${namespace}.${key}"
   elif [[ -n "$file" ]] && _global_config_holds 'getpath($p) != null' "$namespace" "$key"; then
-    if [[ -n "$harness_lock" ]]; then
-      _global_config_apply "$file" "$namespace" "$key" "$json_value"
-    else
-      _global_config_warn "could not create the global config directory for ${file}" "${namespace}.${key}"
-    fi
+    _global_config_apply "$file" "$namespace" "$key" "$json_value"
   else
     _global_config_write_shared "$namespace" "$key" "$json_value"
   fi

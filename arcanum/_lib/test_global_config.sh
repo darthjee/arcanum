@@ -235,6 +235,24 @@ write_key email '"n"'
 assert_wrote email "$SHARED_FILE" "harness location is a file"
 rm "$CONFIG_DIR"
 
+# An existing but unwritable harness directory can't be locked: a default
+# write is refused, --shared is not. Root ignores the permissions.
+if [[ "$(id -u)" != 0 ]]; then
+  for defined in '{}' '{"git": {"email": "h"}}'; do
+    reset_files
+    echo "$defined" > "$HARNESS_FILE"
+    chmod 555 "$CONFIG_DIR"
+    write_key email '"u"'
+    assert_eq "Warning: could not create the global config directory for ${HARNESS_FILE} — 'git.email' was not written." "$ERR" "unwritable harness dir: ${defined}"
+    assert_eq "$defined" "$(cat "$HARNESS_FILE")" "unwritable harness kept"
+    [[ ! -e "$SHARED_DIR" ]] || fail "unwritable harness dir: shared written"
+    write_key email '"u"' --shared
+    assert_wrote email "$SHARED_FILE" "--shared with unwritable harness dir"
+    chmod 755 "$CONFIG_DIR"
+    no_locks "unwritable harness dir"
+  done
+fi
+
 # --- Writes: lock order ---
 
 reset_files
