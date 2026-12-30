@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import SpecHubMetadata from '../../utils/spec-hub/SpecHubMetadata.js';
 import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecRevision from '../../utils/spec-hub/SpecRevision.js';
@@ -13,6 +14,9 @@ const PLAN_FILE = 'plan.md';
 const SPEC_LINE_PATTERN = /^Spec: \[[^\]]*\]\(([^)\s]+)\)/m;
 
 const REVISION_LINE_PATTERN = /^Spec revision: `(sha256:[0-9a-f]{64})`/m;
+
+/** The prefix a hub's H1 may carry. */
+const TITLE_PREFIX_PATTERN = /^Spec: */;
 
 /**
  * Native-only `spec-drift` entrypoint: computes the content-hash revision of
@@ -54,9 +58,10 @@ class SpecDrift {
   }
 
   /**
-   * Print the current revision of a hub.
+   * Print the current revision of a hub and the `Spec:` line a plan must
+   * carry for it.
    * @param {string} hub - the repo-relative hub path.
-   * @returns {Promise<string>} `REVISION=<revision>`.
+   * @returns {Promise<string>} the `REVISION=` and `SPEC_LINE=` lines.
    * @throws {Error} when the hub is not ready.
    */
   async #stamp(hub) {
@@ -66,7 +71,31 @@ class SpecDrift {
       throw new Error(`the spec at ${hub} is not ready (${current.reason})`);
     }
 
-    return `REVISION=${current.revision}\n`;
+    const title = await this.#title(hub);
+
+    return `REVISION=${current.revision}\nSPEC_LINE=Spec: [${title}](${hub})\n`;
+  }
+
+  /**
+   * The link text of a ready hub's `Spec:` line: its first H1 without a
+   * leading `Spec: `, brackets or line breaks, else the topic slug.
+   * @param {string} hub - the repo-relative hub path.
+   * @returns {Promise<string>} the title.
+   */
+  async #title(hub) {
+    const content = await readFile(path.join(this._repoContext.repoPath, hub), 'utf8');
+    const title = (SpecHubMetadata.title(content) ?? '')
+      .replace(TITLE_PREFIX_PATTERN, '')
+      .replace(/[[\]\r\n]/g, '')
+      .trim();
+
+    if (title !== '') {
+      return title;
+    }
+
+    return path.posix.basename(hub) === 'specs.md'
+      ? path.posix.basename(path.posix.dirname(hub))
+      : path.posix.basename(hub, '.md');
   }
 
   /**

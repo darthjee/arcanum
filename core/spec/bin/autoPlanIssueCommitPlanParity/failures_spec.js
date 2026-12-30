@@ -95,6 +95,39 @@ describe(`${TITLE} plan_dir does not exist on disk (hard failure)`, () => {
   });
 });
 
+describe(`${TITLE} bad Spec: line after a good one (hard failure)`, () => {
+  const { runBoth, withRepoPair } = commitParitySetup({ shellScript: SHELL_SCRIPT, command: COMMAND });
+  const good = 'Spec: [Topic](docs/agents/specs/topic/specs.md)\n';
+  const bad = 'Spec: [Topic](../../specs/topic/specs.md)\n';
+
+  [
+    ['in another file of a split plan', { 'plan.md': good, 'node.md': bad }],
+    ['further down the same file', { 'plan.md': `${good}\n${bad}` }]
+  ].forEach(([title, files]) => {
+    it(`matches shell and stages nothing, ${title}`, async () => {
+      const seed = async (repoPath) => {
+        const planDir = await createPlanDir(repoPath);
+
+        await Promise.all(Object.entries(files).map(([name, text]) => writeFile(path.join(planDir, name), text)));
+
+        return planDir;
+      };
+
+      await withRepoPair(seed, async ({ shellRepo, nativeRepo, shellSeed, nativeSeed }) => {
+        const { shell, native } = await runBoth(
+          shellRepo.repoPath, nativeRepo.repoPath, args(shellSeed), args(nativeSeed)
+        );
+
+        expectParity(shell, native);
+        expect(shell.code).not.toEqual(0);
+        expect(native.stderr).toContain('offending declaration: ../../specs/topic/specs.md');
+        expect(await git(['diff', '--cached', '--name-only'], shellRepo.repoPath)).toEqual('');
+        expect(await git(['diff', '--cached', '--name-only'], nativeRepo.repoPath)).toEqual('');
+      });
+    });
+  });
+});
+
 itRefusesDetachedHeadIdentically({
   title: TITLE,
   shellScript: SHELL_SCRIPT,

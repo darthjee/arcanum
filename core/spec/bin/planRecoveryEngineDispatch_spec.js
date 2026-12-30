@@ -79,7 +79,7 @@ describe('plan-recovery native-only routing (via the real plan_recovery.sh shim)
   const currentRevision = async () => {
     const { stdout } = await runCommand([DRIFT_SCRIPT, repo.repoPath, '--stamp', HUB], repo.repoPath, env);
 
-    return stdout.trim().replace('REVISION=', '');
+    return stdout.split('\n')[0].replace('REVISION=', '');
   };
 
   /**

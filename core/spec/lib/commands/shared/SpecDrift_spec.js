@@ -189,8 +189,31 @@ describe('SpecDrift', () => {
   });
 
   describe('stamp mode', () => {
-    it('prints the revision of a ready hub', async () => {
-      expect(await command.run('--stamp', HUB)).toMatch(/^REVISION=sha256:[0-9a-f]{64}\n$/);
+    const specLine = async (hub) => (await command.run('--stamp', hub)).split('\n')[1];
+
+    it('prints the revision, then the Spec line, of a ready hub', async () => {
+      expect(await command.run('--stamp', HUB))
+        .toMatch(/^REVISION=sha256:[0-9a-f]{64}\nSPEC_LINE=Spec: \[Spec\]\(docs\/agents\/specs\/my-topic\/specs\.md\)\n$/);
+    });
+
+    it('drops the leading "Spec: " and the brackets of the title', async () => {
+      await repo.write(HUB, '```\n# Fenced\n```\n\n# Spec: My [new] topic\r\n\n# Later\n');
+
+      expect(await specLine(HUB)).toBe(`SPEC_LINE=Spec: [My new topic](${HUB})`);
+    });
+
+    it('falls back to the topic slug when there is no H1', async () => {
+      await repo.write(HUB, '## Only a section\n');
+
+      expect(await specLine(HUB)).toBe(`SPEC_LINE=Spec: [my-topic](${HUB})`);
+    });
+
+    it('falls back to the slug of a single-file hub with an empty title', async () => {
+      const hub = 'docs/agents/specs/single.md';
+
+      await repo.write(hub, '# Spec: []\n');
+
+      expect(await specLine(hub)).toBe(`SPEC_LINE=Spec: [single](${hub})`);
     });
 
     it('equals CURRENT_REVISION from check mode', async () => {

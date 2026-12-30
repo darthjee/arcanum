@@ -197,12 +197,13 @@ class AutoPlanIssueCommitPlan {
   }
 
   /**
-   * Validate the effective Spec declaration before staging or committing.
+   * Validate every `Spec:` line of every top-level plan file, `plan.md`
+   * first and then the rest sorted, before staging or committing.
    * @param {string} repoPath - the target repo's local checkout path.
    * @param {string} planDir - the implementation plan directory.
-   * @returns {Promise<void>} resolves when valid or no declaration exists.
-   * @throws {Error} when the path is not an existing, repo-relative path
-   *   under `docs/agents/specs/`.
+   * @returns {Promise<void>} resolves when every line is valid or none exists.
+   * @throws {Error} on the first line that does not link a canonical
+   *   repo-relative hub path under `docs/agents/specs/`.
    */
   async _validateSpecDeclaration(repoPath, planDir) {
     const absolutePlanDir = path.resolve(repoPath, planDir);
@@ -226,20 +227,25 @@ class AutoPlanIssueCommitPlan {
         continue;
       }
 
-      const line = content.split(/\r?\n/).find((candidate) => /^Spec:\s/.test(candidate));
-      if (!line) continue;
+      content.split(/\r?\n/)
+        .filter((line) => /^Spec:\s/.test(line))
+        .forEach((line) => this._validateSpecLine(planDir, name, line));
+    }
+  }
 
-      const match = /^Spec:\s*\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line);
-      if (!match) {
-        throw new Error(`Error: invalid Spec: declaration in ${planDir}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${line}`);
-      }
+  /**
+   * Validate one `Spec:` line.
+   * @param {string} planDir - the implementation plan directory.
+   * @param {string} name - the plan file holding the line.
+   * @param {string} line - the line.
+   * @returns {void}
+   * @throws {Error} when the line is not a link to a canonical hub path.
+   */
+  _validateSpecLine(planDir, name, line) {
+    const target = /^Spec:\s*\[[^\]]*\]\(([^()\s]+)\)\s*$/.exec(line)?.[1];
 
-      const [, , target] = match;
-      if (!SpecHubPointer.isHubPath(target)) {
-        throw new Error(`Error: invalid Spec: declaration in ${planDir}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${target}`);
-      }
-
-      return;
+    if (target === undefined || !SpecHubPointer.isHubPath(target)) {
+      throw new Error(`Error: invalid Spec: declaration in ${planDir}/${name}. Required repo-relative hub path: docs/agents/specs/<topic>.md or docs/agents/specs/<topic>/specs.md; offending declaration: ${target ?? line}`);
     }
   }
 

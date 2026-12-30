@@ -75,9 +75,10 @@ describe('spec-drift native-only routing (via the real spec_drift.sh shim)', () 
         const stamp = await runShim(repo.repoPath, '--stamp', HUB);
 
         expect(stamp.code).toEqual(0);
-        expect(stamp.stdout).toMatch(/^REVISION=sha256:[0-9a-f]{64}\n$/);
+        expect(stamp.stdout).toMatch(/^REVISION=sha256:[0-9a-f]{64}\nSPEC_LINE=.+\n$/);
+        expect(stamp.stdout).toContain(`\nSPEC_LINE=Spec: [Spec](${HUB})\n`);
 
-        const revision = stamp.stdout.trim().replace('REVISION=', '');
+        const revision = stamp.stdout.split('\n')[0].replace('REVISION=', '');
 
         expect(await runShim(repo.repoPath, PLAN_DIR)).toEqual({
           stdout: unstamped(revision), stderr: '', code: 0

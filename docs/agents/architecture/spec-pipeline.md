@@ -141,7 +141,7 @@ A plan records the spec it was built from, and the revision of that spec at plan
 - Input: sha256 over the hub followed by each part, in the order the [resolver](#resolver) lists them (`hub`, then `parts[]`).
 - For each file, the hashed input is `<repo-relative path>\n<byte length>\n<content>`. Content, part order and part path all change the hash, and two files cannot collide by concatenation.
 
-**The stamp line.** `auto-plan-issue` and `plan-issue` write it right after the `Spec:` line, from the value printed by the stamp mode below, never by hand:
+**The stamp line.** `auto-plan-issue` and `plan-issue` write it right after the `Spec:` line, from the value printed by the stamp mode below, never by hand. The `Spec:` line itself is copied verbatim from the same output (`SPEC_LINE=`), so its link is always the canonical repo-relative hub path, never one relative to the plan file:
 
 ```markdown
 Spec: [<hub title>](docs/agents/specs/<topic>/specs.md)
@@ -149,6 +149,8 @@ Spec revision: `sha256:<hex>`
 ```
 
 The pair sits where the plan records the spec: `## Context` of the file that holds it, or `## Overview` of `plan.md` for a split plan or a single-owner pointer. A plan written without a spec has neither line.
+
+**Commit validation.** Before staging, `commit_plan.sh` checks every line starting with `Spec:` in every top-level `<plan_dir>/*.md` file (`plan.md` first, then the rest sorted). Each must be `Spec: [<title>](<hub path>)` with a canonical repo-relative hub path; the first offending line fails the run, naming its file.
 
 **The command.** `spec-drift` is native-only (`core/lib/commands/shared/SpecDrift.js`), reached through a shim with the same shape as the resolver's:
 
@@ -159,7 +161,7 @@ arcanum/_lib/spec_drift.sh <repo_path> --stamp <hub_path>
 
 It never touches GitHub or git. `<plan_dir>` is relative to `<repo_path>`, or absolute.
 
-- **Stamp mode** prints exactly one line, `REVISION=sha256:<hex>`, and exits 0 when the hub resolves `ready`. When the hub is missing or partial, or the path is invalid, it exits 1 with `arcanum: <message>`.
+- **Stamp mode** prints exactly two lines, `REVISION=sha256:<hex>` then `SPEC_LINE=Spec: [<hub title>](<hub_path>)`, and exits 0 when the hub resolves `ready`. `<hub title>` is the hub's first H1 without a leading `Spec: ` and without brackets, or the topic slug when there is none. When the hub is missing or partial, or the path is invalid, it exits 1 with `arcanum: <message>`.
 - **Check mode** reads the `Spec:` and `Spec revision:` lines of the plan, resolves the hub, and always prints four lines, then exits 0:
 
 ```text

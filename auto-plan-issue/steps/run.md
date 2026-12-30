@@ -107,7 +107,7 @@ scripts/commit_plan.sh "$REPO_PATH" <PLAN_DIR> <id> "<your AI model name>" "<you
 
 > Resolve `scripts/commit_plan.sh` relative to the `auto-plan-issue` skill folder.
 
-Before staging or pushing, the commit command validates the effective `Spec:` declaration in `plan.md` (then top-level split/owner plan files, in sorted order). It rejects malformed or noncanonical plan-directory-relative hub links before any git add/commit/push. Do not retry or repair the declaration by hand; surface the script's actionable error and fail with `commit_plan.sh`.
+Before staging or pushing, the commit command validates every `Spec:` line in every top-level `*.md` file of `PLAN_DIR` (`plan.md` first, then the rest sorted). Each must be `Spec: [<title>](<hub path>)` with a canonical repo-relative hub path; the first offending line fails the command, naming its file, before any git add/commit/push. Do not retry or repair the line by hand; surface the script's actionable error and fail with `commit_plan.sh`.
 
 Add one `--extra-path <path>` per entry of `RESTORED_PATHS` when the invocation carried it, so the restored spec files go into the same commit; without `RESTORED_PATHS`, call it exactly as before. This stages every file under `PLAN_DIR` (and each extra path) and commits them using the repo's commit message template, with `type=docs`, `scope=plan`, subject `"add implementation plan"`, and the agent fixed to `architect`. Never commit by hand — always go through this script.
 

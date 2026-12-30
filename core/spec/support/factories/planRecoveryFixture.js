@@ -78,7 +78,7 @@ export function planRecoveryFixture() {
    * @returns {Promise<string>} the revision.
    */
   state.revisionOf = async (hub) => (await new SpecDrift({ repoPath: state.repo.repoPath }).run('--stamp', hub))
-    .trim().replace('REVISION=', '');
+    .split('\n')[0].replace('REVISION=', '');
 
   /**
    * Write and commit the plan.

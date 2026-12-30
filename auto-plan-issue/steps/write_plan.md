@@ -6,10 +6,14 @@ Write all plan content in English, regardless of the language used in the issue.
 
 Applies to every case below, and only when [run.md](run.md)'s "Resolve the spec" sub-step read a spec (`STATE=ready`). The plan must carry the spec and the revision it was built from, so implementation can check that the spec has not changed since planning.
 
-- In `## Context` of the file that holds it (and in `## Overview` of `plan.md` for a split plan or a Case A2 pointer), add a line `Spec: [<hub title>](<repo-relative path to the hub>)` linking the hub, then right after it a line ``Spec revision: `<REVISION>` ``, followed by one line: "The spec wins on technical detail; the issue on scope."
-  - `<REVISION>` is the `REVISION=` value printed by `../arcanum/_lib/spec_drift.sh "$REPO_PATH" --stamp <hub path>` (resolved relative to the `auto-plan-issue` skill folder; `<hub path>` is the repo-relative hub path). Run it after any restore, so it hashes the spec files as they are on disk. Never compute or edit the hash by hand.
+- Run `../arcanum/_lib/spec_drift.sh "$REPO_PATH" --stamp <hub path>` (resolved relative to the `auto-plan-issue` skill folder; `<hub path>` is the repo-relative hub path, such as `docs/agents/specs/<topic>/specs.md` or `docs/agents/specs/<topic>.md`). Run it after any restore, so it hashes the spec files as they are on disk. It prints `REVISION=` and `SPEC_LINE=`.
   - If the stamp call exits `1`, **fail with** `write plan` and its stderr, with `--issue <id>` (see [run.md](run.md)'s Failed exits). It cannot happen after a `ready` resolve unless the spec changed during the run.
-- For each step (inline under `## Implementation Steps`, or in its step file), name the hub or part sections it relies on, for example "Relies on: [dialogue.md](../../specs/<slug>/dialogue.md#precedence-rule)". Use paths relative to the file that holds the line.
+- In `## Context` of the file that holds it (and in `## Overview` of `plan.md` for a split plan or a Case A2 pointer), and in each agent file that carries spec lines, add these lines, each starting at column 0:
+  1. The `SPEC_LINE=` value (everything after `SPEC_LINE=`), copied verbatim. It is the whole `Spec:` line. Never compose, retype or rewrite it or its link.
+  2. ``Spec revision: `<REVISION>` ``, where `<REVISION>` is the `REVISION=` value. Never compute or edit the hash by hand.
+  3. "The spec wins on technical detail; the issue on scope."
+- The `Spec:` link is repo-relative and never contains `../`. The plan-relative rule of the "Relies on:" lines below never applies to the `Spec:` line.
+- For each step (inline under `## Implementation Steps`, or in its step file), name the hub or part sections it relies on, for example "Relies on: [dialogue.md](../../specs/<slug>/dialogue.md#precedence-rule)". Use paths relative to the file that holds the line (this applies to "Relies on:" lines only, never to the `Spec:` line).
 - In `## Notes`, add every `WARNING=` line the resolver printed. When the run was planned under `SPEC_PROCEED=true`, add the line "planned without the declared spec at `<path>` by user choice in discuss-issue" instead of a `Spec:` line.
 
 With no spec (`STATE=none`) add nothing. The templates below show these lines as `<Spec lines, only when a spec was read>`.
