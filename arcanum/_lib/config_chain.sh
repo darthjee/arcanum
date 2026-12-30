@@ -114,18 +114,21 @@ config_tier_read() {
 }
 
 # config_tier_write <repo_path> <tier> <namespace> <key> <json_value>
+#                   [--shared | --claude-config-dir <dir>]
 #   Writes <namespace>.<key> = <json_value> (a pre-formed JSON literal)
 #   to the file of <tier> through that tier's writer: repo_config_write
-#   for local/repo, global_config_write for global (which warns and
-#   writes nothing, still exiting 0, when the global file can't be
-#   resolved). An unknown <tier> errors on stderr and exits 1.
+#   for local/repo, global_config_write for global (which picks the
+#   harness or shared file, reports it on stderr, and on a skipped or
+#   refused write warns, still exiting 0). The optional target flags
+#   apply to global only and are passed through to it. An unknown <tier>
+#   errors on stderr and exits 1.
 config_tier_write() {
   local repo_path="$1" tier="$2" namespace="$3" key="$4" json_value="$5"
 
   case "$tier" in
     local) repo_config_write "$_CONFIG_CHAIN_LOCAL_FILE" "" "$namespace" "$key" "$json_value" ;;
     repo) repo_config_write "$_CONFIG_CHAIN_REPO_FILE" "" "$namespace" "$key" "$json_value" ;;
-    global) global_config_write "$repo_path" "$namespace" "$key" "$json_value" ;;
+    global) global_config_write "$repo_path" "$namespace" "$key" "$json_value" "${@:6}" ;;
     *)
       echo "Error: unknown config tier '${tier}' (expected local, repo or global)" >&2
       return 1
