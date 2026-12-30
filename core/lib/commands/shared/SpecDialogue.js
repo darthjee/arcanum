@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import GuardedIssueBodyPush from '../../services/GuardedIssueBodyPush.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import Origin from '../../utils/git/Origin.js';
@@ -9,6 +8,8 @@ import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
 import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecRestore from '../../utils/spec-hub/SpecRestore.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
+import IssueText from '../../utils/issue/IssueText.js';
 
 const USAGE = 'Usage: spec-dialogue <repo_path> <issue_id> --context discuss|plan|split '
   + '[--implementation-split] [--restore <commit> | --fix-path <path> | --repoint | --add-pointer-path <path>]';
@@ -64,7 +65,7 @@ class SpecDialogue {
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {object} [deps.env] - the environment (`ARCANUM_TTY_DEVICE`).
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue client provider.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue client provider.
    * @param {SpecResolver} [deps.resolver] - the spec resolver.
    * @param {SpecRestore} [deps.restore] - the spec restorer.
    * @param {GuardedIssueBodyPush} [deps.push] - the guarded body push.
@@ -76,16 +77,16 @@ class SpecDialogue {
    */
   constructor(repoContext, {
     env = process.env,
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     resolver = new SpecResolver({ repoPath: repoContext.repoPath }),
     restore = new SpecRestore({ repoPath: repoContext.repoPath }),
-    push = new GuardedIssueBodyPush({ origin: new Origin(), githubIssueService }),
+    push = new GuardedIssueBodyPush({ origin: new Origin(), issueClientFactory }),
     tty = new TtyPrompt({ device: env.ARCANUM_TTY_DEVICE || DEFAULT_TTY_DEVICE }),
     execFileAsync = promisify(execFile),
     stderr = process.stderr
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._resolver = resolver;
     this._restore = restore;
     this._push = push;
@@ -168,10 +169,10 @@ class SpecDialogue {
    * @returns {Promise<{result: object, invalidDetail: (string|null)}>} the resolution.
    */
   async #resolve(issueId) {
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const issue = await client.getIssue(issueId);
 
-    return this._resolver.explain(this._githubIssueService.rawString(issue.body));
+    return this._resolver.explain(IssueText.rawString(issue.body));
   }
 
   /**

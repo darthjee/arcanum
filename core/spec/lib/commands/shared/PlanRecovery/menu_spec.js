@@ -43,7 +43,7 @@ describe('PlanRecovery without a TTY', () => {
   it('honours ARCANUM_TTY_DEVICE: a missing device is no TTY', async () => {
     const command = new PlanRecovery(
       { repoPath: fixture.repo.repoPath },
-      { githubIssueService: fixture.githubIssueService, stderr: fixture.stderr, env: { ARCANUM_TTY_DEVICE: path.join(fixture.repo.rootPath, 'missing-tty') } }
+      { issueClientFactory: fixture.issueClientFactory, stderr: fixture.stderr, env: { ARCANUM_TTY_DEVICE: path.join(fixture.repo.rootPath, 'missing-tty') } }
     );
     const error = await captureRejection(command.run('7', PLAN_DIR));
 
@@ -106,7 +106,7 @@ describe('PlanRecovery with a TTY', () => {
       throw new Error('EIO');
     };
 
-    const command = new PlanRecovery({ repoPath: fixture.repo.repoPath }, { githubIssueService: fixture.githubIssueService, tty, stderr: fixture.stderr });
+    const command = new PlanRecovery({ repoPath: fixture.repo.repoPath }, { issueClientFactory: fixture.issueClientFactory, tty, stderr: fixture.stderr });
 
     expect(await command.run('7', PLAN_DIR)).toEqual(output('STALE=true', 'KIND=revision', 'CHOICE=keep'));
     expect(tty.closed).toBeTrue();
@@ -140,7 +140,7 @@ describe('PlanRecovery with a TTY', () => {
 
   it('honours ARCANUM_TTY_DEVICE: an empty device is a dismissal', async () => {
     const command = new PlanRecovery(
-      { repoPath: fixture.repo.repoPath }, { githubIssueService: fixture.githubIssueService, stderr: fixture.stderr, env: { ARCANUM_TTY_DEVICE: '/dev/null' } }
+      { repoPath: fixture.repo.repoPath }, { issueClientFactory: fixture.issueClientFactory, stderr: fixture.stderr, env: { ARCANUM_TTY_DEVICE: '/dev/null' } }
     );
 
     expect(await command.run('7', PLAN_DIR)).toEqual(output('STALE=true', 'KIND=revision', 'CHOICE=keep'));

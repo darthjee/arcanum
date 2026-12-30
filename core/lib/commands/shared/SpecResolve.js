@@ -1,6 +1,7 @@
-import GithubIssueService from '../../services/GithubIssueService.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecVerdict from '../../utils/spec-hub/SpecVerdict.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
+import IssueText from '../../utils/issue/IssueText.js';
 
 const USAGE = 'Usage: spec-resolve <repo_path> <issue_id> [--json]';
 
@@ -19,16 +20,16 @@ class SpecResolve {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    * @param {SpecResolver} [deps.resolver] - the spec resolver.
    */
   constructor(repoContext, {
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     resolver = new SpecResolver({ repoPath: repoContext.repoPath })
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._resolver = resolver;
   }
 
@@ -45,10 +46,10 @@ class SpecResolve {
       throw new Error(USAGE);
     }
 
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const issue = await client.getIssue(issueId);
     const { result, invalidDetail } = await this._resolver.explain(
-      this._githubIssueService.rawString(issue.body)
+      IssueText.rawString(issue.body)
     );
 
     if (flags.includes(JSON_FLAG)) {

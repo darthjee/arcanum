@@ -1,6 +1,5 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import BlockerReport from '../../utils/issue/BlockerReport.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
@@ -9,6 +8,7 @@ import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecTypeLabels from '../../utils/spec-hub/SpecTypeLabels.js';
 import SplitManifest, { POINTER_COPY, SPEC_DRIVEN, isSpecDriven, isSpecFlow } from './SplitManifest.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: spec_split_mode.sh <repo_path> <id> detect | gate | set <normal|normal_pointer> | hint';
 const ID_PATTERN = /^[0-9]+$/;
@@ -41,7 +41,7 @@ class ArcanumSplitIssueSpecSplitMode {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath` and the origin).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    * @param {(repoPath: string) => SpecResolver} [deps.resolverFactory] -
    *   builds the resolver for a repo.
@@ -49,12 +49,12 @@ class ArcanumSplitIssueSpecSplitMode {
    *   UTF-8 file.
    */
   constructor(repoContext, {
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     resolverFactory = (repoPath) => new SpecResolver({ repoPath }),
     readFileFn = (file) => readFile(file, 'utf8')
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._resolverFactory = resolverFactory;
     this._readFile = readFileFn;
   }
@@ -129,7 +129,7 @@ class ArcanumSplitIssueSpecSplitMode {
    * @returns {import('../../utils/github/IssueClient.js').default} the issue client.
    */
   _client() {
-    return this._githubIssueService.issueClient(this._repoContext.repoPath);
+    return this._issueClientFactory.issueClient(this._repoContext.repoPath);
   }
 
   /**

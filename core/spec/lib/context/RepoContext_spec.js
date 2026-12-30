@@ -216,7 +216,7 @@ describe('RepoContext', () => {
       const execFileAsync = jasmine.createSpy('execFileAsync');
       const context = new RepoContext({ repoPath: REPO_PATH, execFileAsync });
 
-      expect(context._githubIssueService._githubToken._execFileAsync).toBe(execFileAsync);
+      expect(context._githubIssueService._issueClientFactory._githubToken._execFileAsync).toBe(execFileAsync);
     });
 
     it('does not forward execFileAsync into an explicitly injected githubToken', () => {

@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import SpecResolve from '../../../../lib/commands/shared/SpecResolve.js';
-import GithubIssueService from '../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../lib/utils/github/IssueClientFactory.js';
 import SpecFoldFooter from '../../../../lib/utils/spec-hub/SpecFoldFooter.js';
 import { captureRejection } from '../../../support/utils/captureRejection.js';
 import { createSpecRepo } from '../../../support/utils/specRepo.js';
@@ -51,10 +51,10 @@ describe('SpecResolve', () => {
     body = POINTER;
     getIssue = jasmine.createSpy('getIssue').and.callFake(async () => ({ body }));
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    issueClient = spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue });
-    command = new SpecResolve({ repoPath: repo.repoPath }, { githubIssueService });
+    issueClient = spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue });
+    command = new SpecResolve({ repoPath: repo.repoPath }, { issueClientFactory });
   });
 
   afterEach(async () => {

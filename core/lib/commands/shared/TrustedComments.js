@@ -1,4 +1,4 @@
-import GithubIssueService from '../../services/GithubIssueService.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: trusted-comments <repo_path> <issue_id>';
 
@@ -20,12 +20,12 @@ class TrustedComments {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    */
-  constructor(repoContext, { githubIssueService = new GithubIssueService() } = {}) {
+  constructor(repoContext, { issueClientFactory = new IssueClientFactory() } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
   }
 
   /**
@@ -40,7 +40,7 @@ class TrustedComments {
       throw new Error(USAGE);
     }
 
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const comments = await client.listIssueComments(id);
     const trusted = comments.filter((comment) => TRUSTED_ASSOCIATIONS.includes(comment.author_association));
 

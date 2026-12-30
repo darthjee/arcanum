@@ -1,6 +1,6 @@
 import IssueBlockers from '../../../../lib/commands/shared/IssueBlockers.js';
 import DispatchFailure from '../../../../lib/utils/errors/DispatchFailure.js';
-import GithubIssueService from '../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../lib/utils/github/IssueClientFactory.js';
 import { captureRejection } from '../../../support/utils/captureRejection.js';
 
 const REPO = 'darthjee/arcanum';
@@ -28,10 +28,10 @@ describe('IssueBlockers', () => {
     stderr = { write: jasmine.createSpy('write') };
     resolveWithRef = jasmine.createSpy('resolveWithRef').and.resolveTo({ repo: REPO });
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    issueClient = spyOn(githubIssueService, 'issueClient').and.returnValue({ getBlockedBy });
-    command = new IssueBlockers({ repoPath: '/repo', resolveWithRef }, { githubIssueService, stderr });
+    issueClient = spyOn(issueClientFactory, 'issueClient').and.returnValue({ getBlockedBy });
+    command = new IssueBlockers({ repoPath: '/repo', resolveWithRef }, { issueClientFactory, stderr });
   });
 
   describe('#run', () => {

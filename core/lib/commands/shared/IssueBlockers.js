@@ -1,6 +1,6 @@
 import BlockerReport from '../../utils/issue/BlockerReport.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
-import GithubIssueService from '../../services/GithubIssueService.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: issue-blockers <repo_path> <issue_id>';
 
@@ -20,17 +20,17 @@ class IssueBlockers {
    *   the target repo's context (provides `repoPath`, the origin and the
    *   issue client provider).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    * @param {{write: Function}} [deps.stderr] - the stream the failure
    *   reason is written to.
    */
   constructor(repoContext, {
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     stderr = process.stderr
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._stderr = stderr;
   }
 
@@ -47,7 +47,7 @@ class IssueBlockers {
       }
 
       const { repo } = await this._repoContext.resolveWithRef();
-      const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+      const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
       const blockers = await client.getBlockedBy(issueId);
 
       if (!Array.isArray(blockers)) {

@@ -4,12 +4,14 @@ import RepoContext from '../../context/RepoContext.js';
 import GithubIssueService from '../../services/GithubIssueService.js';
 import IssueStateService from '../../services/IssueStateService.js';
 import GithubToken from '../../utils/github/GithubToken.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 import IssueStatePaths from '../../utils/file/IssueStatePaths.js';
 import Lock from '../../../../shared/lib/file/Lock.js';
 import Origin from '../../utils/git/Origin.js';
 import JsonParser from '../../utils/json/JsonParser.js';
 import JsonReader from '../../utils/json/JsonReader.js';
 import JsonValueFormatter from '../../utils/json/JsonValueFormatter.js';
+import IssueText from '../../utils/issue/IssueText.js';
 import Tags from '../../utils/issue/Tags.js';
 
 const DEFAULT_TIMEOUT_MS = 30000;
@@ -55,10 +57,12 @@ class GithubIssue {
    *   injection seam; no longer forwarded to the per-call
    *   `IssueStateService`, which now builds its own instance bound to
    *   the per-call `RepoContext`.
-   * @param {GithubIssueService} [deps.githubIssueService] - the
-   *   REST-call-plus-file-write logic shared by `#fetch`/`#create`/
-   *   `#update`,
-   *   built from the collaborators above by default.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
+   *   client provider for `#fetch`/`#update`, built from the collaborators
+   *   above by default.
+   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   *   creator behind `#create`, built from the collaborators above by
+   *   default.
    */
   constructor(repoContext, {
     origin = new Origin(),
@@ -70,7 +74,10 @@ class GithubIssue {
     jsonValueFormatter = new JsonValueFormatter(),
     jsonReader = new JsonReader(),
     issueStatePaths = new IssueStatePaths(repoContext),
-    githubIssueService = new GithubIssueService({ origin, githubToken, fetchFn, timeoutMs })
+    issueClientFactory = new IssueClientFactory({ origin, githubToken, fetchFn, timeoutMs }),
+    githubIssueService = new GithubIssueService({
+      origin, githubToken, fetchFn, timeoutMs, issueClientFactory
+    })
   } = {}) {
     this._repoContext = repoContext;
     this._origin = origin;
@@ -82,6 +89,7 @@ class GithubIssue {
     this._jsonValueFormatter = jsonValueFormatter;
     this._jsonReader = jsonReader;
     this._issueStatePaths = issueStatePaths;
+    this._issueClientFactory = issueClientFactory;
     this._githubIssueService = githubIssueService;
   }
 
@@ -95,14 +103,14 @@ class GithubIssue {
    */
   async fetch(repoPath, id) {
     const { domain, repo } = await this._origin.resolve(repoPath);
-    const issue = await this._githubIssueService.issueClient(repoPath).getIssue(id);
-    const title = this._githubIssueService.rawString(issue.title);
-    const body = this._githubIssueService.rawString(issue.body);
-    const state = this._githubIssueService.rawString(issue.state);
-    const updatedAt = this._githubIssueService.rawString(issue.updated_at);
+    const issue = await this._issueClientFactory.issueClient(repoPath).getIssue(id);
+    const title = IssueText.rawString(issue.title);
+    const body = IssueText.rawString(issue.body);
+    const state = IssueText.rawString(issue.state);
+    const updatedAt = IssueText.rawString(issue.updated_at);
     const labels = (issue.labels || []).map((label) => label.name);
 
-    const normalized = this._githubIssueService.normalizeTitle(title);
+    const normalized = IssueText.normalizeTitle(title);
     const filePath = `${ISSUES_DIR}/${id}-${normalized}.md`;
 
     await mkdir(path.join(repoPath, ISSUES_DIR), { recursive: true });
@@ -154,10 +162,10 @@ class GithubIssue {
    */
   async update(id, title, file) {
     const { repoPath } = this._repoContext;
-    const body = await this._githubIssueService.readBody(file);
+    const body = await IssueText.readBody(file);
     const { repo } = await this._origin.resolve(repoPath);
 
-    await this._githubIssueService.issueClient(repoPath).updateIssue(id, { title, body });
+    await this._issueClientFactory.issueClient(repoPath).updateIssue(id, { title, body });
 
     return `Updated issue #${id} on ${repo}\n`;
   }

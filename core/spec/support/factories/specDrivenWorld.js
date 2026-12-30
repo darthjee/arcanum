@@ -1,5 +1,6 @@
 import RepoContext from '../../../lib/context/RepoContext.js';
 import GithubIssueService from '../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../lib/utils/github/IssueClientFactory.js';
 import DispatchFailure from '../../../lib/utils/errors/DispatchFailure.js';
 import { createFakeGithubWorld } from './fakeGithubWorld.js';
 
@@ -8,7 +9,8 @@ import { createFakeGithubWorld } from './fakeGithubWorld.js';
  * commands' specs.
  * @param {string} repoPath - the temp repo's path.
  * @param {object} [worldOptions] - options for `createFakeGithubWorld`.
- * @returns {{world: object, context: RepoContext}} the world and context.
+ * @returns {{world: object, context: RepoContext, issueClientFactory: IssueClientFactory}} the
+ *   world, context and issue client provider.
  */
 export function buildSpecDrivenWorld(repoPath, worldOptions) {
   const world = createFakeGithubWorld(worldOptions);
@@ -17,16 +19,17 @@ export function buildSpecDrivenWorld(repoPath, worldOptions) {
     resolveWithRef: async () => ({ domain: 'github.com', repo: 'darthjee/arcanum', repoRef: 'darthjee/arcanum' })
   };
   const githubToken = { get: async () => 'fake-token' };
+  const issueClientFactory = new IssueClientFactory({ origin, githubToken, fetchFn: world.fetchFn });
   const context = new RepoContext({
     repoPath,
     origin,
     githubToken,
     configChain: { read: async () => undefined },
     repoPathValidator: { validate: async () => {} },
-    githubIssueService: new GithubIssueService({ origin, githubToken, fetchFn: world.fetchFn })
+    githubIssueService: new GithubIssueService({ origin, githubToken, issueClientFactory })
   });
 
-  return { world, context };
+  return { world, context, issueClientFactory };
 }
 
 /**

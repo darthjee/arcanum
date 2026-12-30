@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
 import SpecHubMetadata from '../../utils/spec-hub/SpecHubMetadata.js';
 import SpecTypeLabelApplier from '../../utils/spec-hub/SpecTypeLabelApplier.js';
 import SpecTypeLabels from '../../utils/spec-hub/SpecTypeLabels.js';
 import SplitManifest, { blockedByEdges, isSpecDriven, isSpecFlow, specDrivenEdges } from './SplitManifest.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: spec_flow_link.sh <repo_path> <id> <draft_file>:<new_issue_id>...';
 const ID_PATTERN = /^[0-9]+$/;
@@ -46,17 +46,17 @@ class ArcanumSplitIssueSpecFlowLink {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath` and the origin).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    * @param {SpecTypeLabelApplier} [deps.labelApplier] - applies the type
    *   labels. One instance per run, so the repo's label list is fetched once.
    */
   constructor(repoContext, {
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     labelApplier = new SpecTypeLabelApplier()
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._labelApplier = labelApplier;
   }
 
@@ -136,7 +136,7 @@ class ArcanumSplitIssueSpecFlowLink {
       return;
     }
 
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const { body } = await client.getIssue(generationId);
 
     if (typeof body !== 'string') {
@@ -211,7 +211,7 @@ class ArcanumSplitIssueSpecFlowLink {
   async _resolveFold({ hub }, repo) {
     try {
       const number = await this._foldNumber(hub);
-      const issue = await this._githubIssueService.issueClient(this._repoContext.repoPath).getIssue(number);
+      const issue = await this._issueClientFactory.issueClient(this._repoContext.repoPath).getIssue(number);
       const problem = this._foldProblem(issue, number, repo);
 
       return problem ? { problem } : { number };
@@ -283,7 +283,7 @@ class ArcanumSplitIssueSpecFlowLink {
    *   validated numbers and `repo` only.
    */
   async _failedLinkLines(failed, repo) {
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const lines = [];
 
     for (const { blocked, blocker } of failed) {
@@ -384,7 +384,7 @@ class ArcanumSplitIssueSpecFlowLink {
    * @throws {Error} on the first failing edge, unless `collectFailures`.
    */
   async _ensureEdges(edges, { collectFailures = false } = {}) {
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const blockedIssues = [...new Set(edges.map(({ blocked }) => blocked))];
     const failed = [];
 

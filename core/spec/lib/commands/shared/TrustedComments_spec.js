@@ -1,5 +1,5 @@
 import TrustedComments from '../../../../lib/commands/shared/TrustedComments.js';
-import GithubIssueService from '../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../lib/utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: trusted-comments <repo_path> <issue_id>';
 
@@ -21,10 +21,10 @@ describe('TrustedComments', () => {
   beforeEach(() => {
     listIssueComments = jasmine.createSpy('listIssueComments').and.resolveTo([]);
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    issueClient = spyOn(githubIssueService, 'issueClient').and.returnValue({ listIssueComments });
-    command = new TrustedComments({ repoPath: '/repo' }, { githubIssueService });
+    issueClient = spyOn(issueClientFactory, 'issueClient').and.returnValue({ listIssueComments });
+    command = new TrustedComments({ repoPath: '/repo' }, { issueClientFactory });
   });
 
   describe('#run', () => {

@@ -1,59 +1,56 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import IssueClient from '../utils/github/IssueClient.js';
-import GithubToken from '../utils/github/GithubToken.js';
+import IssueClientFactory from '../utils/github/IssueClientFactory.js';
 import Origin from '../utils/git/Origin.js';
+import IssueText from '../utils/issue/IssueText.js';
 
-const DEFAULT_TIMEOUT_MS = 30000;
 const ISSUES_DIR = 'docs/agents/issues';
 
 /**
- * REST-call-plus-file-write logic shared by `commands/shared/GithubIssue.js`'s
- * `create`/`fetch`/`update` methods, extracted so `context/RepoContext.js` can depend
- * on it directly instead of reaching into `commands/` — a `services/`
- * module, per `core/lib/`'s one-way `commands` → `context`/`services` →
- * `utils` layering, may only depend on `utils/`, so it never builds a
- * `RepoContext` itself; it talks to `Origin`/`GithubToken` directly and
- * hands `IssueClient` a plain object satisfying its `context` shape
- * (`resolveWithRef`/`getToken`) instead. It may optionally accept a
- * caller-supplied, duck-typed `{ repoPath }` context object (never a real
- * `RepoContext`, and never `import`ed from `context/`) so callers that
- * already have one can stop threading `repoPath` per call.
+ * Issue creation: `create` (the REST-call-plus-file-write logic behind
+ * `commands/shared/GithubIssue.js#create` and `RepoContext#createIssue`)
+ * and `createWithLabels`. It lives in `services/` so that
+ * `context/RepoContext.js` can depend on it without reaching into
+ * `commands/` — per `core/lib/`'s one-way `commands` →
+ * `context`/`services` → `utils` layering, it may only depend on `utils/`.
+ * It may optionally accept a caller-supplied, duck-typed `{ repoPath }`
+ * context object (never a real `RepoContext`, and never `import`ed from
+ * `context/`) so callers that already have one can stop threading
+ * `repoPath` per call.
  */
 class GithubIssueService {
   /**
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {Origin} [deps.origin] - git-origin resolver.
-   * @param {GithubToken} [deps.githubToken] - GitHub token resolver;
-   *   defaults to a `GithubToken` built with
-   *   `{ repoContext, execFileAsync }` when omitted.
-   * @param {Function} [deps.fetchFn] - `fetch`-compatible implementation
-   *   (global `fetch` by default).
+   * @param {GithubToken} [deps.githubToken] - GitHub token resolver,
+   *   forwarded into the default `IssueClientFactory`.
+   * @param {Function} [deps.fetchFn] - `fetch`-compatible implementation,
+   *   forwarded into the default `IssueClientFactory`.
    * @param {number} [deps.timeoutMs] - the REST call's abort timeout,
-   *   overridable for tests (defaults to the real 30s protocol value).
+   *   forwarded into the default `IssueClientFactory`.
    * @param {{repoPath: string}} [deps.repoContext] - a caller-supplied,
    *   duck-typed context object (not an actual `RepoContext`), supplying a
-   *   `repoPath` fallback for `#issueClient`/`#create` when no explicit
-   *   `repoPath` argument is passed.
+   *   `repoPath` fallback for `#create`/`#createWithLabels` when no
+   *   explicit `repoPath` argument is passed.
    * @param {Function} [deps.execFileAsync] - promisified `execFile`,
-   *   forwarded into the self-built default `GithubToken` when
-   *   `githubToken` is omitted; ignored when `githubToken` is explicitly
-   *   injected, since an injected collaborator must not be silently
-   *   overridden.
+   *   forwarded into the default `IssueClientFactory`.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
+   *   client provider; built from the collaborators above by default.
    */
   constructor({
     origin = new Origin(),
     repoContext,
     execFileAsync,
-    githubToken = new GithubToken({ repoContext, execFileAsync }),
-    fetchFn = fetch,
-    timeoutMs = DEFAULT_TIMEOUT_MS
+    githubToken,
+    fetchFn,
+    timeoutMs,
+    issueClientFactory = new IssueClientFactory({
+      origin, repoContext, execFileAsync, githubToken, fetchFn, timeoutMs
+    })
   } = {}) {
     this._origin = origin;
-    this._githubToken = githubToken;
-    this._fetch = fetchFn;
-    this._timeoutMs = timeoutMs;
     this._repoContext = repoContext;
+    this._issueClientFactory = issueClientFactory;
   }
 
   /**
@@ -76,13 +73,13 @@ class GithubIssueService {
   async create(repoPath, title, file) {
     const targetPath = repoPath ?? this._repoContext?.repoPath;
     // The shell then re-adds exactly one trailing newline via
-    // `printf '%s\n'` when writing the local file — see `#readBody`.
-    const body = await this.readBody(file);
+    // `printf '%s\n'` when writing the local file — see `IssueText.readBody`.
+    const body = await IssueText.readBody(file);
 
     const { domain, repo } = await this._origin.resolve(targetPath);
-    const issue = await this.issueClient(targetPath).createIssue(title, body);
-    const id = this.rawString(issue.number);
-    const normalized = this.normalizeTitle(title);
+    const issue = await this._issueClientFactory.issueClient(targetPath).createIssue(title, body);
+    const id = IssueText.rawString(issue.number);
+    const normalized = IssueText.normalizeTitle(title);
     const filePath = `${ISSUES_DIR}/${id}-${normalized}.md`;
 
     await mkdir(path.join(targetPath, ISSUES_DIR), { recursive: true });
@@ -109,84 +106,9 @@ class GithubIssueService {
    *   failed request.
    */
   async createWithLabels(repoPath, { title, body, labels = [] }) {
-    const issue = await this.issueClient(repoPath).createIssue(title, body, labels);
+    const issue = await this._issueClientFactory.issueClient(repoPath).createIssue(title, body, labels);
 
     return { number: issue.number, html_url: issue.html_url };
-  }
-
-  /**
-   * Reads `file` as an issue body, mirroring the shell's
-   * `body=$(cat "$file")`: command substitution strips ALL trailing
-   * newlines, so this does too — do not just pass the raw file contents
-   * through. `file` is resolved against the process cwd, never against
-   * any `repoPath`. Shared by `#create` and
-   * `commands/shared/GithubIssue.js#update`.
-   * @param {string} file - the local file whose contents become the
-   *   issue's body.
-   * @returns {Promise<string>} the file contents, trailing newlines
-   *   stripped.
-   * @throws {Error} `Error: file not found: <file>` when `file` cannot
-   *   be read.
-   */
-  async readBody(file) {
-    let rawBody;
-
-    try {
-      rawBody = await readFile(file, 'utf8');
-    } catch {
-      throw new Error(`Error: file not found: ${file}`);
-    }
-
-    return rawBody.replace(/\n+$/, '');
-  }
-
-  /**
-   * Build a per-call `IssueClient`, bound to a plain object satisfying
-   * `IssueClient`'s expected `context` shape (`resolveWithRef`/
-   * `getToken`, resolved against `repoPath`) rather than an actual
-   * `RepoContext` — this class must not import `context/RepoContext.js`,
-   * per `core/lib/`'s one-way layering. Reused by both `#create` and by
-   * `commands/shared/GithubIssue.js#fetch`.
-   * @param {string} [repoPath] - the target repo's local checkout path;
-   *   falls back to `this._repoContext.repoPath` when omitted. An
-   *   explicitly passed `repoPath` wins over the constructor context.
-   * @returns {IssueClient} the per-call `IssueClient`.
-   */
-  issueClient(repoPath) {
-    const targetPath = repoPath ?? this._repoContext?.repoPath;
-    const context = {
-      resolveWithRef: () => this._origin.resolveWithRef(targetPath),
-      getToken: () => this._githubToken.get(targetPath)
-    };
-
-    return new IssueClient({ context, fetchFn: this._fetch, timeoutMs: this._timeoutMs });
-  }
-
-  /**
-   * Mirrors `jq -r`'s rendering of a possibly-null/absent field: the
-   * literal string `"null"` for a JSON `null` value, the value itself
-   * (stringified) otherwise.
-   * @param {*} value - the raw JSON field value.
-   * @returns {string} the `jq -r`-equivalent string form.
-   */
-  rawString(value) {
-    return value === null || value === undefined ? 'null' : String(value);
-  }
-
-  /**
-   * Native equivalent of `github_issue.sh`'s `normalize_title`:
-   * lowercase, `[^a-z0-9]` -> `-`, collapse repeats, trim
-   * leading/trailing `-`.
-   * @param {string} title - the raw issue title.
-   * @returns {string} the sanitized filename slug.
-   */
-  normalizeTitle(title) {
-    return title
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-/, '')
-      .replace(/-$/, '');
   }
 }
 

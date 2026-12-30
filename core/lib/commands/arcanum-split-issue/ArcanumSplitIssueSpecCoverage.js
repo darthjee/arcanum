@@ -1,6 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import DraftTitle from '../../utils/issue/DraftTitle.js';
 import SpecCoverage from '../../utils/spec-hub/SpecCoverage.js';
@@ -8,6 +7,7 @@ import SpecDialogueMenu from '../../utils/spec-hub/SpecDialogueMenu.js';
 import SpecHubMetadata from '../../utils/spec-hub/SpecHubMetadata.js';
 import SpecPushGuard from '../../utils/spec-hub/SpecPushGuard.js';
 import SplitManifest, { MANIFEST_ERROR, isSpecDriven } from './SplitManifest.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: spec_coverage.sh <repo_path> <id> units | cover <unit> <title> | waive <unit> <reason> | '
   + 'uncover <unit> | check | table <parent_draft_file> | resolve <draft_file>:<new_issue_id>...';
@@ -50,12 +50,12 @@ class ArcanumSplitIssueSpecCoverage {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    */
-  constructor(repoContext, { githubIssueService = new GithubIssueService() } = {}) {
+  constructor(repoContext, { issueClientFactory = new IssueClientFactory() } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
   }
 
   /**
@@ -319,7 +319,7 @@ class ArcanumSplitIssueSpecCoverage {
       swaps.push(await this._swap(pair));
     }
 
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const current = (await client.getIssue(issueId)).body;
     const body = typeof current === 'string' ? current : '';
     const next = SpecCoverage.resolveTitles(body, swaps);

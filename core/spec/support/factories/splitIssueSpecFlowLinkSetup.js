@@ -58,7 +58,7 @@ export function splitIssueSpecFlowLinkSetup() {
     const labelApplier = new SpecTypeLabelApplier({ execFileAsync: state.world.execFileAsync });
 
     return commandResult(() => new ArcanumSplitIssueSpecFlowLink(state.context, {
-      githubIssueService: state.context._githubIssueService,
+      issueClientFactory: state.issueClientFactory,
       labelApplier
     }).run(ISSUE_ID, ...pairs));
   };

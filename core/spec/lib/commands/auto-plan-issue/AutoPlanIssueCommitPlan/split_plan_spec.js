@@ -1,7 +1,7 @@
 import AutoPlanIssueCommitPlan from '../../../../../lib/commands/auto-plan-issue/AutoPlanIssueCommitPlan.js';
 import SpecDrift from '../../../../../lib/commands/shared/SpecDrift.js';
 import SpecPreflight from '../../../../../lib/commands/shared/SpecPreflight.js';
-import GithubIssueService from '../../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../../lib/utils/github/IssueClientFactory.js';
 import { fakeConfigChain, fakeGitExecFileAsync } from '../../../../support/factories/commitCommandFixtures.js';
 import { ID, MODEL_EMAIL, MODEL_NAME } from '../../../../support/factories/commitCommandSetup.js';
 import { HUB, output, PLAN_DIR, POINTER } from '../../../../support/factories/specPreflightFixture.js';
@@ -44,11 +44,11 @@ describe('AutoPlanIssueCommitPlan #run a split plan built from the stamped SPEC_
   });
 
   it('passes the spec preflight', async () => {
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue: async () => ({ body: POINTER }) });
+    spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue: async () => ({ body: POINTER }) });
 
-    const preflight = new SpecPreflight({ repoPath: repo.repoPath }, { githubIssueService });
+    const preflight = new SpecPreflight({ repoPath: repo.repoPath }, { issueClientFactory });
 
     expect(await preflight.run(ID, PLAN_DIR)).toEqual(output('ok', '', HUB));
   });

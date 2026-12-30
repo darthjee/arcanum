@@ -27,7 +27,7 @@ describe('GuardedIssueBodyPush', () => {
     issueClient = jasmine.createSpy('issueClient').and.returnValue({ getIssue, updateIssue });
     service = new GuardedIssueBodyPush({
       origin: { resolve: async () => ({ repo: REPO }) },
-      githubIssueService: { issueClient }
+      issueClientFactory: { issueClient }
     });
   });
 

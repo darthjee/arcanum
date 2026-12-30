@@ -1,6 +1,7 @@
-import GithubIssueService from '../../services/GithubIssueService.js';
 import GuardedIssueBodyPush from '../../services/GuardedIssueBodyPush.js';
 import Origin from '../../utils/git/Origin.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
+import IssueText from '../../utils/issue/IssueText.js';
 
 const USAGE = 'Usage: issue-body-push <repo_path> <issue_id> <body_file> '
   + '[--title <title>] [--allow-pointer-change]';
@@ -24,18 +25,17 @@ class IssueBodyPush {
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {Origin} [deps.origin] - git-origin resolver.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
-   *   client provider and body reader.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
+   *   client provider, for the default `guardedPush`.
    * @param {GuardedIssueBodyPush} [deps.guardedPush] - the fetch, guard
    *   and PATCH service.
    */
   constructor(repoContext, {
     origin = new Origin(),
-    githubIssueService = new GithubIssueService({ origin }),
-    guardedPush = new GuardedIssueBodyPush({ origin, githubIssueService })
+    issueClientFactory = new IssueClientFactory({ origin }),
+    guardedPush = new GuardedIssueBodyPush({ origin, issueClientFactory })
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
     this._guardedPush = guardedPush;
   }
 
@@ -54,7 +54,7 @@ class IssueBodyPush {
   async run(id, file, ...flags) {
     const options = IssueBodyPush.#parse(id, file, flags);
     const { repoPath } = this._repoContext;
-    const newBody = await this._githubIssueService.readBody(file);
+    const newBody = await IssueText.readBody(file);
     const { repo, status, warnings } = await this._guardedPush.push(
       repoPath, id, newBody, { allowChange: options.allowChange, title: options.title }
     );

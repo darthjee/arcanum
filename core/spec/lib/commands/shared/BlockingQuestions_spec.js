@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import BlockingQuestions from '../../../../lib/commands/shared/BlockingQuestions.js';
-import GithubIssueService from '../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../lib/utils/github/IssueClientFactory.js';
 import GuardedIssueBodyPush from '../../../../lib/services/GuardedIssueBodyPush.js';
 import DispatchFailure from '../../../../lib/utils/errors/DispatchFailure.js';
 import { captureRejection } from '../../../support/utils/captureRejection.js';
@@ -45,12 +45,12 @@ describe('BlockingQuestions command', () => {
     stderr = jasmine.createSpyObj('stderr', ['write']);
 
     const origin = { resolve: async () => ({ repo: 'darthjee/arcanum' }) };
-    const githubIssueService = new GithubIssueService({ origin });
+    const issueClientFactory = new IssueClientFactory({ origin });
 
-    spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue, updateIssue });
+    spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue, updateIssue });
     command = new BlockingQuestions({ repoPath: dir }, {
-      githubIssueService,
-      guardedPush: new GuardedIssueBodyPush({ origin, githubIssueService }),
+      issueClientFactory,
+      guardedPush: new GuardedIssueBodyPush({ origin, issueClientFactory }),
       stderr
     });
   });
