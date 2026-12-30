@@ -24,7 +24,7 @@ export const acceptsTier = true;
  */
 export async function run(context) {
   const { tier, output, registry } = context;
-  const { tiers } = await readTiers(context);
+  const { tiers } = await readTiers(context, { effective: false });
   const entries = tiers.flatMap(({ tier: name, read }) => flatten(read.data).map(([key, value]) => {
     const entry = registry.lookup(key);
     const allowed = registry.allowsTier(key, name);

@@ -5,7 +5,7 @@
 // marked. Shared by `--all-tiers` and the `edit` loop.
 
 import { EXIT_OK } from '../../../exitCodes.js';
-import { lookupKey } from '../../../tierFiles.js';
+import { lookupTier } from '../../../tierFiles.js';
 import { EMAIL_KEY, agentKey, genericFields, readAgents, resolvedFields, shownValue } from './agentsEmailRead.js';
 
 /** The `(default)` row's label, for `git.email`. */
@@ -21,7 +21,11 @@ export const DEFAULT_ROW = '(default)';
  */
 export async function buildMatrix(read) {
   const { tiers, agentEmail, configChain, repoPath, inRepo, agents } = read;
-  const perTier = (key) => Object.fromEntries(tiers.map(({ tier, read: found }) => [tier, lookupKey(found.data, key)]));
+  const perTier = (key) => Object.fromEntries(tiers.map((entry) => {
+    const { set, value } = lookupTier(entry, key);
+
+    return [entry.tier, { set, value }];
+  }));
   const rows = [];
 
   for (const agent of agents) {

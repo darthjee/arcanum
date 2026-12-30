@@ -12,6 +12,21 @@ describe('config get', () => {
 
   const get = (...args) => runCli(['config', 'get', ...args], { cwd: root, env });
 
+  const unsetGlobal = () => {
+    const file = path.join(account, 'arcanum-config.json');
+
+    return {
+      set: false,
+      value: null,
+      file,
+      sources: {
+        harness: { set: false, value: null, file },
+        shared: { set: false, value: null, file: path.join(tmp, '.arcanum', 'config.json') }
+      },
+      allowed: true
+    };
+  };
+
   beforeEach(async () => {
     tmp = await tmpDir();
     account = path.join(tmp, 'account');
@@ -38,7 +53,7 @@ describe('config get', () => {
       await writeTier(path.join(root, LOCAL_FILE), { engine: { mode: 'shell' } });
 
       expect((await get('engine.mode', '--json')).json()).toEqual({
-        key: 'engine.mode', set: true, value: 'shell', source: 'local', default: 'shell'
+        key: 'engine.mode', set: true, value: 'shell', source: 'local', file: path.join(root, LOCAL_FILE), default: 'shell'
       });
       expect((await get('git.email')).out).toBe(`g@x   (global: ${path.join(account, 'arcanum-config.json')})\n`);
     });
@@ -154,7 +169,8 @@ describe('config get', () => {
 
     it('reports the tier as the source in JSON', async () => {
       expect((await get('engine.mode', '--repo', '--json')).json()).toEqual({
-        key: 'engine.mode', set: true, value: 'native', source: 'repo', default: 'shell', allowed: true
+        key: 'engine.mode', set: true, value: 'native', source: 'repo', file: path.join(root, REPO_FILE),
+        default: 'shell', allowed: true
       });
     });
 
@@ -214,11 +230,11 @@ describe('config get', () => {
     it('prints the --all-tiers JSON shape', async () => {
       expect((await get('engine.mode', '--all-tiers', '--json')).json()).toEqual({
         key: 'engine.mode',
-        resolved: { set: true, value: 'native', source: 'repo', default: 'shell' },
+        resolved: { set: true, value: 'native', source: 'repo', file: path.join(root, REPO_FILE), default: 'shell' },
         tiers: {
           local: { set: false, value: null, file: path.join(root, LOCAL_FILE), allowed: true },
           repo: { set: true, value: 'native', file: path.join(root, REPO_FILE), allowed: true },
-          global: { set: false, value: null, file: path.join(account, 'arcanum-config.json'), allowed: true }
+          global: unsetGlobal()
         }
       });
     });
@@ -230,7 +246,13 @@ describe('config get', () => {
       expect(result.json().tiers).toEqual({
         local: { set: false, value: null, file: null, allowed: true },
         repo: { set: false, value: null, file: null, allowed: true },
-        global: { set: false, value: null, file: null, allowed: true }
+        global: {
+          set: false,
+          value: null,
+          file: null,
+          sources: { harness: { set: false, value: null, file: null }, shared: { set: false, value: null, file: null } },
+          allowed: true
+        }
       });
     });
 
@@ -301,7 +323,7 @@ describe('config get', () => {
         tiers: {
           local: { set: false, value: null, file: path.join(root, LOCAL_FILE), allowed: true },
           repo: { set: true, value: 'origin/dev', file: path.join(root, REPO_FILE), allowed: false },
-          global: { set: false, value: null, file: path.join(account, 'arcanum-config.json'), allowed: true }
+          global: unsetGlobal()
         }
       });
     });
@@ -322,7 +344,8 @@ describe('config get', () => {
       const result = await get('git.safe_branch', '--repo', '--json');
 
       expect(result.json()).toEqual({
-        key: 'git.safe_branch', set: true, value: 'origin/dev', source: 'repo', default: 'origin/main', allowed: false
+        key: 'git.safe_branch', set: true, value: 'origin/dev', source: 'repo', file: path.join(root, REPO_FILE),
+        default: 'origin/main', allowed: false
       });
       expect(result.err).toBe('');
     });
@@ -341,8 +364,21 @@ describe('config get', () => {
 
       const result = await get('custom.thing', '--all-tiers', '--json');
 
-      expect(result.json().resolved).toEqual({ set: true, value: 1, source: 'global', default: null });
-      expect(result.json().tiers.global).toEqual({ set: true, value: 1, file: path.join(account, 'arcanum-config.json') });
+      const file = path.join(account, 'arcanum-config.json');
+
+      expect(result.json().resolved).toEqual({
+        set: true, value: 1, source: 'global', file, origin: 'harness', default: null
+      });
+      expect(result.json().tiers.global).toEqual({
+        set: true,
+        value: 1,
+        file,
+        origin: 'harness',
+        sources: {
+          harness: { set: true, value: 1, file },
+          shared: { set: false, value: null, file: path.join(tmp, '.arcanum', 'config.json') }
+        }
+      });
       expect('allowed' in (await get('custom.thing', '--global', '--json')).json()).toBe(false);
     });
   });

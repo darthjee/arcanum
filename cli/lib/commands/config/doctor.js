@@ -25,7 +25,7 @@ export const acceptsTier = false;
  */
 export async function run(context) {
   const { output, registry } = context;
-  const { targets, tiers } = await readTiers(context, { allTiers: true });
+  const { targets, tiers } = await readTiers(context, { allTiers: true, effective: false });
   const problems = [];
   const skipped = [];
   const malformed = [];

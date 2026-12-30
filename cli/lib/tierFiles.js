@@ -1,10 +1,12 @@
-// The three tier files: where they live and how the CLI reads them (see
+// The tier files: where they live and how the CLI reads them (see
 // docs/agents/architecture/arcanum-cli.md#missing-and-malformed-tier-files).
+// The global tier is two files, the harness one and the shared one.
 // The paths match `ConfigChain`'s (`shared/lib/config/ConfigChain.js`),
 // which a spec cross-checks, so the CLI and the skills read the same files.
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { sharedFile } from '../../shared/lib/config/globalFiles.js';
 import { FileError } from './exitCodes.js';
 
 /** The tiers in resolution order: local → repo → global. */
@@ -28,7 +30,8 @@ const BOM = '﻿';
  * @param {string} tier - `local`, `repo` or `global`.
  * @param {{account: {dir: (string|null)}, repo: {root: (string|null)}}} targets - the resolved targets.
  * @returns {(string|null)} the tier file's absolute path, or `null` when
- *   the tier has no target (no repo, unresolved account).
+ *   the tier has no target (no repo, unresolved account). For `global`
+ *   this is the harness file only, the one writes go to.
  */
 export function tierFile(tier, { account, repo }) {
   if (tier === 'global') {
@@ -40,6 +43,72 @@ export function tierFile(tier, { account, repo }) {
   }
 
   return path.join(repo.root, tier === 'repo' ? REPO_CONFIG_FILE : LOCAL_CONFIG_FILE);
+}
+
+/**
+ * Reads the two files of the global tier, for a command that resolves
+ * effective values: the harness one, already read, then the shared one.
+ * A malformed shared file warns and reads as empty.
+ * @param {{file: (string|null), read: object}} harness - the harness file and its read.
+ * @param {object} args - the shared file's inputs.
+ * @param {object} args.env - the environment (`HOME` locates the shared file).
+ * @param {string} args.cwd - the directory a relative `HOME` resolves against.
+ * @param {(message: string) => void} args.warn - prints a stderr warning.
+ * @returns {Promise<Array<{origin: string, file: (string|null), read: object}>>}
+ *   the sources, in precedence order.
+ */
+export async function readGlobalSources({ file, read }, { env, cwd, warn }) {
+  const location = sharedFile(env);
+  const shared = location === null ? null : path.resolve(cwd, location);
+
+  return [
+    { origin: 'harness', file, read },
+    { origin: 'shared', file: shared, read: await readTierTolerant(shared, warn) }
+  ];
+}
+
+/**
+ * @param {{file: (string|null), read: object, sources?: object[]}} entry - a tier read.
+ * @returns {Array<{origin?: string, file: (string|null), read: object}>} the
+ *   files the tier was read from, in precedence order.
+ */
+export function tierSources({ file, read, sources }) {
+  return sources || [{ file, read }];
+}
+
+/**
+ * Resolves a dotted key in one tier, like `ConfigChain#readTiers`: the
+ * first of the tier's files that sets it wins; values are never merged.
+ * @param {{file: (string|null), read: object, sources?: object[]}} entry - a tier read.
+ * @param {string} key - the dotted key.
+ * @returns {{set: boolean, value: unknown, file: (string|null), origin?: string,
+ *   sources?: object}} the effective value and its file; `origin` only
+ *   for a set global value, `sources` (each file's `set`, `value` and
+ *   `file`, by origin) only for a global tier read from both files.
+ */
+export function lookupTier(entry, key) {
+  const found = tierSources(entry).map(({ origin, file, read }) => ({ origin, file, ...lookupKey(read.data, key) }));
+  const winner = found.find((source) => source.set);
+  const { origin, file, set, value } = winner || found.find((source) => source.file !== null) || found[0];
+  const sources = entry.sources
+    ? Object.fromEntries(found.map((source) => [source.origin, { set: source.set, value: source.value, file: source.file }]))
+    : null;
+
+  return { set, value, file, ...(winner && origin ? { origin } : {}), ...(sources ? { sources } : {}) };
+}
+
+/**
+ * @param {{dir: (string|null)}} account - the resolved account.
+ * @param {object} env - the environment.
+ * @returns {object} the environment a `ConfigChain` needs to read the
+ *   same global files: the account's directory and `HOME`, which locates
+ *   the shared file.
+ */
+export function chainEnv({ dir }, env) {
+  return {
+    ...(dir === null ? {} : { CLAUDE_CONFIG_DIR: dir }),
+    ...(env.HOME ? { HOME: env.HOME } : {})
+  };
 }
 
 /**

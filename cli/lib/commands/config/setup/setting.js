@@ -7,7 +7,7 @@ import { BOOLEAN_TOKENS, BOOLEAN_TOKEN_NAMES } from '../../../booleanToken.js';
 import { ValidationError, exitCodeForError } from '../../../exitCodes.js';
 import { errorMessage, formatValue, reportError } from '../../../output.js';
 import { Interrupted } from '../../../prompter.js';
-import { TIERS, lookupKey, tierFile } from '../../../tierFiles.js';
+import { TIERS, lookupTier, tierFile } from '../../../tierFiles.js';
 import { parseValue } from '../../../values.js';
 import { validateSet } from '../../../writeTier.js';
 import { applySet } from '../set.js';
@@ -91,7 +91,7 @@ export function allowedTiers(entry) {
  */
 export async function currentValue(session, key, entry) {
   const { tiers } = await readTiers({ ...session.context, tier: undefined });
-  const winner = tiers.map(({ tier, read }) => ({ tier, ...lookupKey(read.data, key) })).find((found) => found.set);
+  const winner = tiers.map((found) => ({ tier: found.tier, ...lookupTier(found, key) })).find((found) => found.set);
   const fallback = registryDefault(entry);
 
   return winner

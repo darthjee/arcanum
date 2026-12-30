@@ -10,7 +10,7 @@
 
 import { checkKey } from '../../../args.js';
 import { EXIT_ERROR, EXIT_OK, UsageError } from '../../../exitCodes.js';
-import { lookupKey } from '../../../tierFiles.js';
+import { lookupKey, lookupTier, tierSources } from '../../../tierFiles.js';
 import {
   AGENT_PATTERN, EMAIL_KEY, NAME, STRING_VALUE, agentKey, genericFields, readAgents, readEmailTiers, resolvedFields,
   shownValue
@@ -223,12 +223,7 @@ async function showAgent(context, agent) {
   const resolution = await agentEmail.resolve(repoPath, agent);
   const resolved = resolvedFields(resolution);
   const keys = { agents: agentKey(agent), email: EMAIL_KEY };
-  const breakdown = tiers.map(({ tier, file, read }) => ({
-    tier,
-    file,
-    agents: lookupKey(read.data, keys.agents),
-    email: lookupKey(read.data, keys.email)
-  }));
+  const breakdown = tiers.map((entry) => tierBreakdown(entry, keys));
   const data = {
     agent,
     resolved,
@@ -238,6 +233,25 @@ async function showAgent(context, agent) {
   context.output.result(detailText(breakdown, keys, resolved), data);
 
   return resolved.email === null ? EXIT_ERROR : EXIT_OK;
+}
+
+/**
+ * @param {object} entry - a tier read.
+ * @param {{agents: string, email: string}} keys - the two keys.
+ * @returns {{tier: string, file: (string|null), agents: object, email: object}}
+ *   each key's effective lookup in the tier, and the file that supplies
+ *   the tier: the first one setting either key.
+ */
+function tierBreakdown(entry, keys) {
+  const supplier = tierSources(entry)
+    .find(({ read }) => Object.values(keys).some((key) => lookupKey(read.data, key).set));
+  const lookup = (key) => {
+    const { set, value } = lookupTier(entry, key);
+
+    return { set, value };
+  };
+
+  return { tier: entry.tier, file: (supplier || entry).file, agents: lookup(keys.agents), email: lookup(keys.email) };
 }
 
 /**

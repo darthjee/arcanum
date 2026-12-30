@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { harnessDir } from '../../shared/lib/config/globalFiles.js';
 import RepoPath from '../../shared/lib/file/RepoPath.js';
 import { UsageError } from './exitCodes.js';
 
@@ -59,7 +60,7 @@ export async function resolveClaudeConfigDir({ flag, env, cwd, warn }) {
   }
 
   if (env.HOME) {
-    const dir = path.join(env.HOME, '.claude');
+    const dir = harnessDir(env);
 
     return { dir, source: 'default', state: await dirState(dir) };
   }

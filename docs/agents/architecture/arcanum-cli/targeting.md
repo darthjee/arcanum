@@ -24,6 +24,10 @@ Account states:
 - Directory exists with no config file: reads are empty; writes create it normally.
 - The CLI never verifies that an Arcanum install exists in the directory.
 
+### Global files
+
+The `global` tier is two files, located by `shared/lib/config/globalFiles.js`: the harness file (`arcanum-config.json` in the account directory) and the shared one (`$HOME/.arcanum/config.json`, unresolved without `HOME`). Commands that resolve a value (`get`, `setup` current values and the shortcuts) read the harness file, then the shared one, key by key with no merging; `--claude-config-dir` only chooses the harness file. A global value in `get --json` carries `origin` (`harness` or `shared`), and `tiers.global.sources` in `--all-tiers --json` reports each file. Writes, `list`, `info` and `doctor` use the harness file only.
+
 ### Repository
 
 The repo is the cwd or `--repo <path>`, normalized through `RepoPath#toplevel`. Missing/not-directory targeting is usage error `2`. A bare repo, non-repo path or missing `git` resolves as no repo; this is a result rather than an error where an explicit repo tier is not required.
