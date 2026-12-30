@@ -1,6 +1,6 @@
 # Harness-Neutral Global Config
 
-- **Status:** Ready
+- **Status:** Implementing
 - **Origin:** #1109
 - **Folded by:** #1114
 
