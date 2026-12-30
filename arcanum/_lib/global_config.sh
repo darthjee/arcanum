@@ -4,14 +4,24 @@
 # chain (local repo state -> repo config -> global user config ->
 # hardcoded default; see arcanum/_lib/config_chain.sh).
 #
-# Resolved from ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json
-# — the same env var Claude Code itself uses to relocate its own config
+# Two files make up this tier:
+#   harness file  ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json;
+#                 unresolved when CLAUDE_CONFIG_DIR and HOME are both
+#                 unset or empty.
+#   shared file   $HOME/.arcanum/config.json; unresolved when HOME is
+#                 unset or empty. Never created by a read.
+# Reads take each key from the harness file when it defines it (holds a
+# non-null value at the full key path), else from the shared file;
+# values are never merged across the two. Writes and the version
+# pointer go to the harness file only.
+#
+# The harness directory follows the same env var Claude Code itself uses to relocate its own config
 # directory for multi-account setups, falling back to Claude Code's own
 # documented default (~/.claude) when unset. Bare filename, no
 # subfolder — reuses the exact same base name as the repo-local file
-# (.claude/state/arcanum-config.json). Not repo-scoped at all: this
-# file lives outside every repo, shared across every project the
-# active account/profile touches.
+# (.claude/state/arcanum-config.json). Not repo-scoped at all: both
+# files live outside every repo, shared across every project the
+# active account/profile (or, for the shared file, the user) touches.
 #
 # This file is meant to be SOURCED, not executed directly. Every public
 # function below takes a leading <repo_path> argument for signature
@@ -36,35 +46,33 @@ source "${_GLOBAL_CONFIG_LIB_DIR}/lock.sh"
 source "${_GLOBAL_CONFIG_LIB_DIR}/repo_config.sh"
 
 # _global_config_file
-#   Prints the resolved path to the global config file, or nothing if
-#   it can't be resolved (no $HOME and no CLAUDE_CONFIG_DIR). Always
-#   exits 0.
+#   Prints the resolved path to the harness global config file, or
+#   nothing if it can't be resolved (CLAUDE_CONFIG_DIR and HOME both
+#   unset or empty). Always exits 0.
 _global_config_file() {
-  local dir="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
-  [[ -n "$dir" ]] || return 0
+  local dir="${CLAUDE_CONFIG_DIR:-}"
+  if [[ -z "$dir" ]]; then
+    [[ -n "${HOME:-}" ]] || return 0
+    dir="${HOME}/.claude"
+  fi
   echo "${dir}/arcanum-config.json"
 }
 
-# global_config_read <repo_path> <namespace> <key>
-#   Prints (jq -c, compact) the value of .<namespace>.<key> from the
-#   global config file if present (presence-checked, so a value of
-#   `false`/`0` still counts). Prints nothing if the file is missing,
-#   malformed, or unresolvable (no $HOME/CLAUDE_CONFIG_DIR available) —
-#   a broken/absent global tier must never error, only degrade to "no
-#   value". Always exits 0 — callers apply their own default for an
-#   empty result. <repo_path> is accepted but unused/ignored, see this
-#   file's header.
-#
-#   <key> may be a dot-separated path (e.g. "agents.architect"), in
-#   which case it's resolved as a nested path under <namespace> via jq
-#   getpath instead of direct indexing, mirroring repo_config_read (see
-#   repo_config.sh) — a getpath lookup that doesn't exist and one
-#   that's explicitly `null` both count as "absent". Keys without a "."
-#   behave exactly as before (direct .[$ns][$k] indexing).
-global_config_read() {
-  local namespace="$2" key="$3"
-  local file
-  file="$(_global_config_file)"
+# _global_config_shared_file
+#   Prints the resolved path to the shared global config file, or
+#   nothing if it can't be resolved (HOME unset or empty). Always
+#   exits 0.
+_global_config_shared_file() {
+  [[ -n "${HOME:-}" ]] || return 0
+  echo "${HOME}/.arcanum/config.json"
+}
+
+# _global_config_read_file <file> <namespace> <key>
+#   global_config_read's presence-checked lookup against one file.
+#   Prints nothing for an empty <file> argument, or a missing,
+#   unreadable or malformed file. Always exits 0.
+_global_config_read_file() {
+  local file="$1" namespace="$2" key="$3"
   [[ -n "$file" && -f "$file" ]] || return 0
 
   if [[ "$key" == *.* ]]; then
@@ -76,6 +84,45 @@ global_config_read() {
   elif jq -e --arg ns "$namespace" --arg k "$key" \
       '(.[$ns] // {}) | has($k)' "$file" >/dev/null 2>&1; then
     jq -c --arg ns "$namespace" --arg k "$key" '.[$ns][$k]' "$file"
+  fi
+
+  return 0
+}
+
+# global_config_read <repo_path> <namespace> <key>
+#   Prints (jq -c, compact) the effective global value of
+#   .<namespace>.<key>: the harness file's when it defines the key (a
+#   non-null value, so `false`/`0`/`""`/`[]` count), else the shared
+#   file's when that one defines it. When neither defines it, a flat
+#   key held as an explicit `null` still prints `null` (the harness
+#   file's presence first). Prints nothing when no file holds the key,
+#   or both are missing, malformed or unresolvable — a broken/absent
+#   global tier must never error, only degrade to "no value". A broken
+#   file on one side leaves the other one applying. Always exits 0 —
+#   callers apply their own default for an empty result. <repo_path> is
+#   accepted but unused/ignored, see this file's header.
+#
+#   <key> may be a dot-separated path (e.g. "agents.architect"), in
+#   which case it's resolved as a nested path under <namespace> via jq
+#   getpath instead of direct indexing, mirroring repo_config_read (see
+#   repo_config.sh) — a getpath lookup that doesn't exist and one
+#   that's explicitly `null` both count as "absent". Keys without a "."
+#   behave exactly as before (direct .[$ns][$k] indexing).
+global_config_read() {
+  local namespace="$2" key="$3"
+  local harness shared
+
+  harness="$(_global_config_read_file "$(_global_config_file)" "$namespace" "$key")"
+  if [[ -n "$harness" && "$harness" != "null" ]]; then
+    echo "$harness"
+    return 0
+  fi
+
+  shared="$(_global_config_read_file "$(_global_config_shared_file)" "$namespace" "$key")"
+  if [[ -n "$shared" && "$shared" != "null" ]]; then
+    echo "$shared"
+  elif [[ -n "${harness:-$shared}" ]]; then
+    echo "${harness:-$shared}"
   fi
 
   return 0
