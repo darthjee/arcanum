@@ -19,7 +19,7 @@ The layout is flat, with no `utils/` level. Core's `utils/` only means something
 ```text
 shared/
   lib/
-    config/   ConfigChain.js, RepoConfig.js, RepoConfigWriter.js, ConfigError.js, AgentEmail.js, KeyRegistry.js, keys.json
+    config/   ConfigChain.js, RepoConfig.js, RepoConfigWriter.js, ConfigError.js, AgentEmail.js, KeyRegistry.js, globalFiles.js, keys.json
     file/     Lock.js, LockTimeoutError.js, RepoPath.js
   spec/
     config/     <Name>_spec.js, mirroring lib/config/ 1:1
@@ -163,7 +163,7 @@ These are the services on the surface besides the writer (see [Writer API](#writ
 
 ### `ConfigChain#readWithSource` and `AgentEmail`
 
-- **`ConfigChain#readWithSource(repoPath, namespace, ...keys)`** is the one resolution loop: it returns `{ value, tier, file, key }` (the raw value, the winning tier, that tier's absolute file and the winning key as passed), or `undefined` when every key in every tier is absent or `null`. `read` is a thin wrapper over it, so value and provenance cannot drift. `readTiers` returns what each tier holds for one key, shadowed tiers included.
+- **`ConfigChain#readWithSource(repoPath, namespace, ...keys)`** is the one resolution loop: it returns `{ value, tier, file, key }` (the raw value, the winning tier, that tier's absolute file and the winning key as passed), plus `origin` (`harness` or `shared`) on a global result, whose two files are resolved by `globalFiles.js` (see [The shared global file](shared-state-and-configuration.md#the-shared-global-file)), or `undefined` when every key in every tier is absent or `null`. `read` is a thin wrapper over it, so value and provenance cannot drift. `readTiers` returns what each tier holds for one key, shadowed tiers included, with both global files under the `global` entry's `sources`.
 - **`shared/lib/config/AgentEmail.js`** wraps the two-key, per-tier lookup `git.agents.<agent>` then `git.email`:
   - `resolve(repoPath, agent)` → `{ email, raw, tier, key }` or `undefined`. `raw` is the value before `{agent}` substitution, `key` the full dotted key. An explicit `""` resolves with `email: undefined`, so a caller can still show where the empty value lives. This is the CLI's entry point (`agents email` and the setup wizard's identity section).
   - `get(repoPath, agent, modelEmail)` → `resolve`'s email, or `modelEmail` when nothing resolves or the value is `""`. It replaced the three private `_agentEmailGet` copies in core's commit commands (`AutoNewIssueCommitIssue`, `AutoPlanIssueCommitPlan`, `AutoFixIssueCommitChange`).
