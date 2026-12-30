@@ -12,7 +12,7 @@ Main plan: [plan.md](plan.md)
 
 `namespace` is optional as in `RepoConfigWriter`. `origin` is `harness` or `shared`; `file` is `null` when nothing changed; `remaining` is `null` or `{ origin, file, value }`; `skipped` is `null` or `'unresolved'`. Refusals throw `ConfigError` with `code` `MALFORMED`, `NOT_AN_OBJECT` or `UNWRITABLE` and `details`/`file` as `ConfigError` already carries it.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 

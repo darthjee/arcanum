@@ -21,7 +21,7 @@ Stderr lines (shell and core identical; stdout unchanged; exit `0`):
 - `Warning: could not create the global config directory for <file> — '<namespace>.<key>' was not written.`
 - `Warning: <dir> is not a directory — '<namespace>.<key>' was not written.` (explicit harness target only)
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 

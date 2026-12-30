@@ -5,7 +5,7 @@ Issue: [1122-shared-global-config-target-unset-and-protect-global-writes.md](../
 ## Overview
 Give global writes the target rules, lock order, malformed-file refusals and reporting of the spec, in the shell writer, a new shared JavaScript writer and the `core/` config classes. The CLI keeps writing the harness file until #1125.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 
