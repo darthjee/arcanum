@@ -123,7 +123,8 @@ What the container can see of the host filesystem. Every rule follows the [Secur
 | --- | --- | --- | --- | --- |
 | Repo | `$REPO_PATH` | `rw` | always, with `-w "$REPO_PATH"` | the target repo, including `.claude/state/` and `.claude/configuration/` |
 | Git common dir | `git -C "$REPO_PATH" rev-parse --path-format=absolute --git-common-dir` | `rw` | only when `$REPO_PATH/.git` is a file (a worktree) | refs, objects and `worktrees/<name>/` live there |
-| Global arcanum config | `$CLAUDE_CONFIG_DIR/arcanum-config.json` | `ro` | `--needs=global-config`, and only when the file exists | the global tier of the config chain |
+| Harness global config | `$CLAUDE_CONFIG_DIR/arcanum-config.json` | `ro` | `--needs=global-config`, and only when the file exists | the global tier of the config chain |
+| Shared global config | `$HOME/.arcanum/config.json` | `ro` | `--needs=global-config`, `HOME` set, and only when the file exists | the global tier of the config chain |
 | Log location | the resolved `engine.log.location` directory | `rw` | every call, when `engine.log.location` is set and outside the repo | `InvocationLog` appends `arcanum-<repo>-log.txt` there |
 | Git global config | the host's global git config file | `ro` | `--needs=gitconfig` | commit identity, `user.ghuser`, aliases and other user settings |
 | `known_hosts` | `~/.ssh/known_hosts` | `ro` | `--needs=remote`, ssh remotes only | host-key checking for `git` over SSH |
@@ -133,7 +134,7 @@ What the container can see of the host filesystem. Every rule follows the [Secur
 Not mounted, ever:
 
 - **The arcanum install.** The image carries its own copy at the same version (see [What the runtime target bakes in](#what-the-runtime-target-bakes-in)).
-- **The rest of `CLAUDE_CONFIG_DIR`.** It holds Claude Code credentials, session transcripts and other projects' settings. No native command reads anything there except `arcanum-config.json`. The global `settings.json` is written in-process by per-repo migrations, which never go through dispatch. A dispatched `permission-grant-add` against an out-of-repo file mounts that file's parent directory read-write (`--path-arg=…:rw-mkdir`); for the global settings file that is all of `CLAUDE_CONFIG_DIR`. That is an accepted, documented cost, not a current use: a single-file mount can't replace it, because `PermissionGrant` writes `<file>.tmp` and `<file>.lock` beside the file.
+- **The rest of `CLAUDE_CONFIG_DIR`.** It holds Claude Code credentials, session transcripts and other projects' settings. No native command reads anything there except `arcanum-config.json`. No directory is mounted for the shared file either. The global `settings.json` is written in-process by per-repo migrations, which never go through dispatch. A dispatched `permission-grant-add` against an out-of-repo file mounts that file's parent directory read-write (`--path-arg=…:rw-mkdir`); for the global settings file that is all of `CLAUDE_CONFIG_DIR`. That is an accepted, documented cost, not a current use: a single-file mount can't replace it, because `PermissionGrant` writes `<file>.tmp` and `<file>.lock` beside the file.
 - **Host `/tmp` or the scratchpad as a whole.** Native commands that need scratch space use the container's own tmpfs `/tmp`. Files a skill hands over are mounted one by one as argument paths.
 - **`~/.ssh` private keys, `~/.ssh/config`, `~/.config/gh`, the Docker socket.** See [Environment](#environment) for how credentials reach the container instead.
 
@@ -145,7 +146,12 @@ When the repo is a git worktree, `$REPO_PATH/.git` is a file containing `gitdir:
 
 ### Global arcanum config
 
-Dispatch resolves the config dir on the host (`CLAUDE_CONFIG_DIR`, or else `$HOME/.claude`) and passes it as `-e CLAUDE_CONFIG_DIR=<host path>`, because the container's `HOME` is synthetic. Only `arcanum-config.json` under it is mounted, at the same path, `ro`. If it does not exist, nothing is mounted and the global tier reads as empty, as it does natively. No native command writes the global arcanum config, so there is no `rw` variant.
+The global tier is two files: the harness one and the shared one. Each is mounted at its host path, `ro`, only when it exists as a file, and one missing file never affects the other mount. A missing file reads as no value, as it does natively.
+
+- **Harness file:** dispatch resolves the config dir on the host (`CLAUDE_CONFIG_DIR`, or else `$HOME/.claude`) and passes it as `-e CLAUDE_CONFIG_DIR=<host path>`, because the container's `HOME` is synthetic. With both unset, `CLAUDE_CONFIG_DIR` is left unset.
+- **Shared file:** dispatch passes the host's home as `ARCANUM_HOST_HOME`, only when `HOME` is set. It is an internal variable, read only inside a container to locate `.arcanum/config.json`. With `HOME` unset the shared file is unresolved and nothing is mounted for it.
+
+Global files cannot be written from inside a container: every such write is refused with a warning, so nothing lands in container-local storage. There is no `rw` variant. Migrations run on the host, so version pointers are never written from a container.
 
 ### Shared state and locks
 
@@ -204,6 +210,7 @@ Natively `HOME` is a proxy: `gh` finds its auth through it, git finds `~/.gitcon
 | Natively through `HOME` | Under docker |
 | --- | --- |
 | `~/.claude/arcanum-config.json` | `-e CLAUDE_CONFIG_DIR=<host path>` plus the global-config mount |
+| `~/.arcanum/config.json` | `-e ARCANUM_HOST_HOME=<host home>` plus the global-config mount |
 | `~/.gitconfig` | `-e GIT_CONFIG_GLOBAL=<host path>` plus the gitconfig mount |
 | `~/.ssh/known_hosts` | the `known_hosts` mount, used through `GIT_SSH_COMMAND` |
 | `gh` auth under `~/.config/gh` or the keychain | `-e GH_TOKEN` |
@@ -262,7 +269,7 @@ The image entrypoint adds `LD_PRELOAD`, `NSS_WRAPPER_PASSWD` and `NSS_WRAPPER_GR
 
 ### Container infrastructure env
 
-The variables a nested `env -i` call inside the container keeps, on top of its own allowlist: `ARCANUM_IN_DOCKER`, `HOME`, `CLAUDE_CONFIG_DIR`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_COUNT` and its `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>` entries, `GIT_SSH_COMMAND`, `SSH_AUTH_SOCK`, `GH_TOKEN`, `GH_HOST`, `GH_ENTERPRISE_TOKEN`, and the passwd-entry variables. Each is forwarded only when set, so a nested call never gains a credential its outer command didn't have.
+The variables a nested `env -i` call inside the container keeps, on top of its own allowlist: `ARCANUM_IN_DOCKER`, `HOME`, `CLAUDE_CONFIG_DIR`, `ARCANUM_HOST_HOME`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_COUNT` and its `GIT_CONFIG_KEY_<n>`/`GIT_CONFIG_VALUE_<n>` entries, `GIT_SSH_COMMAND`, `SSH_AUTH_SOCK`, `GH_TOKEN`, `GH_HOST`, `GH_ENTERPRISE_TOKEN`, and the passwd-entry variables. Each is forwarded only when set, so a nested call never gains a credential its outer command didn't have.
 
 ## Dispatch
 
@@ -337,7 +344,7 @@ The shim passes `engine_dispatch` a per-command env allowlist and flags in the s
 
 | Tag | Mounts | Env |
 | --- | --- | --- |
-| `global-config` | `$CLAUDE_CONFIG_DIR/arcanum-config.json`, `ro`, if it exists ([Global arcanum config](#global-arcanum-config)) | `-e CLAUDE_CONFIG_DIR=<host path>` |
+| `global-config` | `$CLAUDE_CONFIG_DIR/arcanum-config.json` and `$HOME/.arcanum/config.json`, `ro`, each if it exists ([Global arcanum config](#global-arcanum-config)) | `-e CLAUDE_CONFIG_DIR=<host path>`, `-e ARCANUM_HOST_HOME=<host home>` |
 | `gitconfig` | the global git config file, `ro` ([Git and SSH config](#git-and-ssh-config)) | `-e GIT_CONFIG_GLOBAL=<host path>` |
 | `gh` | — | `-e GH_TOKEN` (or `GH_HOST` + `GH_ENTERPRISE_TOKEN`), resolved on the host ([gh credentials](#gh-credentials)) |
 | `remote` | agent socket and `known_hosts` for an ssh remote ([Git remote access](#git-remote-access)) | `SSH_AUTH_SOCK` + `GIT_SSH_COMMAND`, or `GH_TOKEN` + credential-helper `GIT_CONFIG_*` for https |
@@ -376,11 +383,12 @@ docker run \
   -v "$COMMON_DIR:$COMMON_DIR" \                   # worktrees only
   -v "$LOG_DIR:$LOG_DIR" \                         # when engine.log.location is set, outside the repo
   -v "$CLAUDE_CONFIG_DIR/arcanum-config.json:$CLAUDE_CONFIG_DIR/arcanum-config.json:ro" \  # --needs=global-config
+  -v "$HOME/.arcanum/config.json:$HOME/.arcanum/config.json:ro" \  # --needs=global-config
   -v "$GIT_GLOBAL:$GIT_GLOBAL:ro" \                # --needs=gitconfig
   -v "$BODY_FILE:$BODY_FILE:ro" \                  # --path-arg=3:ro
   -e ARCANUM_IN_DOCKER=1 -e ARCANUM_REPO_PATH \    # fixed env
   -e GIT_CONFIG_COUNT -e GIT_CONFIG_KEY_0 -e GIT_CONFIG_VALUE_0 -e GIT_CONFIG_KEY_1 -e GIT_CONFIG_VALUE_1 \
-  -e CLAUDE_CONFIG_DIR -e GIT_CONFIG_GLOBAL -e GH_TOKEN \   # from --needs
+  -e CLAUDE_CONFIG_DIR -e ARCANUM_HOST_HOME -e GIT_CONFIG_GLOBAL -e GH_TOKEN \   # from --needs
   -e <each allowlisted name that is set, except HOME and PATH> \
   darthjee/arcanum:<version> \                     # Distribution and versioning
   github-issue-create "$REPO_PATH" "$TITLE" "$BODY_FILE"
