@@ -41,7 +41,15 @@ Each per-repo migration entry (see `arcanum/migrations/repos/<version>/migration
 - **`"local"`** — satisfied once *that clone's own* **local** pointer reaches this entry's version folder. Every clone must independently apply it — the local pointer can lag the committed one by an arbitrary amount per clone, since it never travels through git.
 - **`"global"`** — satisfied once the **global** pointer reaches this entry's version folder. Unlike the other two, this pointer isn't per-repo or per-clone at all — it's shared machine/account-wide, so the *first* repo whose run reaches a `"global"`-scoped entry and advances the pointer satisfies every other repo on the same machine/account immediately, even a repo that has never run its own migrations before. Running `/arcanum-migrate` under a different Claude Code profile (a different `CLAUDE_CONFIG_DIR`) makes an already-satisfied global entry look pending again under that profile — intended, mirrors the global config file's own per-profile scoping, not a bug.
 
-`arcanum/migrations/run.sh` walks a single loop over the union of all three pointers' pending versions (not three separate passes), so entries stay in their authored relative order within a version even when they mix scopes. See `docs/agents/architecture/per-repo-migrations.md` for the full `migrations.json` schema and runner-chain details.
+### The shared global file has its own pointer
+
+`~/.arcanum/config.json` carries its own `.migrations.version`, independent of the harness file's:
+
+- A `"global"` entry with `"origin": "shared"` in its manifest uses the shared file's pointer. Without `origin` (or with `"harness"`), it uses the global pointer described above.
+- When there is no harness folder (it does not exist at the start of a run), every `"global"` entry uses the shared pointer, and the folder is not created. If it appears later, those entries run again from the harness pointer, so global migrations must be idempotent.
+- If a global write is skipped or refused while a migration runs, the run halts and no pointer advances for that version, even for a skippable entry. Fix the cause and run `/arcanum-migrate` again.
+
+`arcanum/migrations/run.sh` walks a single loop over the union of all pointers' pending versions (not three separate passes), so entries stay in their authored relative order within a version even when they mix scopes. See `docs/agents/architecture/per-repo-migrations.md` for the full `migrations.json` schema and runner-chain details.
 
 ## A third tracker, just for `type: "instructions"` entries
 
