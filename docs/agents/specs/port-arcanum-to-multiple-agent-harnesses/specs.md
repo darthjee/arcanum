@@ -17,6 +17,22 @@ Implementation is split into two sequential Epics:
 
 **Dependency:** The Pi.dev feature-parity Epic is blocked by the multi-harness foundation Epic. Pi.dev is a later validation of the completed foundation, not parallel foundation work.
 
+## Target Layout
+
+- Shared, harness-neutral skill content lives under `skills/<skill-name>/`. A skill directory contains `SKILL.md`, auxiliary markdown, and harness-neutral deterministic logic. This is one canonical source tree for every harness.
+- Harness-specific files live under `adapters/<harness>/` (initially `adapters/claude-code/` and `adapters/pi/`). Each adapter directory may contain its checked-in manifest, harness-specific adapter code, and adapter tests. Additional harnesses may add sibling directories without changing canonical skill content.
+- Existing unrelated root areas (`core/`, `shared/`, `cli/`, `docs/`, `arcanum/`, and others) remain where they are. Skill relocation does not flatten or merge unrelated project areas.
+- Canonical skill bodies are never copied or transformed at runtime. Harness adapters translate discovery, invocation, and host primitives at a narrow boundary.
+
+## Migration and Conflict Handling
+
+- Fresh installs use the target layout directly.
+- Existing Claude Code installs, git-clone installs, and existing Pi.dev skill installs are recognized and migrated by the installer/updater. Repeated installs and updates are idempotent and safely re-runnable.
+- Migration removes or replaces only paths positively established as Arcanum-owned through install metadata or a manifest. It never infers ownership from a familiar filename. User-owned files, host-specific files, and unrelated files are preserved.
+- A destination conflict is reported and left untouched. If the conflict is at a destination Arcanum requires, the affected migration stops with an actionable recovery path instead of silently overwriting, partially succeeding, or deleting the user's file.
+- Interactive decisions use deterministic scripts and explicit repo/target paths. TTY prompts use the project's structured/Tty-first convention; headless behavior must use the declared structured fallback, never free-text yes/no.
+- Layout migration is installation-level by default, not a repository migration. A per-repository migration is required only when implementation proves a repo-local config shape or semantics must change, and must ship with the release that introduces it.
+
 ## Key Decisions
 
 - **Architecture alternative:** Keep one canonical skill source with thin per-harness adapters. Reject per-harness skill copies because they drift. Design the adapter contract to admit future harnesses, but implement only Claude Code preservation and Pi.dev support in this migration; defer other adapters.
@@ -107,10 +123,12 @@ The current Pi.dev installation is `1.11.0`. The initial Pi adapter uses `1.11.0
 
 ## Ownership
 
-- **New `harness` specialist agent:** Created in a dedicated implementation issue during the later spec-driven split (not during spec generation). Owns `adapters/<harness>/` manifests and harness-specific adapters after the migration handoff.
-- **`architect` shared responsibility:** Owns the cross-harness schema and capability contract, and shares responsibility with `harness` through completion of the multi-harness foundation and initial Pi.dev parity migration. The architect coordinates layout migration and cross-agent changes, then hands off harness-specific adapters.
-- **Existing specialists:** Retain ownership of shared skill content by type.
-- **Documentation and roster:** Update the agent roster and project instructions for the new layout and ownership.
+- **`harness` specialist:** created before foundation implementation starts and explicitly owns `adapters/<harness>/` manifests, harness-specific adapters, and adapter tests after the migration handoff.
+- **`architect`:** owns the cross-harness schema, capability contract, layout migration coordination, and shared responsibility for the foundation and initial Pi.dev parity migration through handoff.
+- **Existing specialists:** retain ownership of shared skill content and existing project areas by type; they do not own harness adapter manifests or harness-specific adapters.
+- **Documentation:** the agent roster and project instructions must name the `harness` specialist and its handoff boundary in the same implementation work that creates it.
+
+The implementation split creates the dedicated harness-agent issue first. The foundation Epic is blocked by creation and recording of that agent; it must not be created as actionable implementation until the agent issue is defined. Existing content specialists complete shared-skill content work independently, while the architect coordinates cross-agent layout and migration changes.
 
 ## Open Points
 
@@ -123,6 +141,8 @@ Detailed implementation planning and any split into part files remain open for #
 | Part / section | Destination |
 | --- | --- |
 | hub: Goal, Scope and Epic Boundaries | `drop` (tracking/planning context superseded by implementation) |
+| hub: Target Layout | `docs/agents/architecture/overview-and-layout.md` (record the canonical `skills/` source and `adapters/<harness>/` layout) |
+| hub: Migration and Conflict Handling | `docs/agents/architecture/install-and-release.md` (record idempotent, non-destructive installation migration and conflict behavior) |
 | hub: Key Decisions and Adapter Contract and Capability Model | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record the durable canonical-source/adapter contract, capability semantics, and installer decisions) |
-| hub: Ownership | `docs/agents/architecture/agent-roster-and-delegation.md` (record `harness` specialist ownership and handoff) |
+| hub: Ownership | `docs/agents/architecture/agent-roster-and-delegation.md` (record `harness` specialist ownership, agent-first sequencing, and architect handoff) |
 | hub: Open Points | `drop` (remaining adapter-specific conformance matrix detail is tracked for #1093 / #1094) |
