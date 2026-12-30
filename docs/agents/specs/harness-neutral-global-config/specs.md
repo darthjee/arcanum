@@ -17,6 +17,7 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 - Separate source reporting for harness-global and shared-global values.
 - Atomic, locked, malformed-file-safe writes and explicit output of the file changed.
 - Version-skew, missing-file, and `HOME`-unset behavior.
+- Architecture docs and the end-user global config and CLI guides.
 
 ### Out of scope
 
@@ -24,7 +25,6 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 - Moving or renaming repository-level `.claude/` configuration files.
 - A new environment variable for relocating `~/.arcanum`.
 - Removing or deprecating the harness-global file.
-- Full implementation in this generation issue; the linked parts are intentional outlines.
 
 ## Key Decisions
 
@@ -35,6 +35,19 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 - Global unset removes a key from the effective source and reports if the other source still supplies it.
 - The shared file is read-only in Docker mounts and is created only as the result of a write.
 - No automatic migration moves existing values.
+- Existing installs behave the same: a value already in a harness file still wins and is still updated in place. The one behaviour change is that a global write of a key the harness file does not define goes to the shared file.
+- The harness directory keeps the current `CLAUDE_CONFIG_DIR` / `~/.claude` rule. Until the adapters of #1092 exist, a user of another harness who also has a `~/.claude/arcanum-config.json` sees its values override the shared ones.
+- This work complements the `config.resolve` capability of #1092 and should land before the Pi.dev parity work.
+
+## Rejected alternatives
+
+- The shared file overrides the harness file: it silently changes existing installs and removes per-account overrides.
+- The shared file replaces the harness file through a migration: it breaks multi-account setups.
+- Always writing to the shared file: a value in the harness file would shadow the new one.
+
+## Open points
+
+Each part lists its own. Source naming, write targeting, and CLI output belong to #1111; migrations, Docker, and version skew belong to #1112.
 
 ## Parts
 
@@ -47,9 +60,11 @@ Define a shared global configuration file at `~/.arcanum/config.json` that compl
 
 | Part / section | Destination |
 | --- | --- |
-| `hub: Goal, Scope` | `drop` (the implementation docs derive feature behavior from the issue and parts) |
-| `hub: Key Decisions` | `docs/agents/architecture.md` (summary) and `docs/agents/architecture/shared-state.md` (shared config behavior) |
-| `resolution.md` | `docs/agents/architecture/shared-state.md` and `docs/agents/architecture/config-resolution.md` |
-| `writes.md` | `docs/agents/architecture/shared-state.md` and `docs/agents/architecture/config-resolution.md` |
-| `cli.md` | `docs/agents/architecture/config-resolution.md` and `docs/agents/cli.md` |
-| `runtime.md` | `docs/agents/architecture/runtime.md` and `docs/agents/architecture/docker.md` |
+| hub: Goal, Scope | `drop` (the folded architecture docs describe the delivered behaviour) |
+| hub: Key Decisions | `docs/agents/architecture/shared-state-and-configuration.md` |
+| hub: Rejected alternatives | `docs/agents/architecture/shared-state-and-configuration.md` |
+| hub: Open points | `drop` (resolved by the enhancement issues) |
+| `resolution.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
+| `writes.md` | `docs/agents/architecture/shared-state-and-configuration.md` |
+| `cli.md` | `docs/agents/architecture/arcanum-cli.md` |
+| `runtime.md` | `docs/agents/architecture/per-repo-migrations.md` and `docs/agents/architecture/docker-engine.md` |
