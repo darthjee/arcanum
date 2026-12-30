@@ -22,8 +22,9 @@ import { reportGlobalWrite } from './reportGlobalWrite.js';
  * `GlobalConfigWriter`, which picks the harness or the shared file,
  * takes its own locks and never overwrites a malformed one; the outcome
  * is reported on stderr like the shell's `global_config_write` (see
- * `reportGlobalWrite`), a skipped or refused write included, and stdout
- * and the exit code don't change. A key registered in `keys.json` is
+ * `reportGlobalWrite`), a skipped or refused write included (every one
+ * is refused inside a container), and stdout and the exit code don't
+ * change. A key registered in `keys.json` is
  * read through `ConfigChain`, so its entry's `tiers` decide which tier
  * files are consulted (a JSON `null` there falls through, like any
  * chain read, and the global tier also falls back to the shared

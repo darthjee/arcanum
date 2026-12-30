@@ -16,6 +16,15 @@ describe('reportGlobalWrite', () => {
     expect(process.stderr.write).toHaveBeenCalledOnceWith('arcanum: wrote ns.k to /f.json\n');
   });
 
+  it('reports a write refused inside a container', async () => {
+    const result = { changed: false, file: null, origin: null, skipped: 'container' };
+
+    await expectAsync(reportGlobalWrite('ns.k', async () => result)).toBeResolvedTo(result);
+    expect(process.stderr.write).toHaveBeenCalledOnceWith(
+      'Warning: global config files are read-only inside a container — \'ns.k\' was not written.\n'
+    );
+  });
+
   ['MALFORMED', 'NOT_AN_OBJECT'].forEach((code) => {
     it(`reports a ${code} refusal as a malformed file`, async () => {
       const write = failing(new ConfigError(code, 'boom', { file: '/f.json' }));

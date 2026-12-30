@@ -50,7 +50,8 @@ async function expectStamped(result, { repoPath }) {
 // `<command> <repo> <args...>`.
 describe('init-claude setup engine_dispatch routing (via the real shims)', () => {
   // stamp_arcanum_version.sh declares `--needs=global-config`: the docker
-  // run always carries `-e CLAUDE_CONFIG_DIR`, plus a `:ro` mount of
+  // run always carries `-e CLAUDE_CONFIG_DIR` and `-e ARCANUM_HOST_HOME`,
+  // plus a `:ro` mount of
   // `$CLAUDE_CONFIG_DIR/arcanum-config.json` only when that file exists.
   itRoutesWithInvocationLog(
     'stamp_arcanum_version.sh with a global arcanum-config.json',
@@ -69,7 +70,7 @@ describe('init-claude setup engine_dispatch routing (via the real shims)', () =>
 
         return [`${file}:${file}:ro`];
       },
-      dockerEnvNames: ['CLAUDE_CONFIG_DIR']
+      dockerEnvNames: ['CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME']
     }
   );
 
@@ -81,7 +82,7 @@ describe('init-claude setup engine_dispatch routing (via the real shims)', () =>
       prepare: async () => ({ args: [] }),
       check: expectStamped,
       dockerArgs: ({ repoPath }) => [repoPath],
-      dockerEnvNames: ['CLAUDE_CONFIG_DIR']
+      dockerEnvNames: ['CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME']
     }
   );
 

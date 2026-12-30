@@ -159,7 +159,7 @@ describe('arcanum-split-issue spec-coverage native-only routing (via the real sp
      */
     function expectRun(calls, after) {
       expectRunWith(calls, repo.repoPath, after, {
-        mounts: [world.mounts[0]], envNames: ['CLAUDE_CONFIG_DIR', 'GH_TOKEN']
+        mounts: [world.mounts[0]], envNames: ['CLAUDE_CONFIG_DIR', 'ARCANUM_HOST_HOME', 'GH_TOKEN']
       });
 
       const [run] = runCalls(calls);

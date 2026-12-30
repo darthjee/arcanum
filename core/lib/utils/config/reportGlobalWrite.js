@@ -43,6 +43,10 @@ export async function reportGlobalWrite(label, write) {
  * @returns {string} the stderr line describing it.
  */
 function outcomeLine(label, { changed, file, skipped }) {
+  if (skipped === 'container') {
+    return `Warning: global config files are read-only inside a container — '${label}' was not written.\n`;
+  }
+
   if (skipped === 'unresolved') {
     return 'Warning: could not resolve the shared global config (HOME is unset)'
       + ` — '${label}' was not written; --claude-config-dir writes to a harness file.\n`;
