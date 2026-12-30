@@ -74,7 +74,7 @@ describe('spec-preflight native-only routing (via the real spec_preflight.sh shi
    */
   const stampPlan = async () => {
     const { stdout } = await runCommand([DRIFT_SCRIPT, repo.repoPath, '--stamp', HUB], repo.repoPath, env);
-    const revision = stdout.trim().replace('REVISION=', '');
+    const revision = stdout.split('\n')[0].replace('REVISION=', '');
 
     await write(`${PLAN_DIR}/plan.md`, `# Plan\n\nSpec: [My topic](${HUB})\nSpec revision: \`${revision}\`\n`);
   };

@@ -4,6 +4,9 @@ const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 /** An ATX H1 or H2 heading line. */
 const SECTION_HEADING_PATTERN = /^##? /;
 
+/** An ATX H1 line; the first group is its text. */
+const H1_PATTERN = /^# +(.*)$/;
+
 /** Matches a `## Parts` heading line. */
 const PARTS_HEADING_PATTERN = /^## +Parts[ \t]*$/;
 
@@ -44,6 +47,23 @@ class SpecHubMetadata {
     const foldedBy = SpecHubMetadata.#bullet(lines, FOLDED_BY_PATTERN);
 
     return { status, foldedBy, foldMap: SpecHubMetadata.#foldMap(lines) };
+  }
+
+  /**
+   * @param {string} text - the hub's text.
+   * @returns {(string|null)} the trimmed text of the first H1 outside fenced
+   *   code blocks, or `null`.
+   */
+  static title(text) {
+    for (const line of SpecHubMetadata.unfencedLines(text)) {
+      const match = H1_PATTERN.exec(line);
+
+      if (match) {
+        return match[1].trim();
+      }
+    }
+
+    return null;
   }
 
   /**
