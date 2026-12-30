@@ -12,8 +12,9 @@
 #                 unset or empty. Never created by a read.
 # Reads take each key from the harness file when it defines it (holds a
 # non-null value at the full key path), else from the shared file;
-# values are never merged across the two. Writes and the version
-# pointer go to the harness file only.
+# values are never merged across the two. A write updates the harness
+# file when it defines the key and the shared file otherwise (see
+# global_config_write); the version pointer stays on the harness file.
 #
 # The harness directory follows the same env var Claude Code itself uses to relocate its own config
 # directory for multi-account setups, falling back to Claude Code's own
@@ -34,8 +35,8 @@
 # for arbitrary namespaced keys, this file also carries the "global"
 # migration scope's version pointer (global_config_get_version/
 # global_config_set_version) — .migrations.version in the same file,
-# reusing repo_config_get_version/repo_config_set_version (see
-# repo_config.sh) against the resolved global file path. See
+# reading it with repo_config_get_version (see repo_config.sh)
+# against the resolved harness file path. See
 # arcanum/migrations/_manifest.sh for how the "global" applies_to scope
 # uses this pointer.
 
@@ -128,55 +129,205 @@ global_config_read() {
   return 0
 }
 
+# _global_config_load <file>
+#   Loads <file> for a write into _GLOBAL_CONFIG_BASE ("{}" for a
+#   missing, empty or whitespace-only file). Returns 1, meaning the file
+#   must not be overwritten, when it is malformed: unreadable, not a
+#   regular file, not UTF-8, not valid JSON or not a JSON object.
+_global_config_load() {
+  local file="$1" content
+  _GLOBAL_CONFIG_BASE="{}"
+  [[ -e "$file" ]] || return 0
+  [[ -f "$file" && -r "$file" ]] || return 1
+  if command -v iconv >/dev/null 2>&1; then
+    iconv -f UTF-8 -t UTF-8 "$file" >/dev/null 2>&1 || return 1
+  fi
+  content="$(cat "$file")" || return 1
+  content="${content#$'\xef\xbb\xbf'}"
+  [[ "$content" =~ [^[:space:]] ]] || return 0
+  jq -es 'length == 1 and (.[0] | type == "object")' <<<"$content" >/dev/null 2>&1 || return 1
+  _GLOBAL_CONFIG_BASE="$content"
+}
+
+# _global_config_holds <jq_test> <namespace> <key> [<json_value>]
+#   Runs <jq_test> against _GLOBAL_CONFIG_BASE with $ns, $p (the key's
+#   path) and $v bound. A non-object on the way counts as false.
+_global_config_holds() {
+  jq -e --arg ns "$2" --arg k "$3" --argjson v "${4:-null}" \
+    '($k | split(".")) as $p | try ((.[$ns] // {}) | '"$1"') catch false' \
+    <<<"$_GLOBAL_CONFIG_BASE" >/dev/null 2>&1
+}
+
+# _global_config_warn <reason> <namespace.key> [<hint>]
+_global_config_warn() {
+  echo "Warning: $1 — '$2' was not written${3:-}." >&2
+}
+
+# _global_config_apply <file> <namespace> <key> <json_value>
+#   Writes onto the content _global_config_load left, atomically, and
+#   reports on stderr. The caller holds <file>.lock. A value equal to
+#   what <file> already holds writes nothing. A non-object on the way to
+#   the key refuses the write as malformed.
+_global_config_apply() {
+  local file="$1" namespace="$2" key="$3" json_value="$4"
+  local label="${namespace}.${key}"
+
+  if _global_config_holds \
+      'getpath($p[:-1]) | type == "object" and has($p[-1]) and .[$p[-1]] == $v' \
+      "$namespace" "$key" "$json_value"; then
+    echo "arcanum: ${label} unchanged; no global config file written" >&2
+    return 0
+  fi
+
+  if ! jq --arg ns "$namespace" --arg k "$key" --argjson v "$json_value" \
+      '.[$ns] = ((.[$ns] // {}) | setpath(($k | split(".")); $v))' \
+      <<<"$_GLOBAL_CONFIG_BASE" 2>/dev/null > "${file}.tmp"; then
+    rm -f "${file}.tmp"
+    _global_config_warn "${file} is malformed" "$label"
+    return 0
+  fi
+  mv "${file}.tmp" "$file"
+  echo "arcanum: wrote ${label} to ${file}" >&2
+}
+
+# _global_config_write_locked <file> <namespace> <key> <json_value>
+#   Takes <file>.lock (its directory must exist and be writable), then
+#   loads, refuses a malformed file, and applies the write.
+_global_config_write_locked() {
+  local file="$1"
+  # Read by _acquire_lock/_release_lock (lock.sh)
+  # shellcheck disable=SC2034
+  local LOCK_FILE="${file}.lock"
+  _acquire_lock
+  if _global_config_load "$file"; then
+    _global_config_apply "$@"
+  else
+    _global_config_warn "${file} is malformed" "$2.$3"
+  fi
+  _release_lock
+}
+
+# _global_config_write_in <file> <namespace> <key> <json_value>
+#   Creates <file>'s directory when missing, then writes <file> under its
+#   lock. Warns and writes nothing when the directory can't be created or
+#   written to.
+_global_config_write_in() {
+  local file="$1" dir
+  dir="$(dirname "$file")"
+  if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w "$dir" ]]; then
+    _global_config_warn "could not create the global config directory for ${file}" "$2.$3"
+    return 0
+  fi
+  _global_config_write_locked "$@"
+}
+
+# _global_config_write_shared <namespace> <key> <json_value>
+_global_config_write_shared() {
+  local file
+  file="$(_global_config_shared_file)"
+  if [[ -z "$file" ]]; then
+    _global_config_warn "could not resolve the shared global config (HOME is unset)" \
+      "$1.$2" "; --claude-config-dir writes to a harness file"
+    return 0
+  fi
+  _global_config_write_in "$file" "$@"
+}
+
+# _global_config_write_default <namespace> <key> <json_value>
+#   The harness file when it defines the key (a non-null value), else the
+#   shared file. Lock order: harness, then shared. The harness lock is
+#   held until the shared write ends, and skipped (never creating the
+#   directory) only when the harness location is unresolved or its
+#   directory is missing (or not a directory). An existing directory that
+#   can't be written to can't be locked, so it refuses the write.
+_global_config_write_default() {
+  local namespace="$1" key="$2" json_value="$3"
+  local file dir="" harness_lock=""
+  file="$(_global_config_file)"
+
+  if [[ -n "$file" ]]; then
+    dir="$(dirname "$file")"
+    if [[ -d "$dir" ]]; then
+      # _acquire_lock would retry forever here.
+      if [[ ! -w "$dir" || ! -x "$dir" ]]; then
+        _global_config_warn "could not create the global config directory for ${file}" "${namespace}.${key}"
+        return 0
+      fi
+      harness_lock="${file}.lock"
+      local LOCK_FILE="$harness_lock"
+      _acquire_lock
+    fi
+  fi
+
+  if [[ -n "$file" ]] && ! _global_config_load "$file"; then
+    _global_config_warn "${file} is malformed" "${namespace}.${key}"
+  elif [[ -n "$file" ]] && _global_config_holds 'getpath($p) != null' "$namespace" "$key"; then
+    _global_config_apply "$file" "$namespace" "$key" "$json_value"
+  else
+    _global_config_write_shared "$namespace" "$key" "$json_value"
+  fi
+
+  if [[ -n "$harness_lock" ]]; then
+    LOCK_FILE="$harness_lock"
+    _release_lock
+  fi
+}
+
 # global_config_write <repo_path> <namespace> <key> <json_value>
+#                     [--shared | --claude-config-dir <dir>]
 #   <json_value> is a pre-formed JSON literal string (e.g. true, false,
 #   "a string", [1,2]) — the caller is responsible for shaping it.
-#   Lock-protected (lock file alongside the target file:
-#   arcanum-config.json.lock), atomic write (via a .tmp file + mv).
-#   Ensures the file's parent directory exists (mkdir -p), creating the
-#   file fresh if absent, then sets .<namespace>.<key> = <json_value>
-#   on top, preserving any other namespaces/content already present.
-#   A dotted <key> (e.g. "auto.enhance-issue") is a nested path,
-#   mirroring global_config_read: missing intermediate objects are
-#   created and sibling keys are kept. A flat key (no dot) is a plain
-#   top-level key under <namespace>.
-#   Default file permissions (644) — no extra restriction.
+#   Sets .<namespace>.<key> = <json_value> in one global file,
+#   preserving any other content. A dotted <key> (e.g.
+#   "auto.enhance-issue") is a nested path, mirroring
+#   global_config_read: missing intermediate objects are created and
+#   sibling keys are kept.
 #
-#   Degrades silently (warns on stderr, writes nothing, still exits 0)
-#   if the global file's location can't be resolved or its parent
-#   directory can't be created — a broken global tier must never take
-#   down anything relying on it. <repo_path> is accepted but unused/
-#   ignored, see this file's header.
+#   Target: with --claude-config-dir, <dir>/arcanum-config.json (<dir>
+#   must be an existing directory); with --shared, the shared file;
+#   otherwise the harness file when it defines the key, else the shared
+#   file (its directory is created when needed). Each file is locked by
+#   <file>.lock and written atomically (.tmp + mv); a malformed file is
+#   never overwritten, and a malformed harness file also refuses a
+#   default-targeted write. A value equal to what the target holds
+#   writes nothing.
+#
+#   Reports on stderr only (stdout stays empty): the file written, that
+#   nothing changed, or why the write was skipped or refused. Skips and
+#   refusals still exit 0 — a broken global tier must never take down
+#   anything relying on it. Exits 1 only for a bad <json_value> or bad
+#   arguments. <repo_path> is accepted but unused/ignored, see this
+#   file's header.
 global_config_write() {
   local namespace="$2" key="$3" json_value="$4"
-  local file
-  file="$(_global_config_file)"
-  if [[ -z "$file" ]]; then
-    echo "Warning: could not resolve a global config location (no \$HOME or \$CLAUDE_CONFIG_DIR) — '${namespace}.${key}' was not written." >&2
-    return 0
+  local target="${5:-}" dir="${6:-}"
+
+  case "$target" in
+    "") [[ $# -le 4 ]] ;;
+    --shared) [[ $# -eq 5 ]] ;;
+    --claude-config-dir) [[ $# -eq 6 && -n "$dir" ]] ;;
+    *) false ;;
+  esac || {
+    echo "Usage: global_config_write <repo_path> <namespace> <key> <json_value> [--shared | --claude-config-dir <dir>]" >&2
+    return 1
+  }
+
+  if ! jq -n --argjson v "$json_value" 'null' >/dev/null 2>&1; then
+    echo "Error: '${json_value}' is not a JSON value — '${namespace}.${key}' was not written." >&2
+    return 1
   fi
 
-  if ! mkdir -p "$(dirname "$file")" 2>/dev/null; then
-    echo "Warning: could not create the global config directory for ${file} — '${namespace}.${key}' was not written." >&2
-    return 0
-  fi
-
-  # shellcheck disable=SC2034
-  # Read by _acquire_lock/_release_lock (lock.sh, sourced above), called
-  # later in this function
-  LOCK_FILE="${file}.lock"
-  _acquire_lock
-
-  local base="{}"
-  if [[ -f "$file" ]] && jq -e . "$file" >/dev/null 2>&1; then
-    base="$(cat "$file")"
-  fi
-
-  jq --arg ns "$namespace" --arg k "$key" --argjson v "$json_value" \
-    '.[$ns] = ((.[$ns] // {}) | setpath(($k | split(".")); $v))' <<<"$base" > "${file}.tmp"
-  mv "${file}.tmp" "$file"
-
-  _release_lock
+  case "$target" in
+    --shared) _global_config_write_shared "$namespace" "$key" "$json_value" ;;
+    --claude-config-dir)
+      if [[ ! -d "$dir" ]]; then
+        _global_config_warn "${dir} is not a directory" "${namespace}.${key}"
+        return 0
+      fi
+      _global_config_write_in "${dir%/}/arcanum-config.json" "$namespace" "$key" "$json_value"
+      ;;
+    *) _global_config_write_default "$namespace" "$key" "$json_value" ;;
+  esac
 }
 
 # global_config_get_version <repo_path>
@@ -196,19 +347,38 @@ global_config_get_version() {
 
 # global_config_set_version <repo_path> <version>
 #   Sets the global, cross-project migrations version pointer
-#   (.migrations.version in the global config file). Degrades silently
-#   (warns on stderr, writes nothing, still exits 0) if the global
-#   file's location can't be resolved — mirrors global_config_write's
-#   existing degrade-on-write behavior. Otherwise lock-protected,
-#   atomic write, via repo_config_set_version. <repo_path> is accepted
-#   but unused/ignored, see this file's header.
+#   (.migrations.version) in the harness file: the pointer stays with the
+#   file it describes, it is not a targeted write. Lock-protected, atomic
+#   write. Degrades silently (warns on stderr, writes nothing, still
+#   exits 0) if the file's location can't be resolved, its directory
+#   can't be created or written to, or the file is malformed (never
+#   overwritten). <repo_path> is accepted but unused/ignored, see this
+#   file's header.
 global_config_set_version() {
   local version="$2"
-  local file
+  local file dir
   file="$(_global_config_file)"
   if [[ -z "$file" ]]; then
     echo "Warning: could not resolve a global config location (no \$HOME or \$CLAUDE_CONFIG_DIR) — 'migrations.version' was not written." >&2
     return 0
   fi
-  repo_config_set_version "$file" "$version" migrations
+  dir="$(dirname "$file")"
+  if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w "$dir" ]]; then
+    _global_config_warn "could not create the global config directory for ${file}" "migrations.version"
+    return 0
+  fi
+
+  # Read by _acquire_lock/_release_lock (lock.sh)
+  # shellcheck disable=SC2034
+  local LOCK_FILE="${file}.lock"
+  _acquire_lock
+  if _global_config_load "$file" && jq --arg v "$version" \
+      '.migrations = ((.migrations // {}) | .version = $v)' \
+      <<<"$_GLOBAL_CONFIG_BASE" 2>/dev/null > "${file}.tmp"; then
+    mv "${file}.tmp" "$file"
+  else
+    rm -f "${file}.tmp"
+    _global_config_warn "${file} is malformed" "migrations.version"
+  fi
+  _release_lock
 }

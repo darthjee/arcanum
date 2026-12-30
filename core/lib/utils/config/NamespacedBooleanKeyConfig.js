@@ -1,6 +1,8 @@
 import ConfigChain from '../../../../shared/lib/config/ConfigChain.js';
+import GlobalConfigWriter from '../../../../shared/lib/config/GlobalConfigWriter.js';
 import KeyRegistry from '../../../../shared/lib/config/KeyRegistry.js';
 import BooleanKeyConfig from './BooleanKeyConfig.js';
+import { reportGlobalWrite } from './reportGlobalWrite.js';
 
 /**
  * Shared base for the native `config.sh` equivalents that store their
@@ -12,25 +14,26 @@ import BooleanKeyConfig from './BooleanKeyConfig.js';
  * `MonitorIssuesConfig`.
  *
  * Values live under `.<namespace>.<key>` of one tier file. Writes
- * (`set`/`toggle`) target the file of the key's default tier in
- * `keys.json` (`KeyRegistry#defaultTier`, mapped to a file by
- * `ConfigChain#tierFile`): `.claude/state/arcanum-config.json` (local),
- * `.claude/configuration/arcanum-repo-config.json` (repo) or
- * `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json` (global). A
- * key the registry doesn't know is written to the repo file. When the
- * global file can't be resolved (no `CLAUDE_CONFIG_DIR` nor `HOME`),
- * the write is skipped with a stderr warning, exactly like the shell's
- * `global_config_write`. A key registered in `keys.json` is read through `ConfigChain`,
- * so its entry's `tiers` decide which tier files are consulted (a JSON
- * `null` there falls through, like any chain read, and the global tier
- * also falls back to the shared `~/.arcanum/config.json`, which is
- * never written here); an unregistered key
+ * (`set`/`toggle`) target the key's default tier in `keys.json`
+ * (`KeyRegistry#defaultTier`): `.claude/state/arcanum-config.json`
+ * (local) or `.claude/configuration/arcanum-repo-config.json` (repo),
+ * mapped by `ConfigChain#tierFile`. A key the registry doesn't know is
+ * written to the repo file. A global-tier write goes through
+ * `GlobalConfigWriter`, which picks the harness or the shared file,
+ * takes its own locks and never overwrites a malformed one; the outcome
+ * is reported on stderr like the shell's `global_config_write` (see
+ * `reportGlobalWrite`), a skipped or refused write included, and stdout
+ * and the exit code don't change. A key registered in `keys.json` is
+ * read through `ConfigChain`, so its entry's `tiers` decide which tier
+ * files are consulted (a JSON `null` there falls through, like any
+ * chain read, and the global tier also falls back to the shared
+ * `~/.arcanum/config.json`); an unregistered key
  * is read straight from the repo file, as `repo_config_read` does.
  * Legacy per-skill files (e.g. `auto-fix-all.json`) are never read nor
- * used to seed a write. Writes are guarded by `<target file>.lock`, the
- * same lock `repo_config_write`/`global_config_write` take. The 4 subcommands, validation
- * and atomic writes come from `BooleanKeyConfig`. All paths resolve
- * under `repoPath`.
+ * used to seed a write. Local and repo writes are guarded by
+ * `<target file>.lock`, the same lock `repo_config_write` takes. The 4
+ * subcommands, validation and atomic writes come from
+ * `BooleanKeyConfig`. All repo paths resolve under `repoPath`.
  */
 class NamespacedBooleanKeyConfig extends BooleanKeyConfig {
   /**
@@ -45,40 +48,68 @@ class NamespacedBooleanKeyConfig extends BooleanKeyConfig {
    * @param {ConfigChain} [options.configChain] - the tier chain registered
    *   keys are read through, also mapping a tier to its file (defaults
    *   to one built on `registry`).
+   * @param {GlobalConfigWriter} [options.globalWriter] - the writer of
+   *   the global tier (defaults to one on `process.env` and `lock`).
    */
   constructor({
     namespace, lock,
-    registry = new KeyRegistry(), configChain = new ConfigChain({ registry })
+    registry = new KeyRegistry(), configChain = new ConfigChain({ registry }),
+    globalWriter = new GlobalConfigWriter({ lock })
   }) {
     super({ lock });
+    this._globalWriter = globalWriter;
     this._namespace = namespace;
     this._registry = registry;
     this._configChain = configChain;
   }
 
   /**
+   * Native implementation of `config.sh toggle <key>`. A global-tier key
+   * flips the chain-resolved value inside `GlobalConfigWriter#update`,
+   * under its locks; the flipped value is printed even when the write is
+   * skipped or refused.
    * @param {string} repoPath - the directory the config files resolve under.
-   * @param {string} key - the config key.
-   * @returns {string|null} `<target file>.lock`, matching
-   *   `repo_config_write`/`global_config_write`, or `null` when the
-   *   target file can't be resolved.
+   * @param {string} key - the config key to toggle.
+   * @returns {Promise<string>} `<new_value>\n`, the flipped value.
+   * @throws {Error} `Error: toggle requires a key` when `key` is missing.
    */
-  _lockFile(repoPath, key) {
-    const file = this._newFileForKey(repoPath, key);
+  async toggle(repoPath, key) {
+    this._requireKey('toggle', key);
 
-    return file === null ? null : `${file}.lock`;
+    if (!this._isGlobalKey(key)) {
+      return super.toggle(repoPath, key);
+    }
+
+    // May run twice, so it only reads.
+    const flip = async () => (await this._resolve(repoPath, key)) !== 'true';
+    const result = await reportGlobalWrite(
+      `${this._namespace}.${key}`,
+      () => this._globalWriter.update({ namespace: this._namespace, key, mutate: flip })
+    );
+
+    return `${result?.value ?? await flip()}\n`;
   }
 
   /**
-   * Runs `fn` under `key`'s lock, or without one when the target file
-   * can't be resolved (nothing is written then, see `#_write`).
+   * @param {string} repoPath - the directory the config files resolve under.
+   * @param {string} key - the config key.
+   * @returns {string} `<target file>.lock` of a local or repo key,
+   *   matching `repo_config_write`.
+   */
+  _lockFile(repoPath, key) {
+    return `${this._newFileForKey(repoPath, key)}.lock`;
+  }
+
+  /**
+   * Runs `fn` under `key`'s lock, or without one for a global-tier key,
+   * whose locks `GlobalConfigWriter` takes itself.
    * @param {string} repoPath - the directory the config files resolve under.
    * @param {string} key - the config key being written.
    * @param {() => Promise<string|void>} fn - the async mutation to run.
    * @returns {Promise<string|void>} `fn`'s result.
    */
   async _withLock(repoPath, key, fn) {
-    if (this._newFileForKey(repoPath, key) === null) {
+    if (this._isGlobalKey(key)) {
       return fn();
     }
 
@@ -86,26 +117,24 @@ class NamespacedBooleanKeyConfig extends BooleanKeyConfig {
   }
 
   /**
-   * Writes `key` = `value` to its target file, or, when that file can't
-   * be resolved (a global-tier key with no `CLAUDE_CONFIG_DIR` nor
-   * `HOME`), warns on stderr and writes nothing, like the shell's
-   * `global_config_write`.
+   * Writes `key` = `value`: through `GlobalConfigWriter` for a
+   * global-tier key, else to the key's tier file.
    * @param {string} repoPath - the directory the config files resolve under.
    * @param {string} key - the config key to write.
    * @param {boolean} value - the JSON boolean to store.
-   * @returns {Promise<void>} resolves once written (or skipped).
+   * @returns {Promise<void>} resolves once written, skipped or refused.
    */
   async _write(repoPath, key, value) {
-    if (this._newFileForKey(repoPath, key) === null) {
-      process.stderr.write(
-        'Warning: could not resolve a global config location (no $HOME or $CLAUDE_CONFIG_DIR)'
-        + ` — '${this._namespace}.${key}' was not written.\n`
-      );
+    if (!this._isGlobalKey(key)) {
+      await super._write(repoPath, key, value);
 
       return;
     }
 
-    await super._write(repoPath, key, value);
+    await reportGlobalWrite(
+      `${this._namespace}.${key}`,
+      () => this._globalWriter.write({ namespace: this._namespace, key, value })
+    );
   }
 
   /**
@@ -165,18 +194,32 @@ class NamespacedBooleanKeyConfig extends BooleanKeyConfig {
   }
 
   /**
+   * @param {string} key - the config key.
+   * @returns {string} the tier `key` is written to: `<namespace>.<key>`'s
+   *   default tier in `keys.json`, `repo` for a key the registry doesn't
+   *   know.
+   */
+  _tierForKey(key) {
+    return this._registry.defaultTier(`${this._namespace}.${key}`) ?? 'repo';
+  }
+
+  /**
+   * @param {string} key - the config key.
+   * @returns {boolean} whether `key` is written to the global tier.
+   */
+  _isGlobalKey(key) {
+    return this._tierForKey(key) === 'global';
+  }
+
+  /**
    * @param {string} repoPath - the directory the config files resolve under.
    * @param {string} key - the config key.
-   * @returns {string|null} the file `key` is written to: the file of
-   *   `<namespace>.<key>`'s default tier in `keys.json`, the repo file
-   *   for a key the registry doesn't know, or `null` when that tier's
-   *   file can't be resolved (global with no `CLAUDE_CONFIG_DIR` nor
-   *   `HOME`).
+   * @returns {string|null} the local or repo file `key` is written to, or
+   *   `null` for a global-tier key, whose file `GlobalConfigWriter` picks
+   *   at write time.
    */
   _newFileForKey(repoPath, key) {
-    const tier = this._registry.defaultTier(`${this._namespace}.${key}`) ?? 'repo';
-
-    return this._configChain.tierFile(repoPath, tier);
+    return this._isGlobalKey(key) ? null : this._configChain.tierFile(repoPath, this._tierForKey(key));
   }
 }
 

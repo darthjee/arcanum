@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Standalone coverage for the two global config files as read by
+# Standalone coverage for the two global config files as read and written by
 # arcanum/_lib/global_config.sh and arcanum/_lib/config_chain.sh: the
 # harness file, with the shared ~/.arcanum/config.json as fallback.
 #
@@ -145,19 +145,220 @@ assert_eq "" "$(unset HOME CLAUDE_CONFIG_DIR; read_chain email)" "both unset"
 warning="$(unset HOME CLAUDE_CONFIG_DIR; global_config_write "." git email '"x"' 2>&1)"
 [[ "$warning" == *"was not written"* ]] || fail "both unset write: got '${warning}'"
 
-# --- Writes and the version pointer stay on the harness file ---
+# --- Writes: targeting ---
 
-rm "$HARNESS_FILE"
-shared_before="$(cat "$SHARED_FILE")"
-global_config_write "." git safe_branch '"written"'
-global_config_set_version "." "1.2.3"
-assert_eq "written" "$(jq -r '.git.safe_branch' "$HARNESS_FILE")" "write target"
-assert_eq "1.2.3" "$(jq -r '.migrations.version' "$HARNESS_FILE")" "pointer target"
-assert_eq "$shared_before" "$(cat "$SHARED_FILE")" "shared file untouched"
+# write_key <key> <json_value> [target flags]: stderr into $ERR, stdout
+# must stay empty.
+ERR=""
+write_key() {
+  local out
+  # config-key: git.email
+  # config-key: git.agents.<agent>
+  # config-key: git.safe_branch
+  out="$(global_config_write "." git "$@" 2>"${TMP_DIR}/err")" || fail "write $* failed"
+  [[ -z "$out" ]] || fail "write $* printed on stdout: ${out}"
+  ERR="$(cat "${TMP_DIR}/err")"
+}
 
-# The pointer is never read from the shared file.
-rm "$HARNESS_FILE"
+assert_wrote() { assert_eq "arcanum: wrote git.$1 to $2" "$ERR" "report ($3)"; }
+assert_malformed() {
+  assert_eq "Warning: $1 is malformed — 'git.$2' was not written." "$ERR" "$3"
+}
+reset_files() {
+  rm -rf "$CONFIG_DIR" "$SHARED_DIR"
+  mkdir -p "$CONFIG_DIR"
+}
+no_locks() {
+  [[ -z "$(find "$TMP_DIR" -name '*.lock' -o -name '*.tmp')" ]] || fail "$1: lock or tmp left behind"
+}
+
+# The harness file defines the key: updated in place, other content kept.
+reset_files
+echo '{"z": 1, "git": {"email": "old", "other": true}}' > "$HARNESS_FILE"
+write_key email '"new"'
+assert_wrote email "$HARNESS_FILE" "harness defines"
+assert_eq '{"z":1,"git":{"email":"new","other":true}}' "$(jq -c . "$HARNESS_FILE")" "content kept"
+[[ ! -e "$SHARED_DIR" ]] || fail "harness write created ${SHARED_DIR}"
+
+# "", false, 0 and [] define a key.
+for value in '""' 'false' '0' '[]'; do
+  echo "{\"git\": {\"email\": ${value}}}" > "$HARNESS_FILE"
+  write_key email '"d"'
+  assert_wrote email "$HARNESS_FILE" "harness ${value}"
+done
+
+# Omitted or null in the harness file: the shared file is written.
+reset_files
+harness='{"git": {"agents": {"a": null}}}'
+echo "$harness" > "$HARNESS_FILE"
+write_key agents.a '"s"'
+assert_wrote agents.a "$SHARED_FILE" "harness null"
+assert_eq "$harness" "$(cat "$HARNESS_FILE")" "harness null kept"
+assert_eq '{"git":{"agents":{"a":"s"}}}' "$(jq -c . "$SHARED_FILE")" "shared created"
+assert_eq '"s"' "$(read_global agents.a)" "write takes effect"
+
+# Unchanged values write nothing.
+write_key agents.a '"s"'
+assert_eq "arcanum: git.agents.a unchanged; no global config file written" "$ERR" "unchanged"
+echo '{"git":{"email":"same"}}' > "$HARNESS_FILE"
+write_key email '"same"'
+assert_eq "arcanum: git.email unchanged; no global config file written" "$ERR" "unchanged (harness)"
+assert_eq '{"git":{"email":"same"}}' "$(cat "$HARNESS_FILE")" "not rewritten"
+
+# --shared targets the shadowed file.
+write_key email '"shadowed"' --shared
+assert_wrote email "$SHARED_FILE" "--shared"
+assert_eq "same" "$(jq -r '.git.email' "$HARNESS_FILE")" "--shared leaves harness"
+
+# --claude-config-dir targets that harness file, key defined or not.
+other="${TMP_DIR}/other"
+mkdir -p "$other"
+write_key safe_branch '"o"' --claude-config-dir "$other"
+assert_wrote safe_branch "${other}/arcanum-config.json" "--claude-config-dir"
+write_key safe_branch '"o"' --claude-config-dir "${TMP_DIR}/absent"
+assert_eq "Warning: ${TMP_DIR}/absent is not a directory — 'git.safe_branch' was not written." "$ERR" "missing dir"
+[[ ! -e "${TMP_DIR}/absent" ]] || fail "explicit target created its directory"
+no_locks targeting
+
+# config_tier_write passes the target through.
+# config-key: git.safe_branch
+config_tier_write "." global git safe_branch '"t"' --shared 2>/dev/null
+assert_eq "t" "$(jq -r '.git.safe_branch' "$SHARED_FILE")" "tier write --shared"
+
+# A missing or non-directory harness location is not created.
+rm -rf "$CONFIG_DIR"
+write_key email '"m"'
+assert_wrote email "$SHARED_FILE" "missing harness dir"
+[[ ! -e "$CONFIG_DIR" ]] || fail "default write created the harness directory"
+echo x > "$CONFIG_DIR"
+write_key email '"n"'
+assert_wrote email "$SHARED_FILE" "harness location is a file"
+rm "$CONFIG_DIR"
+
+# An existing but unwritable harness directory can't be locked: a default
+# write is refused, --shared is not. Root ignores the permissions.
+if [[ "$(id -u)" != 0 ]]; then
+  for defined in '{}' '{"git": {"email": "h"}}'; do
+    reset_files
+    echo "$defined" > "$HARNESS_FILE"
+    chmod 555 "$CONFIG_DIR"
+    write_key email '"u"'
+    assert_eq "Warning: could not create the global config directory for ${HARNESS_FILE} — 'git.email' was not written." "$ERR" "unwritable harness dir: ${defined}"
+    assert_eq "$defined" "$(cat "$HARNESS_FILE")" "unwritable harness kept"
+    [[ ! -e "$SHARED_DIR" ]] || fail "unwritable harness dir: shared written"
+    write_key email '"u"' --shared
+    assert_wrote email "$SHARED_FILE" "--shared with unwritable harness dir"
+    chmod 755 "$CONFIG_DIR"
+    no_locks "unwritable harness dir"
+  done
+fi
+
+# --- Writes: lock order ---
+
+reset_files
+_real_acquire="$(declare -f _acquire_lock)"
+eval "_original_acquire_lock${_real_acquire#_acquire_lock}"
+_acquire_lock() {
+  echo "$LOCK_FILE" >> "${TMP_DIR}/locks"
+  _original_acquire_lock
+}
+: > "${TMP_DIR}/locks"
+write_key email '"l"'
+assert_eq "${HARNESS_FILE}.lock ${SHARED_FILE}.lock" "$(tr '\n' ' ' < "${TMP_DIR}/locks" | sed 's/ $//')" "lock order"
+: > "${TMP_DIR}/locks"
+write_key email '"l2"' --shared
+assert_eq "${SHARED_FILE}.lock" "$(cat "${TMP_DIR}/locks")" "--shared lock"
+rm -rf "$CONFIG_DIR"
+: > "${TMP_DIR}/locks"
+write_key email '"l3"'
+assert_eq "${SHARED_FILE}.lock" "$(cat "${TMP_DIR}/locks")" "no harness dir lock"
+eval "$_real_acquire"
+no_locks "lock order"
+
+# --- Writes: malformed files are never overwritten ---
+
+for content in 'not json' '[1]' 'null' '{} {}' "$(printf '{"a":"\377"}')"; do
+  reset_files
+  mkdir -p "$SHARED_DIR"
+  printf '%s\n' "$content" > "$HARNESS_FILE"
+  before="$(cat "$HARNESS_FILE")"
+
+  write_key email '"x"'
+  assert_malformed "$HARNESS_FILE" email "malformed harness: ${content}"
+  [[ ! -e "$SHARED_FILE" ]] || fail "malformed harness: shared written"
+  write_key email '"x"' --claude-config-dir "$CONFIG_DIR"
+  assert_malformed "$HARNESS_FILE" email "malformed explicit harness: ${content}"
+  global_config_set_version "." "2.0.0" 2>"${TMP_DIR}/err"
+  assert_eq "Warning: ${HARNESS_FILE} is malformed — 'migrations.version' was not written." \
+    "$(cat "${TMP_DIR}/err")" "pointer on malformed"
+  assert_eq "$before" "$(cat "$HARNESS_FILE")" "harness kept: ${content}"
+
+  write_key email '"x"' --shared
+  assert_wrote email "$SHARED_FILE" "--shared ignores malformed harness"
+
+  printf '%s\n' "$content" > "$SHARED_FILE"
+  echo '{}' > "$HARNESS_FILE"
+  write_key email '"x"'
+  assert_malformed "$SHARED_FILE" email "malformed shared: ${content}"
+  write_key email '"x"' --shared
+  assert_malformed "$SHARED_FILE" email "malformed --shared: ${content}"
+  assert_eq "$before" "$(cat "$SHARED_FILE")" "shared kept: ${content}"
+
+  echo '{"git": {"email": "h"}}' > "$HARNESS_FILE"
+  write_key email '"y"'
+  assert_wrote email "$HARNESS_FILE" "harness target with malformed shared"
+  no_locks "malformed: ${content}"
+done
+
+# A non-object on the way to the key refuses the write.
+reset_files
+mkdir -p "$SHARED_DIR"
+echo '{"git": "text"}' > "$SHARED_FILE"
+write_key email '"x"'
+assert_malformed "$SHARED_FILE" email "non-object namespace"
+assert_eq '{"git": "text"}' "$(cat "$SHARED_FILE")" "non-object kept"
+
+# Empty and whitespace-only files are not malformed.
+reset_files
+: > "$HARNESS_FILE"
+write_key email '"e"'
+assert_wrote email "$SHARED_FILE" "empty harness"
+echo '   ' > "$SHARED_FILE"
+write_key email '"e"'
+assert_wrote email "$SHARED_FILE" "whitespace shared"
+
+# An invalid JSON value is a caller error.
+if global_config_write "." git email 'nope' 2>/dev/null; then fail "invalid value accepted"; fi
+if global_config_write "." git email '1' --bogus 2>/dev/null; then fail "unknown flag accepted"; fi
+
+# --- Writes: unresolved locations and uncreatable directory ---
+
+reset_files
+HOME_UNSET="Warning: could not resolve the shared global config (HOME is unset) — 'git.email' was not written; --claude-config-dir writes to a harness file."
+warning="$(unset HOME; global_config_write "." git email '"x"' 2>&1)"
+assert_eq "$HOME_UNSET" "$warning" "HOME unset, key not in harness"
+[[ ! -e "$HARNESS_FILE" ]] || fail "HOME unset fell back to the harness file"
+warning="$(unset HOME CLAUDE_CONFIG_DIR; global_config_write "." git email '"x"' 2>&1)"
+assert_eq "$HOME_UNSET" "$warning" "both unset"
+echo '{"git": {"email": "h"}}' > "$HARNESS_FILE"
+warning="$(unset HOME; global_config_write "." git email '"x"' 2>&1)"
+assert_eq "arcanum: wrote git.email to ${HARNESS_FILE}" "$warning" "HOME unset, harness write"
+
+reset_files
+echo x > "$SHARED_DIR"
+write_key email '"x"'
+assert_eq "Warning: could not create the global config directory for ${SHARED_FILE} — 'git.email' was not written." "$ERR" "shared directory is a file"
+rm "$SHARED_DIR"
+no_locks unresolved
+
+# --- The version pointer stays on the harness file ---
+
+reset_files
+mkdir -p "$SHARED_DIR"
 echo '{"migrations": {"version": "9.9.9"}}' > "$SHARED_FILE"
 assert_eq "" "$(global_config_get_version ".")" "pointer not read from shared"
+global_config_set_version "." "1.2.3"
+assert_eq "1.2.3" "$(jq -r '.migrations.version' "$HARNESS_FILE")" "pointer target"
+assert_eq "9.9.9" "$(jq -r '.migrations.version' "$SHARED_FILE")" "shared pointer untouched"
 
-echo "OK: global config reads fall back to the shared file"
+echo "OK: global config reads and writes target the harness and shared files"
