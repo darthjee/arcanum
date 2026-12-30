@@ -8,7 +8,7 @@ Docs-only refinement of the shared global config spec: settle every open point o
 ## Context
 The architect owns `docs/agents/`, so no specialist is involved.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:7b9c3d3f77534696ab7bb0b3a0672302a01c82e52dcd30d0fdd46c287e39ce9a`
 The spec wins on technical detail; the issue on scope.
 
