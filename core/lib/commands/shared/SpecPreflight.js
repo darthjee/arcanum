@@ -1,8 +1,9 @@
-import GithubIssueService from '../../services/GithubIssueService.js';
 import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecVerdict from '../../utils/spec-hub/SpecVerdict.js';
 import SpecDrift from './SpecDrift.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
+import IssueText from '../../utils/issue/IssueText.js';
 
 const USAGE = 'Usage: spec-preflight <repo_path> <issue_id> <plan_dir>';
 
@@ -32,18 +33,18 @@ class SpecPreflight {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    * @param {SpecResolver} [deps.resolver] - the spec resolver.
    * @param {SpecDrift} [deps.drift] - the plan drift checker.
    */
   constructor(repoContext, {
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     resolver = new SpecResolver({ repoPath: repoContext.repoPath }),
     drift = new SpecDrift(repoContext)
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._resolver = resolver;
     this._drift = drift;
   }
@@ -82,10 +83,10 @@ class SpecPreflight {
    *   path in the plan that is not allowed.
    */
   async inspect(issueId, planDir) {
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const issue = await client.getIssue(issueId);
     const { result, invalidDetail } = await this._resolver.explain(
-      this._githubIssueService.rawString(issue.body)
+      IssueText.rawString(issue.body)
     );
 
     if (result.state === 'not_ready') {

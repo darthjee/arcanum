@@ -1,6 +1,6 @@
 import SpecPreflight from '../../../lib/commands/shared/SpecPreflight.js';
 import SpecResolve from '../../../lib/commands/shared/SpecResolve.js';
-import GithubIssueService from '../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../lib/utils/github/IssueClientFactory.js';
 import { createSpecRepo } from '../utils/specRepo.js';
 
 export const TOPIC = 'docs/agents/specs/my-topic';
@@ -56,11 +56,11 @@ export function specPreflightFixture() {
     };
     state.drift = { check: jasmine.createSpy('check').and.callFake(async () => state.plan) };
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    state.issueClient = spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue: state.getIssue });
+    state.issueClient = spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue: state.getIssue });
     state.command = new SpecPreflight(
-      { repoPath: '/repo' }, { githubIssueService, resolver: state.resolver, drift: state.drift }
+      { repoPath: '/repo' }, { issueClientFactory, resolver: state.resolver, drift: state.drift }
     );
   });
 
@@ -92,11 +92,11 @@ export function specPreflightRepoSetup(state) {
   beforeEach(async () => {
     state.repo = await createSpecRepo();
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue: state.getIssue });
-    state.command = new SpecPreflight({ repoPath: state.repo.repoPath }, { githubIssueService, drift: state.drift });
-    resolve = new SpecResolve({ repoPath: state.repo.repoPath }, { githubIssueService });
+    spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue: state.getIssue });
+    state.command = new SpecPreflight({ repoPath: state.repo.repoPath }, { issueClientFactory, drift: state.drift });
+    resolve = new SpecResolve({ repoPath: state.repo.repoPath }, { issueClientFactory });
   });
 
   afterEach(async () => {

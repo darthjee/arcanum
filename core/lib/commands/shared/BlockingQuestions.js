@@ -1,9 +1,10 @@
-import GithubIssueService from '../../services/GithubIssueService.js';
 import GuardedIssueBodyPush from '../../services/GuardedIssueBodyPush.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import GuardedPushFailure from '../../utils/errors/GuardedPushFailure.js';
 import Origin from '../../utils/git/Origin.js';
 import BlockingQuestionsSection from '../../utils/issue/BlockingQuestions.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
+import IssueText from '../../utils/issue/IssueText.js';
 
 const WRITE_USAGE = 'Usage: blocking-questions-write <repo_path> <issue_id> <questions_json_file>';
 const READ_USAGE = 'Usage: blocking-questions-read <repo_path> <issue_id>';
@@ -25,8 +26,8 @@ class BlockingQuestions {
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {Origin} [deps.origin] - git-origin resolver.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
-   *   client provider and file reader.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
+   *   client provider.
    * @param {GuardedIssueBodyPush} [deps.guardedPush] - the fetch, guard
    *   and PATCH service.
    * @param {{write: function(string): void}} [deps.stderr] - where the
@@ -34,12 +35,12 @@ class BlockingQuestions {
    */
   constructor(repoContext, {
     origin = new Origin(),
-    githubIssueService = new GithubIssueService({ origin }),
-    guardedPush = new GuardedIssueBodyPush({ origin, githubIssueService }),
+    issueClientFactory = new IssueClientFactory({ origin }),
+    guardedPush = new GuardedIssueBodyPush({ origin, issueClientFactory }),
     stderr = process.stderr
   } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._guardedPush = guardedPush;
     this._stderr = stderr;
   }
@@ -94,7 +95,7 @@ class BlockingQuestions {
       throw new Error(READ_USAGE);
     }
 
-    const client = this._githubIssueService.issueClient(this._repoContext.repoPath);
+    const client = this._issueClientFactory.issueClient(this._repoContext.repoPath);
     const entries = BlockingQuestionsSection.list((await client.getIssue(id)).body);
 
     return BlockingQuestions.#output([
@@ -155,7 +156,7 @@ class BlockingQuestions {
    * @throws {Error} when the file cannot be read or is not JSON.
    */
   async #readJson(file) {
-    const content = await this._githubIssueService.readBody(file);
+    const content = await IssueText.readBody(file);
 
     try {
       return JSON.parse(content);

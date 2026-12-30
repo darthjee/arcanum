@@ -156,7 +156,7 @@ describe('ArcanumSplitIssueSpecFlowLink spec-driven mode', () => {
     const pairs = await push();
     const execFileAsync = async () => { throw new Error('rate limited'); };
     const outcome = await commandResult(() => new ArcanumSplitIssueSpecFlowLink(fixture.context, {
-      githubIssueService: fixture.context._githubIssueService,
+      issueClientFactory: fixture.issueClientFactory,
       labelApplier: new SpecTypeLabelApplier({ execFileAsync })
     }).run(ISSUE_ID, ...pairs));
 

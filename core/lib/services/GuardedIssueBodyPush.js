@@ -2,7 +2,7 @@ import GuardedPushFailure from '../utils/errors/GuardedPushFailure.js';
 import Origin from '../utils/git/Origin.js';
 import SpecHubPointer from '../utils/spec-hub/SpecHubPointer.js';
 import SpecPushGuard from '../utils/spec-hub/SpecPushGuard.js';
-import GithubIssueService from './GithubIssueService.js';
+import IssueClientFactory from '../utils/github/IssueClientFactory.js';
 
 /**
  * The fetch, guard and PATCH core of a guarded issue-body push: reads the
@@ -16,15 +16,15 @@ class GuardedIssueBodyPush {
   /**
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {Origin} [deps.origin] - git-origin resolver.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider.
    */
   constructor({
     origin = new Origin(),
-    githubIssueService = new GithubIssueService({ origin })
+    issueClientFactory = new IssueClientFactory({ origin })
   } = {}) {
     this._origin = origin;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
   }
 
   /**
@@ -42,7 +42,7 @@ class GuardedIssueBodyPush {
    *   nothing is pushed in any of these cases.
    */
   async push(repoPath, id, newBody, options = {}) {
-    const client = this._githubIssueService.issueClient(repoPath);
+    const client = this._issueClientFactory.issueClient(repoPath);
     const current = await client.getIssue(id);
 
     return this.#guardAndPatch(client, repoPath, id, GuardedIssueBodyPush.#text(current.body), newBody, options);
@@ -63,7 +63,7 @@ class GuardedIssueBodyPush {
    */
   async pushPointer(repoPath, id, hubPath, options = {}) {
     const line = SpecHubPointer.format(hubPath);
-    const client = this._githubIssueService.issueClient(repoPath);
+    const client = this._issueClientFactory.issueClient(repoPath);
     const current = GuardedIssueBodyPush.#text((await client.getIssue(id)).body);
 
     return this.#guardAndPatch(
@@ -88,7 +88,7 @@ class GuardedIssueBodyPush {
    * @throws {Error} the fetch's or the transform's own error, unwrapped.
    */
   async pushTransform(repoPath, id, transform) {
-    const client = this._githubIssueService.issueClient(repoPath);
+    const client = this._issueClientFactory.issueClient(repoPath);
     const current = GuardedIssueBodyPush.#text((await client.getIssue(id)).body);
     const outcome = transform(current);
 

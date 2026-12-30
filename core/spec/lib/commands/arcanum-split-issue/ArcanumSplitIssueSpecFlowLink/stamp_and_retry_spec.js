@@ -153,7 +153,7 @@ describe('ArcanumSplitIssueSpecFlowLink partial failure', () => {
       return fixture.world.execFileAsync(file, args);
     };
     const outcome = await commandResult(() => new ArcanumSplitIssueSpecFlowLink(fixture.context, {
-      githubIssueService: fixture.context._githubIssueService,
+      issueClientFactory: fixture.issueClientFactory,
       labelApplier: new SpecTypeLabelApplier({ execFileAsync })
     }).run(ISSUE_ID, ...pairs));
 

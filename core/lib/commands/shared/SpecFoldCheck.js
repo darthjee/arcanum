@@ -1,9 +1,9 @@
 import RepoConfig from '../../../../shared/lib/config/RepoConfig.js';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import SpecFoldPreflight from '../../utils/spec-hub/SpecFoldPreflight.js';
 import SpecFoldVerify from '../../utils/spec-hub/SpecFoldVerify.js';
 import SpecHubPointer from '../../utils/spec-hub/SpecHubPointer.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: spec_fold_check.sh <repo_path> [--verify] <hub path> <fold issue>';
 
@@ -25,14 +25,14 @@ class SpecFoldCheck {
    * @param {import('../../context/RepoContext.js').default} repoContext -
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue
    *   client provider, for the preflight's open-issue listing.
    * @param {{check: Function}} [deps.preflight] - the preflight checks.
    * @param {{check: Function}} [deps.verify] - the post-fold checks.
    */
-  constructor(repoContext, { githubIssueService = new GithubIssueService(), preflight, verify } = {}) {
+  constructor(repoContext, { issueClientFactory = new IssueClientFactory(), preflight, verify } = {}) {
     this._repoContext = repoContext;
-    this._githubIssueService = githubIssueService;
+    this._issueClientFactory = issueClientFactory;
     this._preflight = preflight;
     this._verify = verify;
   }
@@ -73,7 +73,7 @@ class SpecFoldCheck {
     return this._preflight ?? new SpecFoldPreflight({
       repoPath,
       repoConfig: new RepoConfig(this._repoContext),
-      issueClient: this._githubIssueService.issueClient(repoPath)
+      issueClient: this._issueClientFactory.issueClient(repoPath)
     });
   }
 

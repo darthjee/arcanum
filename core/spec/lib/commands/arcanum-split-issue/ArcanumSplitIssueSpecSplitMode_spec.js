@@ -14,6 +14,7 @@ const ENHANCEMENT_LABEL = 'Spec Enhancement';
 describe('ArcanumSplitIssueSpecSplitMode', () => {
   const fixture = splitIssueCommandFixture();
   let context;
+  let issueClientFactory;
 
   /**
    * Builds the world with the live issue under test.
@@ -22,7 +23,7 @@ describe('ArcanumSplitIssueSpecSplitMode', () => {
    * @returns {void}
    */
   function build(issue, extra = {}) {
-    ({ context } = buildSpecDrivenWorld(fixture.repoPath, {
+    ({ context, issueClientFactory } = buildSpecDrivenWorld(fixture.repoPath, {
       ...extra,
       issueData: { [ISSUE_ID]: issue, ...extra.issueData }
     }));
@@ -33,7 +34,7 @@ describe('ArcanumSplitIssueSpecSplitMode', () => {
    * @returns {ArcanumSplitIssueSpecSplitMode} the command, on the fake world.
    */
   function command(deps = {}) {
-    return new ArcanumSplitIssueSpecSplitMode(context, { githubIssueService: context._githubIssueService, ...deps });
+    return new ArcanumSplitIssueSpecSplitMode(context, { issueClientFactory, ...deps });
   }
 
   /**
@@ -132,8 +133,8 @@ describe('ArcanumSplitIssueSpecSplitMode', () => {
     it('fails with STATUS=failed when the issue cannot be read', async () => {
       build({ body: '', labels: [] });
 
-      const githubIssueService = { issueClient: () => ({ getIssue: async () => { throw new Error('boom\nline'); } }) };
-      const result = await commandResult(() => command({ githubIssueService }).run(ISSUE_ID, 'detect'));
+      const issueClientFactory = { issueClient: () => ({ getIssue: async () => { throw new Error('boom\nline'); } }) };
+      const result = await commandResult(() => command({ issueClientFactory }).run(ISSUE_ID, 'detect'));
 
       expect(result).toEqual({ stdout: 'STATUS=failed\nERROR=boom line\n', code: 1 });
     });

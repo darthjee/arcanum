@@ -1,5 +1,5 @@
 import SpecDialogue from '../../../lib/commands/shared/SpecDialogue.js';
-import GithubIssueService from '../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../lib/utils/github/IssueClientFactory.js';
 import GuardedIssueBodyPush from '../../../lib/services/GuardedIssueBodyPush.js';
 import FakeTty from '../dummies/FakeTty.js';
 import { createSpecRepo } from '../utils/specRepo.js';
@@ -23,7 +23,7 @@ export const linesOf = (stdout) => stdout.split('\n').filter(Boolean);
  * Wires up the temp spec repo and the fake GitHub collaborators of the
  * `SpecDialogue` specs. Call it inside `describe`.
  * @returns {object} a mutable state object (`repo`, `body`, `bodyReads`,
- *   `getIssue`, `updateIssue`, `githubIssueService`, `push`, `resolver`,
+ *   `getIssue`, `updateIssue`, `issueClientFactory`, `push`, `resolver`,
  *   `stderr`), populated once `beforeEach` runs, plus the helpers that act
  *   on it.
  */
@@ -39,11 +39,11 @@ export function specDialogueFixture() {
    * @returns {Promise<{stdout: string, code: number, tty: FakeTty}>} the outcome.
    */
   state.call = async ({ answers = [], available = true, args }) => {
-    const { repo, githubIssueService, push, resolver, stderr } = state;
+    const { repo, issueClientFactory, push, resolver, stderr } = state;
     const tty = new FakeTty({ answers, available });
     const command = new SpecDialogue(
       { repoPath: repo.repoPath },
-      { githubIssueService, push, tty, stderr, ...(resolver ? { resolver } : {}) }
+      { issueClientFactory, push, tty, stderr, ...(resolver ? { resolver } : {}) }
     );
 
     return { ...await commandResult(() => command.run(...args)), tty };
@@ -122,12 +122,12 @@ export function specDialogueFixture() {
     state.updateIssue = jasmine.createSpy('updateIssue').and.callFake(async (id, payload) => {
       state.body = payload.body;
     });
-    state.githubIssueService = new GithubIssueService();
-    spyOn(state.githubIssueService, 'issueClient')
+    state.issueClientFactory = new IssueClientFactory();
+    spyOn(state.issueClientFactory, 'issueClient')
       .and.returnValue({ getIssue: state.getIssue, updateIssue: state.updateIssue });
     state.push = new GuardedIssueBodyPush({
       origin: { resolve: async () => ({ repo: 'darthjee/arcanum' }) },
-      githubIssueService: state.githubIssueService
+      issueClientFactory: state.issueClientFactory
     });
     state.stderr = { write: jasmine.createSpy('stderr.write') };
   });

@@ -39,7 +39,7 @@ export function splitIssueSpecCoverageSetup() {
    * @returns {Promise<{stdout: string, code: number}>} the result.
    */
   state.call = (...args) => commandResult(() => new ArcanumSplitIssueSpecCoverage(state.context, {
-    githubIssueService: state.context._githubIssueService
+    issueClientFactory: state.issueClientFactory
   }).run(ISSUE_ID, ...args));
 
   /**

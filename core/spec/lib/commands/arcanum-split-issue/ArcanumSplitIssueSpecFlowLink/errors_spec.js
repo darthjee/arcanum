@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import ArcanumSplitIssueSpecFlowLink from '../../../../../lib/commands/arcanum-split-issue/ArcanumSplitIssueSpecFlowLink.js';
 import SplitManifest from '../../../../../lib/commands/arcanum-split-issue/SplitManifest.js';
-import GithubIssueService from '../../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../../lib/utils/github/IssueClientFactory.js';
 import SpecTypeLabelApplier from '../../../../../lib/utils/spec-hub/SpecTypeLabelApplier.js';
 import { commandResult } from '../../../../support/factories/specDrivenWorld.js';
 import {
@@ -101,11 +101,11 @@ describe('ArcanumSplitIssueSpecFlowLink', () => {
         resolve: async () => ({ domain: 'github.com', repo: 'darthjee/arcanum' }),
         resolveWithRef: async () => ({ domain: 'github.com', repo: 'darthjee/arcanum', repoRef: 'darthjee/arcanum' })
       };
-      const githubIssueService = new GithubIssueService({
+      const issueClientFactory = new IssueClientFactory({
         origin, githubToken: { get: async () => 'fake-token' }, fetchFn: failing
       });
       const outcome = await commandResult(() => new ArcanumSplitIssueSpecFlowLink(fixture.context, {
-        githubIssueService,
+        issueClientFactory,
         labelApplier: new SpecTypeLabelApplier({ execFileAsync: fixture.world.execFileAsync })
       }).run(ISSUE_ID, ...[
         'generation', 'implementation_split', 'fold'

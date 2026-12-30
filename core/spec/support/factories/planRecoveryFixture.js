@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import PlanRecovery from '../../../lib/commands/shared/PlanRecovery.js';
 import SpecDrift from '../../../lib/commands/shared/SpecDrift.js';
-import GithubIssueService from '../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../lib/utils/github/IssueClientFactory.js';
 import FakeTty from '../dummies/FakeTty.js';
 import { createSpecRepo } from '../utils/specRepo.js';
 import { commandResult } from './specDrivenWorld.js';
@@ -34,7 +34,7 @@ const indexContent = (revision) => `# Node\n\nSpec revision: \`${revision}\`\n\n
  * GitHub collaborators of the `PlanRecovery` specs. Call it inside
  * `describe`.
  * @returns {object} a mutable state object (`repo`, `body`, `getIssue`,
- *   `githubIssueService`, `stderr`, `stamp`), populated once `beforeEach`
+ *   `issueClientFactory`, `stderr`, `stamp`), populated once `beforeEach`
  *   runs, plus the helpers that act on it.
  */
 export function planRecoveryFixture() {
@@ -50,9 +50,9 @@ export function planRecoveryFixture() {
    * @returns {Promise<{stdout: string, code: number, tty: FakeTty}>} the outcome.
    */
   state.call = async ({ answers = [], available = true, args, deps = {} }) => {
-    const { repo, githubIssueService, stderr } = state;
+    const { repo, issueClientFactory, stderr } = state;
     const tty = new FakeTty({ answers, available });
-    const command = new PlanRecovery({ repoPath: repo.repoPath }, { githubIssueService, tty, stderr, ...deps });
+    const command = new PlanRecovery({ repoPath: repo.repoPath }, { issueClientFactory, tty, stderr, ...deps });
 
     return { ...await commandResult(() => command.run(...args)), tty };
   };
@@ -110,8 +110,8 @@ export function planRecoveryFixture() {
     state.body = POINTER;
     state.stderr = jasmine.createSpyObj('stderr', ['write']);
     state.getIssue = jasmine.createSpy('getIssue').and.callFake(async () => ({ body: state.body }));
-    state.githubIssueService = new GithubIssueService();
-    spyOn(state.githubIssueService, 'issueClient').and.returnValue({ getIssue: state.getIssue });
+    state.issueClientFactory = new IssueClientFactory();
+    spyOn(state.issueClientFactory, 'issueClient').and.returnValue({ getIssue: state.getIssue });
 
     await seedSpec(state.repo);
     state.stamp = await state.revisionOf(HUB);

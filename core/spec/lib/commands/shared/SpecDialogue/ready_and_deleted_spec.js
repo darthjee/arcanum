@@ -32,7 +32,7 @@ describe('SpecDialogue #run when nothing needs deciding', () => {
   it('fetches the live body of the issue from the target repo', async () => {
     await discuss([]);
 
-    expect(fixture.githubIssueService.issueClient).toHaveBeenCalledWith(fixture.repo.repoPath);
+    expect(fixture.issueClientFactory.issueClient).toHaveBeenCalledWith(fixture.repo.repoPath);
     expect(fixture.getIssue).toHaveBeenCalledWith('7');
   });
 

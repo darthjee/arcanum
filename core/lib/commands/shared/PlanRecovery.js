@@ -2,13 +2,13 @@ import { execFile } from 'node:child_process';
 import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import GithubIssueService from '../../services/GithubIssueService.js';
 import DispatchFailure from '../../utils/errors/DispatchFailure.js';
 import TtyPrompt from '../../utils/io/TtyPrompt.js';
 import PlanRecoveryMenu from '../../utils/spec-hub/PlanRecoveryMenu.js';
 import SpecResolver from '../../utils/spec-hub/SpecResolver.js';
 import SpecDrift from './SpecDrift.js';
 import SpecPreflight from './SpecPreflight.js';
+import IssueClientFactory from '../../utils/github/IssueClientFactory.js';
 
 const USAGE = 'Usage: plan-recovery <repo_path> <issue_id> <plan_dir> [--diff | --restamp | --replan]';
 
@@ -52,7 +52,7 @@ class PlanRecovery {
    *   the target repo's context (provides `repoPath`).
    * @param {object} [deps] - injectable collaborators, for testing.
    * @param {object} [deps.env] - the environment (`ARCANUM_TTY_DEVICE`).
-   * @param {GithubIssueService} [deps.githubIssueService] - the issue client provider.
+   * @param {IssueClientFactory} [deps.issueClientFactory] - the issue client provider.
    * @param {SpecResolver} [deps.resolver] - the spec resolver.
    * @param {SpecDrift} [deps.drift] - the plan drift checker.
    * @param {SpecPreflight} [deps.preflight] - the fix-step preflight.
@@ -64,10 +64,10 @@ class PlanRecovery {
    */
   constructor(repoContext, {
     env = process.env,
-    githubIssueService = new GithubIssueService(),
+    issueClientFactory = new IssueClientFactory(),
     resolver = new SpecResolver({ repoPath: repoContext.repoPath }),
     drift = new SpecDrift(repoContext, { resolver }),
-    preflight = new SpecPreflight(repoContext, { githubIssueService, resolver, drift }),
+    preflight = new SpecPreflight(repoContext, { issueClientFactory, resolver, drift }),
     tty = new TtyPrompt({ device: env.ARCANUM_TTY_DEVICE || DEFAULT_TTY_DEVICE }),
     execFileAsync = promisify(execFile),
     stderr = process.stderr

@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import IssueBodyPush from '../../../../lib/commands/shared/IssueBodyPush.js';
-import GithubIssueService from '../../../../lib/services/GithubIssueService.js';
+import IssueClientFactory from '../../../../lib/utils/github/IssueClientFactory.js';
 import { captureRejection } from '../../../support/utils/captureRejection.js';
 import { createTempDir, removeTempDir } from '../../../support/utils/tempDir.js';
 
@@ -43,12 +43,12 @@ describe('IssueBodyPush', () => {
     getIssue = jasmine.createSpy('getIssue').and.callFake(async () => currentIssue);
     updateIssue = jasmine.createSpy('updateIssue').and.resolveTo(undefined);
 
-    const githubIssueService = new GithubIssueService();
+    const issueClientFactory = new IssueClientFactory();
 
-    spyOn(githubIssueService, 'issueClient').and.returnValue({ getIssue, updateIssue });
+    spyOn(issueClientFactory, 'issueClient').and.returnValue({ getIssue, updateIssue });
     command = new IssueBodyPush(
       { repoPath: '/repo' },
-      { githubIssueService, origin: { resolve: async () => ({ repo: REPO }) } }
+      { issueClientFactory, origin: { resolve: async () => ({ repo: REPO }) } }
     );
   });
 

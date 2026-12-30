@@ -96,7 +96,7 @@ describe('SpecDialogue #run dismissal', () => {
       throw new Error('EIO');
     };
 
-    const command = new SpecDialogue({ repoPath: fixture.repo.repoPath }, { githubIssueService: fixture.githubIssueService, push: fixture.push, tty, stderr: fixture.stderr });
+    const command = new SpecDialogue({ repoPath: fixture.repo.repoPath }, { issueClientFactory: fixture.issueClientFactory, push: fixture.push, tty, stderr: fixture.stderr });
 
     expect(await command.run('7', '--context', 'discuss'))
       .toEqual(output('STATE=not_ready', 'REASON=missing', 'CHOICE=abort'));
