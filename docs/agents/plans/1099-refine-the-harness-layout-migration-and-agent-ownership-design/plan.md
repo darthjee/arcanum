@@ -11,7 +11,7 @@ Refine the multi-harness spec hub with a concrete canonical skill/adapters layou
 The current hub specifies one canonical source and adapters but does not name the canonical source directory or fully detail the user-conflict recovery and agent-issue dependency. The root-level layout and documentation decisions are cross-cutting `architect` work; no implementation specialist owns the changes in this issue.
 
 Spec: [Port Arcanum to Multiple Agent Harnesses](docs/agents/specs/port-arcanum-to-multiple-agent-harnesses/specs.md)
-Spec revision: `sha256:295c3252623c57aedebd5e52e0cd98de4e579ce7fd2be9eb272eaffd611121ea`
+Spec revision: `sha256:247f12233378a38f04684ef96e9f4abce5ea42229ad9e7af4089879672c60cac`
 The spec wins on technical detail; the issue on scope.
 
 ## Implementation Steps
