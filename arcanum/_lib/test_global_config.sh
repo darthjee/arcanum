@@ -352,7 +352,7 @@ assert_eq "Warning: could not create the global config directory for ${SHARED_FI
 rm "$SHARED_DIR"
 no_locks unresolved
 
-# --- The version pointer stays on the harness file ---
+# --- Each file keeps its own version pointer ---
 
 reset_files
 mkdir -p "$SHARED_DIR"
@@ -361,6 +361,28 @@ assert_eq "" "$(global_config_get_version ".")" "pointer not read from shared"
 global_config_set_version "." "1.2.3"
 assert_eq "1.2.3" "$(jq -r '.migrations.version' "$HARNESS_FILE")" "pointer target"
 assert_eq "9.9.9" "$(jq -r '.migrations.version' "$SHARED_FILE")" "shared pointer untouched"
+assert_eq "9.9.9" "$(global_config_get_version "." shared)" "shared pointer read"
+global_config_set_version "." "2.3.4" shared
+assert_eq "2.3.4" "$(jq -r '.migrations.version' "$SHARED_FILE")" "shared pointer target"
+assert_eq "1.2.3" "$(global_config_get_version "." harness)" "harness pointer untouched"
+echo 'not json' > "$SHARED_FILE"
+assert_eq "" "$(global_config_get_version "." shared)" "malformed pointer file"
+rm -rf "$CONFIG_DIR" "$SHARED_DIR"
+global_config_set_version "." "2.0.0" shared
+[[ ! -e "$CONFIG_DIR" ]] || fail "shared pointer write created the harness directory"
+
+# --- Skipped or refused writes are collected ---
+
+reset_files
+export ARCANUM_GLOBAL_WRITE_FAILURES="${TMP_DIR}/failures"
+: > "$ARCANUM_GLOBAL_WRITE_FAILURES"
+write_key email '"x"'
+write_key email '"x"'
+assert_eq "" "$(cat "$ARCANUM_GLOBAL_WRITE_FAILURES")" "written and unchanged are not failures"
+echo 'not json' > "$SHARED_FILE"
+write_key email '"y"'
+assert_eq "$ERR" "$(cat "$ARCANUM_GLOBAL_WRITE_FAILURES")" "refused write collected"
+unset ARCANUM_GLOBAL_WRITE_FAILURES
 
 # --- Inside a container ---
 
@@ -416,5 +438,111 @@ no_locks container
 
 if global_config_write "." git email 'nope' 2>/dev/null; then fail "container: invalid value accepted"; fi
 unset ARCANUM_IN_DOCKER ARCANUM_HOST_HOME
+
+# --- Migration runner: one pointer per global file ---
+
+INSTALL="${TMP_DIR}/install/arcanum"
+mkdir -p "${INSTALL}/migrations/repos"
+cp -R "${SCRIPT_DIR}" "${INSTALL}/_lib"
+cp "${SCRIPT_DIR}"/../migrations/*.sh "${INSTALL}/migrations/"
+RUN="${INSTALL}/migrations/run.sh"
+export HOME="$TEST_HOME" CLAUDE_CONFIG_DIR="$CONFIG_DIR"
+unset ARCANUM_MIGRATIONS_HARNESS_FOLDER
+
+# add_version <version> <origin or ""> <skippable> <run_body>
+add_version() {
+  local dir="${INSTALL}/migrations/repos/$1" origin=""
+  [[ -z "$2" ]] || origin=", \"origin\": \"$2\""
+  mkdir -p "$dir"
+  echo "[{\"id\": \"001\", \"type\": \"script\", \"file\": \"001.sh\", \"skippable\": $3, \"applies_to\": \"global\"${origin}}]" \
+    > "${dir}/migrations.json"
+  printf '#!/usr/bin/env bash\nset -euo pipefail\nsource "%s"\n%s\n' \
+    "${INSTALL}/_lib/global_config.sh" "$4" > "${dir}/001.sh"
+  chmod +x "${dir}/001.sh"
+}
+reset_runner() {
+  reset_files
+  rm -rf "${INSTALL}/migrations/repos" "${REPO_DIR}/.claude/state/arcanum-errors.json"
+  mkdir -p "${INSTALL}/migrations/repos"
+}
+# pointers: "<harness pointer>|<shared pointer>"
+pointers() {
+  echo "$(global_config_get_version ".")|$(global_config_get_version "." shared)"
+}
+check_lines() {
+  "$RUN" --repo "$REPO_DIR" check 2>/dev/null | grep -v '^CURRENT=\|^LOCAL=' | tr '\n' ' ' | sed 's/ $//'
+}
+apply_all() {
+  "$RUN" --repo "$REPO_DIR" apply --all > "${TMP_DIR}/out" 2>&1
+}
+
+# Harness folder present: harness entries only, no SHARED= line.
+reset_runner
+add_version 1.0.0 "" true ":"
+assert_eq "GLOBAL=0.0.0 PENDING=1.0.0" "$(check_lines)" "check, harness only"
+apply_all || fail "apply harness: $(cat "${TMP_DIR}/out")"
+assert_eq "1.0.0|" "$(pointers)" "harness pointer advanced"
+[[ ! -e "$SHARED_FILE" ]] || fail "shared file created without a shared entry"
+
+# A shared entry uses the shared pointer.
+add_version 1.1.0 shared true ":"
+assert_eq "GLOBAL=1.0.0 SHARED=0.0.0 PENDING=1.1.0" "$(check_lines)" "check, shared entry"
+apply_all || fail "apply shared: $(cat "${TMP_DIR}/out")"
+assert_eq "1.0.0|1.1.0" "$(pointers)" "shared pointer advanced"
+assert_eq "GLOBAL=1.0.0 SHARED=1.1.0 STATUS=up_to_date" "$(check_lines)" "up to date"
+
+# No harness folder: everything uses the shared pointer, even when an
+# entry creates the folder mid-run.
+reset_runner
+rm -rf "$CONFIG_DIR"
+add_version 1.0.0 "" true 'mkdir -p "$CLAUDE_CONFIG_DIR"'
+add_version 1.1.0 "" true ":"
+assert_eq "GLOBAL=0.0.0 PENDING=1.0.0 PENDING=1.1.0" "$(check_lines)" "check, no harness folder"
+apply_all || fail "apply without harness folder: $(cat "${TMP_DIR}/out")"
+assert_eq "|1.1.0" "$(pointers)" "no harness folder pointer"
+[[ ! -e "$HARNESS_FILE" ]] || fail "harness pointer written mid-run"
+# The folder has appeared: harness entries run again.
+assert_eq "GLOBAL=0.0.0 PENDING=1.0.0 PENDING=1.1.0" "$(check_lines)" "folder appeared"
+
+# Both locations unresolved: nothing advances.
+reset_runner
+add_version 1.0.0 "" true ":"
+(unset HOME CLAUDE_CONFIG_DIR; apply_all) || true
+grep -q 'cannot resolve the global config location' "${TMP_DIR}/out" || fail "unresolved: no error"
+assert_eq "|" "$(pointers)" "unresolved pointers"
+
+# A refused write (malformed file) halts, even when skippable.
+reset_runner
+mkdir -p "$SHARED_DIR"
+echo 'not json' > "$SHARED_FILE"
+add_version 1.0.0 "" true 'global_config_write "." git email "\"x\""'
+add_version 1.1.0 "" true 'touch "${HOME}/ran-1.1.0"'
+if apply_all; then fail "refused write did not halt"; fi
+grep -q "is malformed" "${TMP_DIR}/out" || fail "refused write not reported: $(cat "${TMP_DIR}/out")"
+assert_eq "|" "$(pointers)" "refused write advanced a pointer"
+[[ ! -e "${TEST_HOME}/ran-1.1.0" ]] || fail "later version ran after a refused write"
+
+# A skipped write (HOME unset) halts too.
+reset_runner
+add_version 1.0.0 "" true 'global_config_write "." git email "\"x\""'
+if (unset HOME; apply_all); then fail "skipped write did not halt"; fi
+assert_eq "|" "$(pointers)" "skipped write advanced a pointer"
+
+# An unchanged value is not one.
+reset_runner
+echo '{"git": {"email": "x"}}' > "$HARNESS_FILE"
+add_version 1.0.0 "" false 'global_config_write "." git email "\"x\""'
+apply_all || fail "unchanged write halted: $(cat "${TMP_DIR}/out")"
+assert_eq "1.0.0|" "$(pointers)" "unchanged write"
+
+# Invalid origin is an error.
+for bad in '"applies_to": "global", "origin": "other"' '"applies_to": "repo", "origin": "harness"'; do
+  reset_runner
+  mkdir -p "${INSTALL}/migrations/repos/1.0.0"
+  echo "[{\"id\": \"001\", \"type\": \"script\", \"file\": \"001.sh\", \"skippable\": true, ${bad}}]" \
+    > "${INSTALL}/migrations/repos/1.0.0/migrations.json"
+  if "$RUN" --repo "$REPO_DIR" check > "${TMP_DIR}/out" 2>&1; then fail "accepted: ${bad}"; fi
+  grep -q 'invalid "origin"' "${TMP_DIR}/out" || fail "origin error: $(cat "${TMP_DIR}/out")"
+done
 
 echo "OK: global config reads and writes target the harness and shared files"

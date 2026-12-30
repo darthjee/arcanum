@@ -24,7 +24,12 @@
 # local-only one, from .claude/state/arcanum-config.json's
 # .migrations.version; and the global, cross-project one, from
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json's
-# .migrations.version (via arcanum/_lib/global_config.sh). If the
+# .migrations.version (via arcanum/_lib/global_config.sh). The global
+# scope has a second pointer, in the shared file ~/.arcanum/config.json,
+# for "origin": "shared" entries; when the harness folder is not an
+# existing directory at the start of a run, every "global" entry uses the
+# shared pointer instead. A manifest with an invalid "origin" is a hard
+# error. If the
 # committed or local one is absent, it's treated as 0.0.0 and warned
 # about (all migrations gated by that axis will run — see
 # docs/guides/arcanum-repo-version.md); the global one degrades the
@@ -65,6 +70,7 @@
 #   CURRENT=<committed version>
 #   LOCAL=<local version>
 #   GLOBAL=<global version>
+#   SHARED=<shared version>  (only when a shipped manifest has a "shared" entry)
 #   PENDING=<version>   (one line per pending version, ascending)
 # and exit 4, without resetting the errors file, so the calling skill
 # can ask All/None/Select/Chat in chat and apply the answer via Form 3.
@@ -76,6 +82,9 @@
 #   Else           -> "CURRENT=<version>" then either
 #                      "STATUS=up_to_date" or one "PENDING=<version>"
 #                      line per pending version (ascending). Exit 0.
+#                      "LOCAL=", "GLOBAL=" (the pointer "harness"
+#                      entries use) and, only when a shipped manifest has
+#                      a "shared" entry, "SHARED=" sit between the two.
 #
 # --- Form 3: `run.sh apply --all|--none|--select <version>` ---
 # non-interactive execution, for skill-mediated use once the skill has
@@ -188,30 +197,57 @@ _resolve_current_local_version() {
   echo "$v"
 }
 
-# _resolve_current_global_version
+# _resolve_current_global_version <harness|shared>
 #   Same shape as _resolve_current_version/_resolve_current_local_version,
-#   but for the global, cross-project pointer
-#   (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json's
-#   .migrations.version, via global_config_get_version). An unresolvable
-#   global location (no $HOME or CLAUDE_CONFIG_DIR) is not itself an
-#   error here — it falls back to 0.0.0 with a warning, same as an
-#   absent value, so pending-version *listing* never crashes; any
+#   but for one of the global, cross-project pointers
+#   (.migrations.version in the harness or shared global config file, via
+#   global_config_get_version). An unresolvable global location is not
+#   itself an error here — it falls back to 0.0.0 with a warning, same as
+#   an absent value, so pending-version *listing* never crashes; any
 #   "global"-scoped entry actually reached during apply hard-errors on
 #   its own, in update_per_version.sh, if the location is still
 #   unresolvable at that point.
 _resolve_current_global_version() {
-  local v
-  v="$(global_config_get_version "$REPO_PATH")"
+  local v label="global"
+  [[ "$1" == "shared" ]] && label="shared global"
+  v="$(global_config_get_version "$REPO_PATH" "$1")"
   if [[ -z "$v" ]]; then
-    echo "Warning: no global version found — treating as 0.0.0 for pending-version listing; any \"global\"-scoped entries reached during apply will hard-error until the global config location is resolvable. See docs/guides/arcanum-repo-version.md." >&2
+    echo "Warning: no ${label} version found — treating as 0.0.0 for pending-version listing; any \"global\"-scoped entries reached during apply will hard-error until the global config location is resolvable. See docs/guides/arcanum-repo-version.md." >&2
     echo "0.0.0"
     return 0
   fi
   if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "Error: global version '${v}' is not valid semver." >&2
+    echo "Error: ${label} version '${v}' is not valid semver." >&2
     return 1
   fi
   echo "$v"
+}
+
+# _resolve_global_pointers
+#   Sets GLOBAL_CURRENT (the pointer "harness" entries use),
+#   SHARED_CURRENT (the one "shared" entries use) and HAS_SHARED. The
+#   shared pointer is only read when something depends on it. Returns 1
+#   on an invalid version.
+_resolve_global_pointers() {
+  local pointer
+  pointer="$(_entry_pointer harness)"
+  HAS_SHARED=false
+  _has_shared_entries && HAS_SHARED=true
+  GLOBAL_CURRENT="$(_resolve_current_global_version "$pointer")" || return 1
+  SHARED_CURRENT="$GLOBAL_CURRENT"
+  if [[ "$pointer" == "harness" ]]; then
+    SHARED_CURRENT="0.0.0"
+    if [[ "$HAS_SHARED" == true ]]; then
+      SHARED_CURRENT="$(_resolve_current_global_version shared)" || return 1
+    fi
+  fi
+}
+
+# _up_to_date_message <current_version> <current_local_version>
+_up_to_date_message() {
+  local shared=""
+  [[ "$HAS_SHARED" == true ]] && shared=", shared version ${SHARED_CURRENT}"
+  echo "Up to date (repo version ${1}, local version ${2}, global version ${GLOBAL_CURRENT}${shared})."
 }
 
 _reset_errors_file() {
@@ -232,13 +268,14 @@ _print_errors() {
   fi
 }
 
-# _pending_list <current_version> <current_local_version> <current_global_version>
-#   Fills the PENDING array from _pending_versions.
+# _pending_list <current_version> <current_local_version>
+#   Fills the PENDING array from _pending_versions, with the pointers
+#   _resolve_global_pointers set.
 _pending_list() {
   PENDING=()
   while IFS= read -r v; do
     [[ -n "$v" ]] && PENDING+=("$v")
-  done < <(_pending_versions "$1" "$2" "$3")
+  done < <(_pending_versions "$1" "$2" "$GLOBAL_CURRENT" "$SHARED_CURRENT")
 }
 
 # _run_all <version...>
@@ -255,15 +292,19 @@ _run_all() {
   return 0
 }
 
-# _print_version_data <current> <local> <global>
-#   Prints the CURRENT=/LOCAL=/GLOBAL= lines followed by one PENDING=
+# _print_version_data <current> <local>
+#   Prints the CURRENT=/LOCAL=/GLOBAL= lines (and SHARED= when a shipped
+#   manifest has a "shared" entry) followed by one PENDING=
 #   line per entry of the PENDING array (ascending), or
 #   STATUS=up_to_date when it's empty. Shared by `check` and the
 #   interactive form's no-TTY fallback so both emit identical lines.
 _print_version_data() {
   echo "CURRENT=${1}"
   echo "LOCAL=${2}"
-  echo "GLOBAL=${3}"
+  echo "GLOBAL=${GLOBAL_CURRENT}"
+  if [[ "$HAS_SHARED" == true ]]; then
+    echo "SHARED=${SHARED_CURRENT}"
+  fi
   if [[ ${#PENDING[@]} -eq 0 ]]; then
     echo "STATUS=up_to_date"
   else
@@ -275,14 +316,14 @@ _print_version_data() {
 }
 
 cmd_check() {
-  local current local_current global_current
+  local current local_current
   current="$(_resolve_current_version)" || exit 1
   local_current="$(_resolve_current_local_version)" || exit 1
-  global_current="$(_resolve_current_global_version)" || exit 1
+  _resolve_global_pointers || exit 1
 
-  _pending_list "$current" "$local_current" "$global_current"
+  _pending_list "$current" "$local_current"
 
-  _print_version_data "$current" "$local_current" "$global_current"
+  _print_version_data "$current" "$local_current"
   exit 0
 }
 
@@ -291,14 +332,14 @@ cmd_apply() {
 
   case "$mode" in
     --all)
-      local current local_current global_current
+      local current local_current
       current="$(_resolve_current_version)" || exit 1
       local_current="$(_resolve_current_local_version)" || exit 1
-      global_current="$(_resolve_current_global_version)" || exit 1
-      _pending_list "$current" "$local_current" "$global_current"
+      _resolve_global_pointers || exit 1
+      _pending_list "$current" "$local_current"
 
       if [[ ${#PENDING[@]} -eq 0 ]]; then
-        echo "Up to date (repo version ${current}, local version ${local_current}, global version ${global_current})."
+        _up_to_date_message "$current" "$local_current"
         exit 0
       fi
 
@@ -329,14 +370,14 @@ cmd_apply() {
 }
 
 cmd_interactive() {
-  local current local_current global_current
+  local current local_current
   current="$(_resolve_current_version)" || exit 1
   local_current="$(_resolve_current_local_version)" || exit 1
-  global_current="$(_resolve_current_global_version)" || exit 1
-  _pending_list "$current" "$local_current" "$global_current"
+  _resolve_global_pointers || exit 1
+  _pending_list "$current" "$local_current"
 
   if [[ ${#PENDING[@]} -eq 0 ]]; then
-    echo "Up to date (repo version ${current}, local version ${local_current}, global version ${global_current})."
+    _up_to_date_message "$current" "$local_current"
     exit 0
   fi
 
@@ -344,7 +385,7 @@ cmd_interactive() {
   # choice back to the calling skill (exit 4) instead of failing.
   if ! ( exec 3< "$TTY_DEVICE" ) 2>/dev/null; then
     echo "FALLBACK=chat"
-    _print_version_data "$current" "$local_current" "$global_current"
+    _print_version_data "$current" "$local_current"
     exit 4
   fi
 
@@ -352,7 +393,10 @@ cmd_interactive() {
 
   echo "Current version: ${current}"
   echo "Local version: ${local_current}"
-  echo "Global version: ${global_current}"
+  echo "Global version: ${GLOBAL_CURRENT}"
+  if [[ "$HAS_SHARED" == true ]]; then
+    echo "Shared version: ${SHARED_CURRENT}"
+  fi
   echo "Pending versions:"
   local v
   for v in "${PENDING[@]}"; do
@@ -389,6 +433,10 @@ cmd_interactive() {
   [[ "$rc" -eq 2 ]] && exit 1
   exit 0
 }
+
+# Both hold for the whole run, whichever form follows.
+_validate_manifests || exit 1
+_decide_harness_folder
 
 case "${1:-}" in
   check)

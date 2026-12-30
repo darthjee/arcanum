@@ -53,8 +53,8 @@
 #   (.claude/state/arcanum-config.json's .migrations.version) does,
 #   independently per clone; "global" entries are satisfied once the
 #   global, cross-project version pointer
-#   (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json's
-#   .migrations.version, read/written via
+#   (.migrations.version in the harness or shared global config file,
+#   see "origin" below, read/written via
 #   global_config_get_version/global_config_set_version in
 #   arcanum/_lib/global_config.sh) does — shared machine/account-wide,
 #   not per-clone or per-repo, so one repo advancing it satisfies every
@@ -64,10 +64,18 @@
 #   .claude/state/arcanum-migrations-ledger.json (see _ledger.sh) has
 #   recorded it complete, regardless of pointer position, so a resume
 #   mid-version never re-triggers an already-handled hand-off.
+# - "origin": optional, "harness" (default) or "shared", valid only with
+#   "applies_to": "global"; anything else is an error. It only selects
+#   the version pointer: "harness" entries use the harness file's
+#   (${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json), "shared"
+#   entries the shared file's (~/.arcanum/config.json). Without a harness
+#   folder both use the shared one (see _pending_versions.sh). It does
+#   not redirect writes: a "shared" script passes --shared to
+#   global_config_write itself.
 
 # _manifest_entries <version_dir>
 #   Prints one TSV line per entry, in run order:
-#     <id>\t<type>\t<primary_file>\t<instructions_file>\t<skippable>\t<applies_to>
+#     <id>\t<type>\t<primary_file>\t<instructions_file>\t<skippable>\t<applies_to>\t<origin>
 #
 #   <primary_file> is ".file" for type "script" or ".description_file"
 #   for type "instructions" — the file shown/run at the [R]un/[S]kip/
@@ -101,7 +109,8 @@ _manifest_entries() {
         (if .type == "instructions" then .description_file else .file end),
         (if .type == "instructions" then .instructions_file else "-" end),
         .skippable,
-        .applies_to
+        .applies_to,
+        (.origin // "harness")
       ] | @tsv' "$manifest"
     return 0
   fi
@@ -111,19 +120,36 @@ _manifest_entries() {
     [[ -e "$f" ]] || continue
     base="$(basename "$f" .sh)"
     skippable="$("$f" config | jq -r '.skippable')"
-    printf '%s\tscript\t%s\t-\t%s\trepo\n' "$base" "$(basename "$f")" "$skippable"
+    printf '%s\tscript\t%s\t-\t%s\trepo\tharness\n' "$base" "$(basename "$f")" "$skippable"
   done
 }
 
-# _manifest_has_scope <version_dir> <scope>
+# _manifest_has_scope <version_dir> <scope> [<origin>]
 #   Exits 0 if any entry in <version_dir>'s manifest (or legacy glob
-#   fallback) has applies_to == <scope> ("repo", "local", or "global"),
-#   1 otherwise.
+#   fallback) has applies_to == <scope> ("repo", "local", or "global")
+#   and, when <origin> is given, that origin; 1 otherwise.
 _manifest_has_scope() {
-  local version_dir="$1" scope="$2"
-  local _id _type _primary_file _instructions_file _skippable applies_to
-  while IFS=$'\t' read -r _id _type _primary_file _instructions_file _skippable applies_to; do
-    [[ "$applies_to" == "$scope" ]] && return 0
+  local version_dir="$1" scope="$2" wanted="${3:-}"
+  local _id _type _primary_file _instructions_file _skippable applies_to origin
+  while IFS=$'\t' read -r _id _type _primary_file _instructions_file _skippable applies_to origin; do
+    [[ "$applies_to" == "$scope" ]] || continue
+    [[ -z "$wanted" || "$origin" == "$wanted" ]] && return 0
   done < <(_manifest_entries "$version_dir")
+  return 1
+}
+
+# _manifest_validate <version_dir>
+#   Exits 1, naming the manifest and entry ids on stderr, when an entry
+#   carries an "origin" other than "harness"/"shared", or any "origin"
+#   with an applies_to other than "global". Exits 0 otherwise, including
+#   when there is no (readable) manifest.
+_manifest_validate() {
+  local manifest="${1%/}/migrations.json" bad
+  [[ -f "$manifest" ]] || return 0
+  bad="$(jq -r '[.[]
+      | select(has("origin") and (.applies_to != "global" or (.origin != "harness" and .origin != "shared")))
+      | .id] | join(", ")' "$manifest" 2>/dev/null)" || return 0
+  [[ -z "$bad" ]] && return 0
+  echo "Error: ${manifest}: invalid \"origin\" in entry ${bad} — it must be \"harness\" or \"shared\", with \"applies_to\": \"global\"." >&2
   return 1
 }

@@ -12,7 +12,7 @@
 # arcanum/migrations/repos/ whose manifest has a "repo"-scoped entry
 # beyond the committed version, a "local"-scoped entry beyond the local
 # version, or a "global"-scoped entry beyond the global version — same
-# three-pointer, scope-aware comparison run.sh uses, via the shared
+# pointer-per-scope (and per global file) comparison run.sh uses, via the shared
 # _pending_versions.sh/_manifest.sh helpers) on every loop iteration,
 # since a prior iteration may have advanced any of the three recorded
 # versions. Prints the list plus [D]one and [C]hat options, verifying
@@ -63,6 +63,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Inherited from run.sh; decided here when called directly.
+[[ -n "${ARCANUM_MIGRATIONS_HARNESS_FOLDER:-}" ]] || _decide_harness_folder
+_validate_manifests || exit 2
+
 CONFIG_FILE="${REPO_PATH}/.claude/configuration/arcanum-repo-config.json"
 LOCAL_CONFIG_FILE="${REPO_PATH}/.claude/state/arcanum-config.json"
 
@@ -71,13 +75,15 @@ while true; do
   CURRENT_VERSION="${CURRENT_VERSION:-0.0.0}"
   CURRENT_LOCAL_VERSION="$(repo_config_get_version "$LOCAL_CONFIG_FILE" migrations)"
   CURRENT_LOCAL_VERSION="${CURRENT_LOCAL_VERSION:-0.0.0}"
-  CURRENT_GLOBAL_VERSION="$(global_config_get_version "$REPO_PATH")"
+  CURRENT_GLOBAL_VERSION="$(global_config_get_version "$REPO_PATH" "$(_entry_pointer harness)")"
   CURRENT_GLOBAL_VERSION="${CURRENT_GLOBAL_VERSION:-0.0.0}"
+  CURRENT_SHARED_VERSION="$(global_config_get_version "$REPO_PATH" shared)"
+  CURRENT_SHARED_VERSION="${CURRENT_SHARED_VERSION:-0.0.0}"
 
   PENDING=()
   while IFS= read -r v; do
     [[ -n "$v" ]] && PENDING+=("$v")
-  done < <(_pending_versions "$CURRENT_VERSION" "$CURRENT_LOCAL_VERSION" "$CURRENT_GLOBAL_VERSION")
+  done < <(_pending_versions "$CURRENT_VERSION" "$CURRENT_LOCAL_VERSION" "$CURRENT_GLOBAL_VERSION" "$CURRENT_SHARED_VERSION")
 
   echo "Pending versions:"
   for v in "${PENDING[@]+"${PENDING[@]}"}"; do
