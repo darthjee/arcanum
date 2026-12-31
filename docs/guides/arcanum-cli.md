@@ -72,7 +72,26 @@ global (shared)   me+{agent}@example.com    <- resolved
 - **One account only.** `--claude-config-dir <dir>` writes that directory's file.
 - **Removing.** `unset --global` removes the key from one file per call, and notes when the other still holds it. Removing a shared value affects every account that does not override it.
 - **Where values come from.** `list` and `doctor` cover both files, shared entries labelled `global (shared)` (and `(shadowed)` when the harness file overrides them). `info` shows the shared file's state.
-- **Older installs.** If your account's arcanum is not yet updated and migrated, the CLI notes that it may not read the shared file.
+
+### Older CLIs
+
+An older CLI does not read the shared file, and may report a shared value as unset. It can't be changed after the fact, so its only signal is the check it already has: once `/arcanum-migrate` has advanced your harness file's version pointer, it warns that the global config is newer than the CLI, suggests upgrading, and refuses global writes unless you pass `--force`.
+
+That signal is limited:
+
+- it does not name the shared file, and the older CLI's `doctor` adds nothing about it;
+- you get no signal at all if you never ran `/arcanum-migrate`, or if the account has no Claude config dir.
+
+So don't wait for a warning: upgrade with `arcanum self-update` (or `npm i -g arcanum-cli@latest`).
+
+### Older installs
+
+An older arcanum install does not read the shared file either. The CLI can't find your installs, so it judges by the harness file: when that file exists and its version pointer shows it hasn't been migrated to a release that reads the shared file, then:
+
+- a `set` or `unset` that changes the shared file succeeds, with a note that the account may not read it until arcanum is updated and migrated;
+- `doctor` prints the same note while the shared file holds any preference. It is not counted as a problem and does not change the exit code.
+
+Run `/arcanum-update`, then `/arcanum-migrate`, on that account. Without a harness file there is no note.
 
 ## Everyday use
 
@@ -231,11 +250,11 @@ Branch on the exit code (see the table in [`cli/README.md`](../../cli/README.md#
 
 **Exit `4` from `self-update`: not the global install.** The `arcanum` you ran is a linked checkout, or not the copy `npm i -g` manages (see [Updating the CLI](#updating-the-cli)). Nothing was installed and no network call was made.
 
-**A shared value shows as unset.** The CLI is older than the shared file: run `arcanum self-update`.
+**A shared value shows as unset.** The CLI is older than the shared file: run `arcanum self-update`. See [Older CLIs](#older-clis).
 
 **Exit `4`: no shared config file.** `HOME` is unset, so `~/.arcanum/config.json` cannot be located. Pass `--claude-config-dir` to write a harness file.
 
-**Exit `5`: version skew.** The target file was migrated by a newer Arcanum than this CLI, so the CLI may not know about renamed or moved keys. Update the CLI with `arcanum self-update` (or `npm i -g arcanum-cli@latest`). If you're sure about the key, `--force` writes anyway. When a file is *behind* and has migrations pending, reads print a hint to run `/arcanum-migrate`.
+**Exit `5`: version skew.** The target file was migrated by a newer Arcanum than this CLI, so the CLI may not know about renamed or moved keys. Update the CLI with `arcanum self-update` (or `npm i -g arcanum-cli@latest`). If you're sure about the key, `--force` writes anyway. When a file is *behind* and has migrations pending, reads print a hint to run `/arcanum-migrate`. The harness file and the shared file are judged separately, each by its own version pointer: a write is refused only when the file it would change is newer than the CLI, and the message labels the shared one `global (shared)`.
 
 **Exit `6`: lock timeout.** Another writer (a running skill, or another `arcanum` command) held the file's lock for longer than `--lock-timeout` (10 seconds by default). Nothing was written. Retry, or pass a longer `--lock-timeout`. If no arcanum process is running, the lock file named in the message is left over: remove it by hand.
 
