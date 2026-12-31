@@ -163,32 +163,41 @@ export async function expectedGlobalFile(context, { op, key, targets }) {
  * @param {boolean} write.changed - whether it changed.
  * @param {{harness: (string|null)}} write.paths - both files.
  * @returns {Promise<string[]>} the notes: with `--shared`, a harness file
- *   still overriding the key; for a value written to the shared file, an
- *   account whose arcanum may not read it.
+ *   still overriding the key; then the older-install note.
  */
 export async function setNotes(context, { key, origin, changed, paths }) {
-  const { values, migrationVersions } = context;
-
-  if (origin !== 'shared' || paths.harness === null) {
-    return [];
-  }
-
-  const harness = await readTier(paths.harness);
   const notes = [];
 
-  if (values.shared) {
-    const found = lookupKey(harness.data, key);
+  if (context.values.shared && origin === 'shared' && paths.harness !== null) {
+    const found = lookupKey((await readTier(paths.harness)).data, key);
 
     if (found.set) {
       notes.push(`the harness file ${paths.harness} still overrides ${key} (value: ${formatValue(found.value)})`);
     }
   }
 
-  if (changed && mayBeOlderInstall(harness, migrationVersions || {})) {
-    notes.push(OLDER_INSTALL_NOTE);
+  return [...notes, ...await olderInstallNotes(context, { origin, changed, paths })];
+}
+
+/**
+ * The note a global `set` or `unset` prints when it changed the shared file
+ * and the harness file's account may run an arcanum that does not read it.
+ * @param {object} context - the subcommand context.
+ * @param {object} context.migrationVersions - the per-scope migration versions.
+ * @param {object} write - the global write done.
+ * @param {string} write.origin - the file written.
+ * @param {boolean} write.changed - whether it changed.
+ * @param {{harness: (string|null)}} write.paths - both files.
+ * @returns {Promise<string[]>} the older-install note, or nothing.
+ */
+export async function olderInstallNotes({ migrationVersions }, { origin, changed, paths }) {
+  if (!changed || origin !== 'shared' || paths.harness === null) {
+    return [];
   }
 
-  return notes;
+  const harness = await readTier(paths.harness);
+
+  return mayBeOlderInstall(harness, migrationVersions || {}) ? [OLDER_INSTALL_NOTE] : [];
 }
 
 /**
