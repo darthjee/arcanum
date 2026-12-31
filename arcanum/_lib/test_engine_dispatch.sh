@@ -447,5 +447,77 @@ grep -qx ARCANUM_HOST_HOME <<< "$names" || fail "case 14: ARCANUM_HOST_HOME is n
 _ENGINE_DISPATCH_MIGRATION_STATUS_FILE="$REAL_MIGRATION_STATUS_FILE"
 echo "OK: --needs=global-config mounts each global file read-only when it is a file and passes the host home"
 
+# --- Case 15: native dispatch forwards HOME and CLAUDE_CONFIG_DIR without
+#     the caller naming them (issue #1149), so each global config tier
+#     resolves; neither is passed when unset or empty, and every other
+#     variable stays stripped. `clear_context` is a global/local key. ---
+
+set_engine_mode "native"
+GLOBAL_KEY="clear_context"
+GLOBAL_JSON="{\"auto-fix-all\": {\"${GLOBAL_KEY}\": true}}"
+
+# assert_global_read <label> <expected>: dispatches in the current
+# (sub)shell's environment.
+assert_global_read() {
+  local label="$1" expected="$2" actual
+  actual=$(engine_dispatch "$REPO_DIR" "auto-fix-all-config-get" "" --native-only -- "$REPO_DIR" "$GLOBAL_KEY" 2>"${TMP_DIR}/case15.stderr") \
+    || fail "${label}: dispatch failed: $(cat "${TMP_DIR}/case15.stderr")"
+  [[ "$actual" == "$expected" ]] || fail "${label}: expected '${expected}', got '${actual}'"
+}
+
+rm -rf "$HARNESS_FILE" "$SHARED_FILE"
+assert_global_read "case 15 (no global files)" false
+
+echo "$GLOBAL_JSON" > "$HARNESS_FILE"
+assert_global_read "case 15 (harness file via CLAUDE_CONFIG_DIR)" true
+rm -f "$HARNESS_FILE"
+
+mkdir -p "${HOME}/.claude"
+echo "$GLOBAL_JSON" > "${HOME}/.claude/arcanum-config.json"
+(unset CLAUDE_CONFIG_DIR; assert_global_read "case 15 (harness file via HOME)" true) || exit 1
+rm -f "${HOME}/.claude/arcanum-config.json"
+
+echo "$GLOBAL_JSON" > "$SHARED_FILE"
+assert_global_read "case 15 (shared file)" true
+
+echo "$GLOBAL_JSON" > "$HARNESS_FILE"
+echo "$GLOBAL_JSON" > "${HOME}/.claude/arcanum-config.json"
+(unset HOME CLAUDE_CONFIG_DIR; assert_global_read "case 15 (both unset)" false) || exit 1
+(HOME=""; CLAUDE_CONFIG_DIR=""; assert_global_read "case 15 (both empty)" false) || exit 1
+rm -f "$HARNESS_FILE" "$SHARED_FILE" "${HOME}/.claude/arcanum-config.json"
+
+# The environment itself, printed by a fake native binary.
+ENV_BIN="${TMP_DIR}/print-env"
+printf '%s\n' '#!/usr/bin/env bash' 'env' > "$ENV_BIN"
+chmod +x "$ENV_BIN"
+REAL_NATIVE_BIN="$_ENGINE_DISPATCH_NATIVE_BIN"
+_ENGINE_DISPATCH_NATIVE_BIN="$ENV_BIN"
+export ARCANUM_UNRELATED_VAR="leak"
+
+# native_env [<env_var_name> ...]
+native_env() {
+  engine_dispatch "$REPO_DIR" "auto-fix-all-config-get" "" --native-only "$@" -- 2>"${TMP_DIR}/case15.stderr" \
+    || fail "case 15: env dispatch failed: $(cat "${TMP_DIR}/case15.stderr")"
+}
+
+env_out=$(native_env) || exit 1
+grep -qxF -- "HOME=${HOME}" <<< "$env_out" || fail "case 15: HOME not forwarded"
+grep -qxF -- "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR}" <<< "$env_out" || fail "case 15: CLAUDE_CONFIG_DIR not forwarded"
+grep -q '^ARCANUM_UNRELATED_VAR=' <<< "$env_out" && fail "case 15: unrelated variable leaked"
+
+env_out=$(native_env HOME CLAUDE_CONFIG_DIR) || exit 1
+grep -qxF -- "HOME=${HOME}" <<< "$env_out" || fail "case 15 (also allowlisted): wrong HOME"
+grep -qxF -- "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR}" <<< "$env_out" || fail "case 15 (also allowlisted): wrong CLAUDE_CONFIG_DIR"
+
+env_out=$(unset HOME CLAUDE_CONFIG_DIR; native_env) || exit 1
+grep -qE '^(HOME|CLAUDE_CONFIG_DIR)=' <<< "$env_out" && fail "case 15 (both unset): a location variable was passed"
+
+env_out=$(HOME=""; CLAUDE_CONFIG_DIR=""; native_env) || exit 1
+grep -qE '^(HOME|CLAUDE_CONFIG_DIR)=' <<< "$env_out" && fail "case 15 (both empty): a location variable was passed"
+
+unset ARCANUM_UNRELATED_VAR
+_ENGINE_DISPATCH_NATIVE_BIN="$REAL_NATIVE_BIN"
+echo "OK: native dispatch forwards HOME and CLAUDE_CONFIG_DIR, only when non-empty, and nothing else"
+
 echo "PASS: arcanum/_lib/engine_dispatch.sh — shell/native/docker dispatch guard behaves per docs/agents/architecture/script-engine.md"
 exit 0
