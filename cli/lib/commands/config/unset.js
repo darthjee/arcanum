@@ -1,6 +1,6 @@
 import { lockTimeoutMs, requireTier } from '../../args.js';
 import { EXIT_OK } from '../../exitCodes.js';
-import { unsetNotes } from '../../globalTarget.js';
+import { olderInstallNotes, unsetNotes } from '../../globalTarget.js';
 import { hasPath, lookupKey } from '../../tierFiles.js';
 import { prepareWrite, validateUnset, wasText, writeKey } from '../../writeTier.js';
 import { displayFile } from './shared.js';
@@ -20,7 +20,8 @@ export const acceptsTier = true;
  * registry and skew checks. A key that is not there is a no-op (exit
  * `0`, `"changed": false`); an emptied parent object is kept. A global
  * unset removes from one of the two global files and reports when the
- * other still defines the key.
+ * other still defines the key; one that changes the shared file may print
+ * the older-install note.
  * @param {object} context - the subcommand context (see `applyUnset`).
  * @param {object} context.output - the output helpers.
  * @returns {Promise<number>} the exit code.
@@ -87,6 +88,7 @@ export async function applyUnset(context) {
   const held = result.previous;
   const previous = held === undefined || held === null ? { set: false, value: null } : { set: true, value: held };
   const { notes, warnings } = unsetNotes(key, result, write.paths);
+  notes.push(...await olderInstallNotes(context, { origin, changed, paths: write.paths }));
 
   return { tier, file, origin, targets, previous, changed, forced, remaining, notes, warnings };
 }

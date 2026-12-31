@@ -46,9 +46,17 @@ created by a write, and is unresolved when `HOME` is unset.
   one there.
 
 Upgrade the CLI (`arcanum self-update`) before relying on the shared file:
-an older CLI does not read it, and may report a shared value as unset. An
-older arcanum install does not read it either: update and migrate each
-account (`/arcanum-update`, then `/arcanum-migrate`).
+an older CLI does not read it, and may report a shared value as unset. Its
+only signal is that, after `/arcanum-migrate`, it says the global config is
+newer than the CLI and refuses global writes without `--force`, without
+naming the shared file. An account that never migrated, or has no Claude
+config dir, gets no signal at all. See
+[Older CLIs](arcanum-cli.md#older-clis).
+
+An older arcanum install does not read the shared file either: update and
+migrate each account (`/arcanum-update`, then `/arcanum-migrate`). Until
+then, the CLI notes this on writes to the shared file and in `doctor` (see
+[Older installs](arcanum-cli.md#older-installs)).
 
 ## Why it exists
 
