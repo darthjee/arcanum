@@ -7,7 +7,7 @@ import { REPO_ROOT } from '../support/utils/runCommand.js';
 // advances a global pointer. The path is one full string literal so
 // `scripts/bump-version.sh` can rewrite it on release. NOT a parity spec.
 
-const SCRIPT = path.join(REPO_ROOT, 'arcanum/migrations/repos/next/001.sh');
+const SCRIPT = path.join(REPO_ROOT, 'arcanum/migrations/repos/2.9.0/001.sh');
 
 describe('shared global config seed migration', () => {
   let world;
