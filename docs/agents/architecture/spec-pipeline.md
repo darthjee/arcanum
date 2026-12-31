@@ -701,6 +701,8 @@ It is read-only: it writes no file and makes no mutating call. It reads the hub,
 | `status` | The hub's `Status` is not `Ready` or `Implementing`: `Drafting`, missing, or any unrecognized value. `Ready` passes so a Flow A spec can be folded. | The status. |
 | `fold-issue` | `**Folded by:**` is missing or names a different issue. Only the named fold issue may fold. | The failure. |
 
+**Headings with commas.** A row's comma-separated section list is read left to right against the real `##` headings: the hub's for a `hub:` row, the part's for a `` `part.md`: `` row. At each position, the longest run of segments that equals a known heading is that one section; otherwise the single segment is a section name. Spacing around commas is ignored, and a run never spans two rows. So a heading such as `Access, credentials and logging` is mapped by naming it as written. When headings overlap (`A`, `B` and `A, B` all exist), `hub: A, B` names only `A, B`.
+
 ### Post-fold verification
 
 ```bash

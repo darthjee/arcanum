@@ -111,6 +111,51 @@ describe('SpecFoldMap', () => {
     });
   });
 
+  describe('.gaps with commas in headings', () => {
+    const hubText = '## Goal\n\n## Access, credentials,rate limits and logging\n';
+    const parts = [{ name: 'a.md', text: '## One\n\n## Two, three\n' }];
+    const rows = (...units) => units.map((unit) => ({ unit, destination: '`drop`', drop: true }));
+    const check = (...units) => SpecFoldMap.gaps({ hubText, parts, foldMap: rows(...units) });
+
+    it('covers hub and part headings containing commas', () => {
+      expect(check(
+        'hub: Goal', 'hub: Access, credentials, rate limits and logging', '`a.md`: One', '`a.md`: Two, three'
+      )).toEqual([]);
+    });
+
+    it('lets such headings share a row with other sections', () => {
+      expect(check('hub: Access, credentials, rate limits and logging, Goal', '`a.md`: One, Two, three'))
+        .toEqual([]);
+    });
+
+    it('still reports a comma heading no row names', () => {
+      expect(check('hub: Goal', '`a.md`: One')).toEqual([
+        'hub section "Access, credentials,rate limits and logging" has no fold map row',
+        'section "Two, three" of part a.md has no fold map row'
+      ]);
+    });
+
+    it('does not join segments across rows', () => {
+      expect(check('hub: Goal', 'hub: Access, credentials, rate limits and logging', '`a.md`: One, Two', '`a.md`: three'))
+        .toEqual(['section "Two, three" of part a.md has no fold map row']);
+    });
+
+    it('takes the longest heading when headings overlap', () => {
+      const overlapping = '## A\n\n## B\n\n## A, B\n';
+
+      expect(SpecFoldMap.gaps({ hubText: overlapping, parts: [], foldMap: rows('hub: A, B') })).toEqual([
+        'hub section "A" has no fold map row',
+        'hub section "B" has no fold map row'
+      ]);
+    });
+
+    it('reads hub rows against the hub headings only', () => {
+      expect(SpecFoldMap.gaps({
+        hubText: '## Two\n\n## three\n', parts, foldMap: rows('hub: Two, three', '`a.md`')
+      })).toEqual([]);
+    });
+  });
+
   describe('.destinationPaths', () => {
     it('returns the paths joined by "and", without notes', () => {
       expect(SpecFoldMap.destinationPaths('`docs/agents/a.md` (see `docs/x.md`) and `docs/agents/b.md`'))
