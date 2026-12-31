@@ -119,7 +119,65 @@ A capability-by-capability conformance matrix records status, implementation mec
 
 ### Supported Pi version
 
-The current Pi.dev installation is `1.11.0`. The initial Pi adapter uses `1.11.0` as both its minimum supported version and exact conformance/smoke-test pin. Broadening or changing the supported range requires updating the manifest and running repeatable conformance and smoke tests.
+The supported package is `@earendil-works/pi-coding-agent`, version `1.11.0`, on Node `>=22.19.0`. The initial Pi adapter uses `1.11.0` as both its minimum supported version (`harnessVersion.min`) and exact conformance/smoke-test pin (`harnessVersion.exactForConformance`).
+
+`1.11.0` is chosen because it is the installation the adapter is developed against, and it documents the primitives the adapter relies on: Agent Skills discovery, `/skill:<name>`, `registerTool`, `registerCommand`, `tool_call` blocking, `ctx.ui` prompts, `ctx.newSession` (available to command handlers, not to tools), and print/JSON/RPC modes.
+
+Version policy:
+
+- A version below the minimum is refused with an actionable message.
+- A newer version (for example `1.12.0`) installs with a warning that it is not conformance-verified. No parity claim is made for it until the suite passes and the manifest is updated.
+
+Broadening or changing the supported range requires updating the manifest and running repeatable conformance and smoke tests.
+
+## Conformance Matrix
+
+This is the starting mapping for Pi `1.11.0`, against the Claude Code behavior of the skills as shipped in this repository. `Status` is the expected classification; a row only counts once its proof passes. Proof ids are `pi.<capability>`.
+
+| Capability | Claude Code baseline | Pi mechanism | Status | Pass criterion |
+| --- | --- | --- | --- | --- |
+| `skill.discovery` | skills under `~/.claude/skills` | Pi skill directories | native | every canonical skill is listed once, with no load warning or name collision |
+| `skill.invocation` | `/name args` | `/skill:name args` | native | each skill loads by name and receives the arguments unchanged; skill-to-skill chaining resolves |
+| `skill.metadata` | `name`, `description` | same frontmatter | native | names and descriptions match the canonical source |
+| `subagent.dispatch` | specialist agents from `.claude/agents/` | adapter extension tool running a separate `pi` process | emulated | the named agent runs with its own context and scoped tools, and returns its result; an unknown agent fails explicitly |
+| `subagent.parallel` | concurrent dispatch | same tool, parallel mode | emulated | two independent agents overlap in time and both results, including a failure, are returned |
+| `context.handoff` | `arcanum-next-step` handoff tool | extension tool and command using `ctx.newSession` | emulated | the command runs in the new session exactly once; non-Arcanum commands are rejected; a second pending handoff is refused |
+| `context.clear` | `/clear` | `ctx.newSession` | emulated | the continuation sees none of the earlier conversation |
+| `user.structured_choice` | `AskUserQuestion` | extension tool using `ctx.ui.select` / `ctx.ui.confirm` | emulated | only offered options are returned; dismissal means no; with no UI it reports unavailable |
+| `tty.prompt` | scripts prompting on `/dev/tty`, exit `4` fallback | same scripts run from the Pi shell tool | emulated | a script either prompts without corrupting the Pi UI or exits `4` with `FALLBACK=chat` |
+| `permission.prompt` | host approval prompt | extension gating `tool_call` with `ctx.ui.confirm` | emulated | a gated call runs only after approval; with no UI it is blocked |
+| `permission.allowlist` | allow rules and `allowed-tools` | same gate with an explicit allowlist (Pi ignores `allowed-tools`) | emulated | only listed operations skip the prompt; anything unmatched is prompted or blocked |
+| `unattended.loop` | `/loop` | adapter extension driving repeated turns or `pi --print` runs | emulated | repeats until the stop condition, honors a stop request, and never runs two iterations at once |
+| `unattended.reentry` | resuming after clear or interruption | state persisted by scripts, re-entered in a new session | emulated | an interrupted run resumes without repeating a completed push, PR or merge |
+| `config.resolve` | arcanum config tiers and `.claude/configuration/*.json` | the same files read by the same scripts | native | every tier resolves to the same value under both harnesses |
+| `shell.execute` | Bash tool | `bash` tool | native | scripts run with explicit repo paths and keep their stdout and exit codes |
+| `file.read_write` | Read, Edit, Write | `read`, `edit`, `write` | native | repository files are read and changed as expected |
+| `git.operations` | scripts | same scripts | native | scoped branch, commit and push behavior matches |
+| `github.operations` | scripts using `gh` | same scripts | native | issue and PR operations authenticate through the existing `gh` login inside a Pi session |
+
+Each row is implemented as the adapter manifest's capability entry and also records harness version, interactive behavior, headless behavior and blockers.
+
+Subagents are read from the target repository's existing `.claude/agents/` definitions, with no copies for Pi. Invocation parity is met by `/skill:name args`, with no `/name` aliases. `github.operations` cannot pass on Pi until #1105 is resolved.
+
+## Parity Criteria
+
+Pi.dev parity is claimed only when all of these hold on `1.11.0`:
+
+- Every capability required by any shipped skill is `native` or `emulated`, has a passing proof in interactive and headless mode (headless may pass by blocking or falling back explicitly, as the row states), and has no open blocker.
+- Every shipped skill loads, and each of these flows passes end to end: an interactive issue flow, a specialist dispatch, a handoff with clear, and an unattended pipeline over at least two items.
+- Fresh install, migration of each recognized existing install, repeat install, update and conflict cases pass.
+- Pi installation, invocation differences, permission behavior, supported version and limitations are documented.
+- The Claude Code regression suite passes unchanged.
+
+Install, update and documentation parity are measured by these criteria and the installation tests, not by matrix rows. Headless permission decisions default to deny when no approval is possible.
+
+## Test Strategy
+
+- **Claude Code regression:** the existing `core`, `cli`, `shared` and script suites stay green, plus checks that layout migration keeps discovery, invocation, handoff, loops, permissions and configuration resolution working.
+- **Pi conformance:** deterministic tests under `adapters/pi/`, run in CI against the pinned `1.11.0`, needing no model credentials. They cover manifest schema validation and one proof per matrix row, using a scripted or stubbed model where a turn is needed.
+- **Pi smoke test:** a real-model run of the end-to-end flows above on `1.11.0`, run before a release that claims or changes Pi support, with version, date and result recorded.
+- **Installation:** fresh, existing Claude Code, git-clone and existing Pi skill installs, run twice each for idempotency, plus user-owned conflicts left untouched.
+- **Security and least privilege:** unmatched tool calls are blocked in headless mode; the allowlist is not broader than the Claude Code one; subagents get no more tools than their definition; project-local agents and skills need project trust; handoff rejects non-Arcanum commands; no credential is written to files or logs. Document that the permission gate is not a sandbox.
 
 ## Ownership
 
@@ -132,9 +190,7 @@ The implementation split creates the dedicated harness-agent issue first. The fo
 
 ## Open Points
 
-Detailed implementation planning and any split into part files remain open for #1093 / #1094:
-
-- The full per-capability conformance checklist and regression-matrix details, including the implementation-specific proof cases for each adapter.
+None.
 
 ## Fold map
 
@@ -143,6 +199,10 @@ Detailed implementation planning and any split into part files remain open for #
 | hub: Goal, Scope and Epic Boundaries | `drop` (tracking/planning context superseded by implementation) |
 | hub: Target Layout | `docs/agents/architecture/overview-and-layout.md` (record the canonical `skills/` source and `adapters/<harness>/` layout) |
 | hub: Migration and Conflict Handling | `docs/agents/architecture/install-and-release.md` (record idempotent, non-destructive installation migration and conflict behavior) |
-| hub: Key Decisions and Adapter Contract and Capability Model | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record the durable canonical-source/adapter contract, capability semantics, and installer decisions) |
+| hub: Key Decisions | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record the durable canonical-source and installer decisions) |
+| hub: Adapter Contract and Capability Model | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record the adapter contract, capability semantics and supported Pi version) |
+| hub: Conformance Matrix | `docs/agents/architecture/overview-and-layout.md` (record the per-capability Pi.dev mapping, expected status, proof ids and pass criteria) |
+| hub: Parity Criteria | `docs/agents/architecture/overview-and-layout.md` (record the conditions for claiming Pi.dev parity) |
+| hub: Test Strategy | `docs/agents/architecture/overview-and-layout.md` and `docs/agents/architecture/install-and-release.md` (record regression, conformance, smoke, installation and least-privilege tests) |
 | hub: Ownership | `docs/agents/architecture/agent-roster-and-delegation.md` (record `harness` specialist ownership, agent-first sequencing, and architect handoff) |
-| hub: Open Points | `drop` (remaining adapter-specific conformance matrix detail is tracked for #1093 / #1094) |
+| hub: Open Points | `drop` (no open points remain) |
