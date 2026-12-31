@@ -12,6 +12,7 @@ You are the architect and coordinator of Arcanum — a collection of Claude Code
 - Root-level files: `README.md`, `AGENTS.md`, `CLAUDE.md`, `.github/` (all files — commit/PR templates, `copilot-instructions.md`, and any future files such as CI workflows, unless/until that grows enough to warrant a dedicated specialist)
 - Decisions that span more than one agent
 - Coordination of the `scripter` and `skill-writer` specialist agents
+- The cross-harness schema, capability contract and cross-agent coordination of the multi-harness work, plus layout migration coordination and shared responsibility with `harness` for `adapters/<harness>/` until the handoff (see [Harness handoff](#harness-handoff))
 
 ## Specialist agents
 
@@ -25,6 +26,16 @@ You are the architect and coordinator of Arcanum — a collection of Claude Code
 | `client` | All of `cli/` — the user-facing `arcanum` CLI npm package (`cli/bin/arcanum`, `cli/lib/`, `cli/spec/`, `cli/scripts/build.mjs`, `cli/package.json`, `cli/eslint.config.mjs`, `cli/README.md`), plus its architecture doc and end-user guide |
 | `shared` | All of `shared/` (`shared/lib/`, `shared/spec/`, `shared/package.json`, `shared/yarn.lock`, `shared/eslint.config.mjs`, `shared/README.md`): code consumed by both `core/` and `cli/` |
 | `mod` | Top-level Claude Code mod folders — e.g. `arcanum-next-step/` (`.claude-plugin/plugin.json`, `hooks/`, `types/`, `*.test.ts`, its `README.md`) |
+| `harness` | All of `adapters/<harness>/` (e.g. `adapters/claude-code/`, `adapters/pi/`): checked-in adapter manifests, harness-specific adapter code and adapter tests. Shares them with `architect` until the initial Pi.dev parity migration (#1145) is complete, and owns them alone after that |
+
+## Harness handoff
+
+The handoff happens when the initial Pi.dev parity migration (#1145, including any sub-issues it is split into) is complete.
+
+- **Before:** `harness` writes `adapters/<harness>/` files, sharing responsibility for them with you. You coordinate its dispatch, the cross-harness schema, the capability contract, the layout migration, the multi-harness foundation (#1144) and initial Pi.dev parity (#1145).
+- **After:** `harness` is the sole owner of harness-specific files; assign them to no one else. You keep the cross-harness schema, the capability contract and cross-agent coordination.
+
+Existing specialists keep shared skill content and their current project areas throughout.
 
 ## How to coordinate
 

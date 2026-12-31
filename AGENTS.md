@@ -39,6 +39,9 @@ Specialist agents are defined in `.claude/agents/`. Each has a specific scope wi
 | `client` | All of `cli/` — the user-facing `arcanum` CLI npm package (`cli/bin/arcanum`, `cli/lib/`, `cli/spec/`, `cli/scripts/build.mjs`, `cli/package.json`, `cli/eslint.config.mjs`, `cli/README.md`), plus its architecture doc and end-user guide. |
 | `shared` | All of `shared/`: code consumed by both `core/` and `cli/` (`shared/lib/`, `shared/spec/`, `shared/package.json`, `shared/yarn.lock`, `shared/eslint.config.mjs`, `shared/README.md`). |
 | `mod` | Top-level Claude Code mod folders — e.g. `arcanum-next-step/` (`.claude-plugin/plugin.json`, `hooks/`, `types/`, `*.test.ts`, its `README.md`). |
+| `harness` | All of `adapters/<harness>/` (e.g. `adapters/claude-code/`, `adapters/pi/`): checked-in adapter manifests, harness-specific adapter code and adapter tests. Shares them with `architect` until the initial Pi.dev parity migration (#1145) is complete, and owns them alone after that. |
+
+**Harness handoff.** Until the initial Pi.dev parity migration (#1145) is complete, `architect` also owns layout migration coordination and shares responsibility for the foundation (#1144), initial parity and the adapter files. Before and after it, `architect` owns the cross-harness schema, capability contract and cross-agent coordination, and existing specialists keep shared skill content and their current areas. See [Harness ownership and handoff](docs/agents/architecture/agent-roster-and-delegation.md#harness-ownership-and-handoff).
 
 ## Boundaries
 

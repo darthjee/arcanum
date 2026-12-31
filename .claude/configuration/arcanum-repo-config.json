@@ -22,7 +22,8 @@
       "skill-writer": "darthjee+frontend@gmail.com",
       "node": "darthjee+backend@gmail.com",
       "infra": "darthjee+infra@gmail.com",
-      "client": "darthjee+frontend@gmail.com"
+      "client": "darthjee+frontend@gmail.com",
+      "harness": "darthjee+backend@gmail.com"
     }
   },
   "migrations": {

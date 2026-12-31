@@ -14,6 +14,19 @@ Specialist agents are defined in `.claude/agents/`. The architect coordinates th
 | `client` | All of `cli/` — the user-facing `arcanum` CLI npm package (`cli/bin/arcanum`, `cli/lib/`, `cli/spec/`, `cli/scripts/build.mjs`, `cli/package.json`, `cli/eslint.config.mjs`, `cli/README.md`) — plus the CLI's architecture doc and end-user guide | Whenever the CLI's source, specs, build or package manifest need to be written or edited |
 | `shared` | All of `shared/` — code consumed by both `core/` and `cli/` (`shared/lib/`, `shared/spec/`, `shared/package.json`, `shared/yarn.lock`, `shared/eslint.config.mjs`, `shared/README.md`); see [Shared Lib](shared-lib.md) | Whenever code under `shared/` (the lib consumed by both `core/` and `cli/`), its specs or its tooling config need to be written or edited |
 | `mod` | Top-level Claude Code mod folders — e.g. `arcanum-next-step/` (`.claude-plugin/plugin.json`, `hooks/hooks.json`, `hooks/register.ts`, `types/index.d.ts`, `*.test.ts`, its `README.md`) — TypeScript hooks modules running in Claude Code's own environment | Whenever a mod's hooks, types, tests, manifest or README need to be written or edited |
+| `harness` | All of `adapters/<harness>/` (e.g. `adapters/claude-code/`, `adapters/pi/`): checked-in adapter manifests, harness-specific adapter code and adapter tests. Shares them with `architect` until the initial Pi.dev parity migration (#1145) is complete, and owns them alone after that | Whenever a harness adapter manifest, harness-specific adapter code or an adapter test needs to be written or edited |
+
+### Harness ownership and handoff
+
+`harness` implements the harness-specific side of the [multi-harness spec](../specs/port-arcanum-to-multiple-agent-harnesses/specs.md). The handoff happens when the initial Pi.dev parity migration (#1145, including any sub-issues it is split into) is complete.
+
+| Owner | Before handoff | After handoff |
+| --- | --- | --- |
+| `harness` | Writes `adapters/<harness>/` manifests, harness-specific adapter code and adapter tests, sharing responsibility with `architect` | Sole owner of those files |
+| `architect` | Cross-harness schema, capability contract, layout migration coordination, shared responsibility for the multi-harness foundation (#1144) and initial Pi.dev parity (#1145) | Cross-harness schema, capability contract and cross-agent coordination |
+| Existing specialists | Shared skill content and their current project areas | Unchanged |
+
+Cross-harness files not specific to one harness stay with `architect`. `.circleci/`, Makefile and Docker changes needed to run adapter tests stay with `infra`. `core/`, `shared/`, `cli/`, top-level mod folders and `SKILL.md` files stay with their current owners, even when the work is motivated by a harness.
 
 **Native-only skills** (every new skill, see [Script Engine](script-engine.md#native-only-entrypoints)) split ownership three ways: `node` owns the `core/lib` command and its specs (a routing spec through the real shim, no parity spec), `scripter` owns the thin `<skill>/scripts/*.sh` shim calling `engine_dispatch --native-only`, and `skill-writer` owns `SKILL.md`.
 
@@ -21,7 +34,7 @@ Specialist agents are defined in `.claude/agents/`. The architect coordinates th
 
 **The CLI's boundaries.** `client` owns `cli/` and never edits `core/` or `shared/`; `node` never edits `cli/`. `client` has `Read, Edit, Write, Bash` and no `Agent` tool, so it delegates through the architect: shared-surface changes go to `shared`, and CI, Docker and Makefile needs go to `infra`. A PR changing a shared-surface file keeps the CLI specs green in the same PR, and the planner (`plan-issue` / `auto-plan-issue`) splits such a plan across `shared` and the owners of the consumers it affects (`node`, `client`), with the usual per-agent split. `client`'s own working conventions live in `.claude/agents/client.md`.
 
-**Commit identities.** Each agent commits with the email `git.agents.<agent>` resolves to (see [Shared State & Configuration → The global config tier](shared-state-and-configuration.md#the-global-config-tier)). This repo's `.claude/configuration/arcanum-repo-config.json` is shared with other contributors, so a new agent reuses an existing persona alias rather than adding one: `node` reuses `+backend` (with `scripter`), and `client` reuses `+frontend` (with `skill-writer`).
+**Commit identities.** Each agent commits with the email `git.agents.<agent>` resolves to (see [Shared State & Configuration → The global config tier](shared-state-and-configuration.md#the-global-config-tier)). This repo's `.claude/configuration/arcanum-repo-config.json` is shared with other contributors, so a new agent reuses an existing persona alias rather than adding one: `node` reuses `+backend` (with `scripter`), `client` reuses `+frontend` (with `skill-writer`), and `harness` reuses `+backend` (with `node` and `scripter`).
 
 `skill-reviewer` is a **read-only** agent: it never commits, never fixes violations — it only reports findings. The architect decides what to do (usually: dispatch `scripter` to extract the flagged logic, or `skill-writer` to rewrite the surrounding skill text).
 
