@@ -54,7 +54,7 @@ describe('config shortcuts: next-step auto', () => {
       expect((await harness.run(config('next-step', 'auto', '--json'))).json()).toEqual({
         entries: [
           { key: 'next_step.auto.auto-plan-issue', value: false, source: 'local' },
-          { key: 'next_step.auto.enhance-issue', value: true, source: 'global' }
+          { key: 'next_step.auto.enhance-issue', value: true, source: 'global', origin: 'harness' }
         ]
       });
     });

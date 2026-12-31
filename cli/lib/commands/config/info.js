@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { EXIT_OK } from '../../exitCodes.js';
 import { formatRows } from '../../help.js';
-import { pendingText, tierSkew } from '../../skew.js';
-import { isMalformed, readTier, tierFile } from '../../tierFiles.js';
+import { pendingText, sharedSkew, tierSkew } from '../../skew.js';
+import { isMalformed, readTier, sharedPath, tierFile } from '../../tierFiles.js';
 
 /** `config info`'s own flags, beyond the global ones. */
 export const options = {};
@@ -23,7 +23,8 @@ const REPO_SOURCES = { flag: '(from: --repo)', cwd: '(from: cwd)' };
 
 /**
  * `arcanum config info`: the CLI's environment — the resolved Claude
- * config directory and its source, the repo root, each tier file with
+ * config directory and its source, the shared global config file, the
+ * repo root, each tier file with
  * its version pointer and skew status, and the CLI and Node versions.
  * Read-only: no files created, no locks taken, no config values shown.
  * Missing targets are reported, never errors, so it always exits `0`
@@ -44,7 +45,8 @@ export async function run(context) {
   const pointers = {};
   const account = await accountInfo(targets, skewOptions, pointers);
   const repo = targets.repo.root === null ? null : await repoInfo(targets, skewOptions, pointers);
-  const data = { cli: { version, node: nodeVersion, node_floor: nodeFloor }, account, repo };
+  const shared = await sharedInfo(context, targets, skewOptions, pointers);
+  const data = { cli: { version, node: nodeVersion, node_floor: nodeFloor }, account, shared, repo };
 
   output.result(humanText(data, targets, pointers), data);
 
@@ -96,6 +98,36 @@ async function accountInfo(targets, skewOptions, pointers) {
 }
 
 /**
+ * @param {object} context - the subcommand context.
+ * @param {object} context.env - the environment (`HOME`).
+ * @param {string} context.cwd - the working directory.
+ * @param {object} targets - the resolved targets.
+ * @param {object} skewOptions - the skew comparison inputs.
+ * @param {object} pointers - see `fileInfo`.
+ * @returns {Promise<object>} the `shared` block; a missing or unresolved
+ *   file has no version or skew.
+ */
+async function sharedInfo({ env, cwd }, targets, skewOptions, pointers) {
+  const file = sharedPath(env, cwd);
+  const read = await readTier(file);
+  const exists = read.state !== 'missing';
+
+  if (isMalformed(read.state)) {
+    return { file, exists, malformed: true, version: null, skew: null };
+  }
+
+  const skew = sharedSkew(read, { ...skewOptions, harnessFolder: targets.account.state === 'ok' });
+
+  if (skew === null) {
+    return { file, exists, version: null, skew: null };
+  }
+
+  pointers.shared = skew.present;
+
+  return { file, exists, version: skew.version, skew: { status: skew.status, pending: skew.pending } };
+}
+
+/**
  * @param {object} targets - the resolved targets.
  * @param {object} skewOptions - the skew comparison inputs.
  * @param {object} pointers - see `fileInfo`.
@@ -114,12 +146,13 @@ async function repoInfo(targets, skewOptions, pointers) {
  * @param {object} data - the info data.
  * @param {object} data.cli - the `cli` block.
  * @param {object} data.account - the `account` block.
+ * @param {object} data.shared - the `shared` block.
  * @param {(object|null)} data.repo - the `repo` block.
  * @param {object} targets - the resolved targets.
  * @param {object} pointers - see `fileInfo`.
  * @returns {string} the human output.
  */
-function humanText({ cli, account, repo }, targets, pointers) {
+function humanText({ cli, account, shared, repo }, targets, pointers) {
   const accountRows = account.source === 'unresolved'
     ? [['claude config dir', '(unresolved: CLAUDE_CONFIG_DIR and HOME are unset)']]
     : [
@@ -127,6 +160,8 @@ function humanText({ cli, account, repo }, targets, pointers) {
       ['global config', `${account.file}   ${fileState(account)}`],
       ['global version', versionText(account, pointers.global)]
     ];
+  accountRows.push(...sharedRows(shared, pointers));
+
   const lines = [
     `arcanum-cli ${cli.version} (node ${cli.node}, requires ${cli.node_floor})`,
     '',
@@ -151,6 +186,25 @@ function humanText({ cli, account, repo }, targets, pointers) {
   }
 
   return lines.join('\n');
+}
+
+/**
+ * @param {object} shared - the `shared` block.
+ * @param {object} pointers - see `fileInfo`.
+ * @returns {string[][]} the account section's shared config rows.
+ */
+function sharedRows(shared, pointers) {
+  if (shared.file === null) {
+    return [['shared config', '(unresolved: HOME is unset)']];
+  }
+
+  const rows = [['shared config', `${shared.file}   ${fileState(shared)}`]];
+
+  if (shared.exists) {
+    rows.push(['shared version', versionText(shared, pointers.shared)]);
+  }
+
+  return rows;
 }
 
 /**

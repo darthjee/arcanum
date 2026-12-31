@@ -46,6 +46,47 @@ export function tierFile(tier, { account, repo }) {
 }
 
 /**
+ * @param {object} env - the environment (`HOME` locates the shared file).
+ * @param {string} cwd - the directory a relative `HOME` resolves against.
+ * @returns {(string|null)} the shared global config file's absolute path,
+ *   or `null` when unresolved.
+ */
+export function sharedPath(env, cwd) {
+  const location = sharedFile(env);
+
+  return location === null ? null : path.resolve(cwd, location);
+}
+
+/**
+ * @param {string} tier - `local`, `repo` or `global`.
+ * @param {string} [origin] - a global value's origin.
+ * @returns {string} the tier's human label; the shared file's values are
+ *   `global (shared)`.
+ */
+export function tierLabel(tier, origin) {
+  return origin === 'shared' ? `${tier} (shared)` : tier;
+}
+
+/**
+ * @param {object} data - a tier's parsed content.
+ * @param {string} key - the dotted key.
+ * @returns {boolean} whether the key is present (even holding `null`).
+ */
+export function hasPath(data, key) {
+  let current = data;
+
+  for (const segment of key.split('.')) {
+    if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.hasOwn(current, segment)) {
+      return false;
+    }
+
+    current = current[segment];
+  }
+
+  return true;
+}
+
+/**
  * Reads the two files of the global tier, for a command that resolves
  * effective values: the harness one, already read, then the shared one.
  * A malformed shared file warns and reads as empty.
@@ -58,8 +99,7 @@ export function tierFile(tier, { account, repo }) {
  *   the sources, in precedence order.
  */
 export async function readGlobalSources({ file, read }, { env, cwd, warn }) {
-  const location = sharedFile(env);
-  const shared = location === null ? null : path.resolve(cwd, location);
+  const shared = sharedPath(env, cwd);
 
   return [
     { origin: 'harness', file, read },

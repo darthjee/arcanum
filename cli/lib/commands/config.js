@@ -1,5 +1,5 @@
 import KeyRegistry from '../../../shared/lib/config/KeyRegistry.js';
-import { TIER_FLAGS, checkArity, checkFlags, checkKey, selectedTier } from '../args.js';
+import { TIER_FLAGS, checkArity, checkFlags, checkKey, checkShared, selectedTier } from '../args.js';
 import { EXIT_OK, EXIT_USAGE, UsageError } from '../exitCodes.js';
 import { configUsage, shortcutUsage, subcommandUsage } from '../help.js';
 import get from './config/get.js';
@@ -96,6 +96,8 @@ export async function run(context) {
   if (!subcommand.acceptsTier && tier !== undefined) {
     throw new UsageError(`--${tier} is not accepted by ${name}`);
   }
+
+  checkShared(values, tier);
 
   checkArity(name, args, subcommand.positionals);
 

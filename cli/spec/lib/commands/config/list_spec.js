@@ -19,7 +19,7 @@ describe('config list', () => {
     root = await makeRepo(path.join(tmp, 'repo'), { repoConfig: { version: '2.1.0', engine: { mode: 'native' } } });
     await writeTier(path.join(root, LOCAL_FILE), { engine: { mode: 'shell' }, custom: { a: { b: 1 } } });
     await writeTier(path.join(account, 'arcanum-config.json'), { git: { email: 'g@x' } });
-    env = { CLAUDE_CONFIG_DIR: account };
+    env = { CLAUDE_CONFIG_DIR: account, HOME: tmp };
   });
 
   afterEach(async () => {
@@ -44,7 +44,10 @@ describe('config list', () => {
         { key: 'custom.a.b', tier: 'local', value: 1, known: false, description: null },
         { key: 'version', tier: 'repo', value: '2.1.0', known: true, description: jasmine.any(String), allowed: true },
         { key: 'engine.mode', tier: 'repo', value: 'native', known: true, description: jasmine.any(String), allowed: true },
-        { key: 'git.email', tier: 'global', value: 'g@x', known: true, description: jasmine.any(String), allowed: true }
+        {
+          key: 'git.email', tier: 'global', value: 'g@x', known: true, description: jasmine.any(String),
+          origin: 'harness', shadowed: false, allowed: true
+        }
       ]
     });
   });

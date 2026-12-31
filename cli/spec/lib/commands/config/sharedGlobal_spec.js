@@ -1,4 +1,4 @@
-import { access, mkdir, readFile } from 'node:fs/promises';
+import { access, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
 import { LOCAL_FILE, makeRepo, writeTier } from '../../../support/fixtures.js';
@@ -116,31 +116,6 @@ describe('config reads with the shared global file', () => {
     });
   });
 
-  describe('writes', () => {
-    it('keep to the harness file, previous being what it held', async () => {
-      await seedShared({ git: { email: 's@x' } });
-      const before = await readFile(sharedFile, 'utf8');
-
-      const set = await run('set', 'git.email', 'h@x', '--global');
-
-      expect(set.out).toContain(harness.globalFile);
-      expect(set.out).not.toContain('s@x');
-
-      await run('unset', 'git.email', '--global');
-
-      expect(await readFile(sharedFile, 'utf8')).toBe(before);
-    });
-  });
-
-  describe('list and doctor', () => {
-    it('report the harness file alone', async () => {
-      await seedShared({ git: { email: 's@x' }, engine: { mode: 'bogus' } });
-
-      expect((await run('list')).out).not.toContain('s@x');
-      expect((await run('doctor')).code).toBe(0);
-    });
-  });
-
   describe('shortcuts', () => {
     it('list next-step auto keys from both files, the harness one winning', async () => {
       await harness.seed({ global: { next_step: { auto: { 'discuss-issue': true } } } });
@@ -156,13 +131,13 @@ describe('config reads with the shared global file', () => {
       await seedShared({ git: { agents: { node: 'node@x' } } });
 
       expect((await json('agents', 'email')).agents).toEqual([
-        { agent: 'node', email: 'node@x', source: 'global', key: 'git.agents.node', in_repo: false }
+        { agent: 'node', email: 'node@x', source: 'global', key: 'git.agents.node', origin: 'shared', in_repo: false }
       ]);
 
       const detail = await json('agents', 'email', 'node');
 
       expect(detail.tiers.global).toEqual({
-        agents: { set: true, value: 'node@x' }, email: { set: false, value: null }, file: sharedFile
+        agents: { set: true, value: 'node@x', origin: 'shared' }, email: { set: false, value: null }, file: sharedFile
       });
       expect((await run('agents', 'email', '--all-tiers')).out).toContain('node@x');
     });
@@ -176,7 +151,7 @@ describe('config reads with the shared global file', () => {
     it('shows a shared value as the current one', async () => {
       await seedShared({ engine: { mode: 'docker' } });
 
-      expect((await wizard('engine', [''])).err).toContain('current: docker (global)\n');
+      expect((await wizard('engine', [''])).err).toContain('current: docker (global (shared))\n');
     });
 
     it('resolves each agent against the shared file', async () => {

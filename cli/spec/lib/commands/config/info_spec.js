@@ -21,7 +21,7 @@ describe('config info', () => {
     await mkdir(account);
     await writeTier(path.join(account, 'arcanum-config.json'), { migrations: { version: '2.3.0' } });
     root = await makeRepo(path.join(tmp, 'repo'), { repoConfig: { version: '2.4.0' } });
-    env = { CLAUDE_CONFIG_DIR: account };
+    env = { CLAUDE_CONFIG_DIR: account, HOME: tmp };
   });
 
   afterEach(async () => {
@@ -40,6 +40,7 @@ describe('config info', () => {
       `  claude config dir  ${account}   (from: env CLAUDE_CONFIG_DIR)`,
       `  global config      ${path.join(account, 'arcanum-config.json')}   [exists]`,
       '  global version     2.3.0   behind — 1 pending migration, run /arcanum-migrate',
+      `  shared config      ${path.join(tmp, '.arcanum', 'config.json')}   [missing]`,
       '',
       'Repo',
       `  root           ${root}   (from: cwd)`,
@@ -59,6 +60,7 @@ describe('config info', () => {
         file: path.join(account, 'arcanum-config.json'), exists: true,
         version: '2.3.0', skew: { status: 'behind', pending: 1 }
       },
+      shared: { file: path.join(tmp, '.arcanum', 'config.json'), exists: false, version: null, skew: null },
       repo: {
         root, source: 'cwd',
         repo_config: {

@@ -9,6 +9,7 @@ describe('config set', () => {
   let tmp;
   let account;
   let globalFile;
+  let sharedFile;
   let root;
   let env;
   let deps;
@@ -22,9 +23,10 @@ describe('config set', () => {
     tmp = await tmpDir();
     account = path.join(tmp, 'account');
     globalFile = path.join(account, 'arcanum-config.json');
+    sharedFile = path.join(tmp, '.arcanum', 'config.json');
     await mkdir(account);
     root = await makeRepo(path.join(tmp, 'repo'), { repoConfig: { version: '2.4.0', engine: { mode: 'shell' } } });
-    env = { CLAUDE_CONFIG_DIR: account };
+    env = { CLAUDE_CONFIG_DIR: account, HOME: tmp };
     deps = { lock: new Lock({ sleepMs: 10 }), signals: { on: () => {}, off: () => {}, exit: () => {} } };
   });
 
@@ -32,12 +34,12 @@ describe('config set', () => {
     await removeDir(tmp);
   });
 
-  it('writes a key, creating the global file, and reports it', async () => {
+  it('writes a new key to the shared file, creating it, and reports it', async () => {
     const result = await set(['next_step.auto.enhance-issue', 'true', '--global']);
 
     expect(result.code).toBe(0);
-    expect(result.out).toBe(`set next_step.auto.enhance-issue = true   (global: ${globalFile}, was: unset)\n`);
-    expect(await readJson(globalFile)).toEqual({ next_step: { auto: { 'enhance-issue': true } } });
+    expect(result.out).toBe(`set next_step.auto.enhance-issue = true   (global: ${sharedFile}, was: unset)\n`);
+    expect(await readJson(sharedFile)).toEqual({ next_step: { auto: { 'enhance-issue': true } } });
   });
 
   it('prints the JSON shape', async () => {
@@ -69,11 +71,11 @@ describe('config set', () => {
   });
 
   it('writes an empty file as if it were {}', async () => {
-    await writeTier(globalFile, '');
+    await writeTier(sharedFile, '');
 
     await set(['git.email', 'a@x', '--global']);
 
-    expect(await readJson(globalFile)).toEqual({ git: { email: 'a@x' } });
+    expect(await readJson(sharedFile)).toEqual({ git: { email: 'a@x' } });
   });
 
   it('replaces a whole object value', async () => {
@@ -87,12 +89,12 @@ describe('config set', () => {
   it('parses an array value', async () => {
     await set(['git.remove_coauthors', '["a@x","b@x"]', '--global']);
 
-    expect(await readJson(globalFile)).toEqual({ git: { remove_coauthors: ['a@x', 'b@x'] } });
+    expect(await readJson(sharedFile)).toEqual({ git: { remove_coauthors: ['a@x', 'b@x'] } });
   });
 
   it('accepts a value starting with - after --', async () => {
     expect((await set(['custom.n', '--global', '--force', '--', '-1'])).code).toBe(0);
-    expect(await readJson(globalFile)).toEqual({ custom: { n: -1 } });
+    expect(await readJson(sharedFile)).toEqual({ custom: { n: -1 } });
   });
 
   describe('usage errors (exit 2)', () => {
@@ -147,13 +149,20 @@ describe('config set', () => {
       );
     });
 
-    it('refuses a missing claude config dir without creating it', async () => {
+    it('writes the shared file for a missing claude config dir, without creating it', async () => {
       const typo = path.join(tmp, 'typo');
-      const result = await set(['git.email', 'a@x', '--global'], { env: { CLAUDE_CONFIG_DIR: typo } });
+      const result = await set(['git.email', 'a@x', '--global'], { env: { CLAUDE_CONFIG_DIR: typo, HOME: tmp } });
+
+      expect(result.code).toBe(0);
+      expect(await readJson(sharedFile)).toEqual({ git: { email: 'a@x' } });
+      await expectAsync(readFile(path.join(typo, 'arcanum-config.json'))).toBeRejected();
+    });
+
+    it('refuses a shared-file write without HOME, with a hint', async () => {
+      const result = await set(['git.email', 'a@x', '--global'], { env: { CLAUDE_CONFIG_DIR: account } });
 
       expect(result.code).toBe(4);
-      expect(result.err).toContain(`arcanum: claude config dir ${typo} does not exist`);
-      await expectAsync(readFile(path.join(typo, 'arcanum-config.json'))).toBeRejected();
+      expect(result.err).toContain('hint: pass --claude-config-dir');
     });
 
     it('refuses an unresolved account', async () => {
@@ -199,13 +208,13 @@ describe('config set', () => {
     it('refuses a non-object on the key\'s path, file unchanged', async () => {
       const content = '{"git": "oops"}\n';
 
-      await writeTier(globalFile, content);
+      await writeTier(sharedFile, content);
 
       const result = await set(['git.email', 'a@x', '--global']);
 
       expect(result.code).toBe(7);
-      expect(result.err).toContain(`cannot write git.email to ${globalFile}: .git is not a JSON object`);
-      expect(await readFile(globalFile, 'utf8')).toBe(content);
+      expect(result.err).toContain(`cannot write git.email to ${sharedFile}: .git is not a JSON object`);
+      expect(await readFile(sharedFile, 'utf8')).toBe(content);
     });
 
     it('wins over a validation error', async () => {
@@ -255,7 +264,7 @@ describe('config set', () => {
 
       expect(result.code).toBe(0);
       expect(result.json().forced).toBeTrue();
-      expect(await readJson(globalFile)).toEqual({ nope: { key: null } });
+      expect(await readJson(sharedFile)).toEqual({ nope: { key: null } });
     });
 
     it('does not let --force bypass a known key\'s type', async () => {
@@ -265,7 +274,7 @@ describe('config set', () => {
     it('stores a big number as text with --string', async () => {
       await set(['custom.big', '9007199254740993', '--global', '--force', '--string']);
 
-      expect(await readJson(globalFile)).toEqual({ custom: { big: '9007199254740993' } });
+      expect(await readJson(sharedFile)).toEqual({ custom: { big: '9007199254740993' } });
     });
 
     it('wins over version skew', async () => {
@@ -345,7 +354,7 @@ describe('config set', () => {
       const result = await set(['git.email', 'a@x', '--global', '--lock-timeout', '5']);
 
       expect(result.code).toBe(0);
-      expect(await readJson(globalFile)).toEqual({ git: { email: 'a@x' } });
+      expect(await readJson(sharedFile)).toEqual({ git: { email: 'a@x' } });
       await expectAsync(readFile(lockFile)).toBeRejected();
     });
   });

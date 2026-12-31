@@ -1,6 +1,6 @@
 # Guide: The Arcanum CLI
 
-The `arcanum` command lets you inspect and change Arcanum's configuration from a terminal, without hand-editing JSON or opening a Claude session. It reads and writes the same three files the skills use, with the same rules and the same lock.
+The `arcanum` command lets you inspect and change Arcanum's configuration from a terminal, without hand-editing JSON or opening a Claude session. It reads and writes the same configuration files the skills use, with the same rules and the same lock.
 
 It is optional: the Arcanum installer and updater offer to install it, and it can also be installed on its own. It is not the internal `core/bin/arcanum` dispatcher that the skills call, which is never on your `PATH`.
 
@@ -46,9 +46,33 @@ Releases are published from CI (CircleCI) through npm trusted publishing, with n
 | --- | --- | --- | --- |
 | Local | `--local` | `.claude/state/arcanum-config.json` (gitignored) | Your own settings for one repo |
 | Repo | `--repo` | `.claude/configuration/arcanum-repo-config.json` (committed) | Settings the whole team shares |
-| Global | `--global` | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json` | Your defaults across every repo |
+| Global | `--global` | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json`, then `$HOME/.arcanum/config.json` | Your defaults across every repo |
 
 When a skill reads a key, local wins over repo, which wins over global. See [the repo config guide](arcanum-repo-config.md) and [the global config guide](arcanum-global-config.md) for what lives where.
+
+## The shared global file
+
+The global tier is two files: the **harness file** of your account (`arcanum-config.json` in the Claude config dir) and the **shared file**, `~/.arcanum/config.json`, read by every account and harness. See [the global config guide](arcanum-global-config.md).
+
+**Upgrade the CLI** (`arcanum self-update`) before relying on the shared file: an older CLI does not read it, and may report a shared value as unset.
+
+```console
+$ arcanum config set git.email 'me+{agent}@example.com' --global
+set git.email = me+{agent}@example.com   (global: /Users/x/.arcanum/config.json, was: unset)
+
+$ arcanum config get git.email --all-tiers
+local             -                         (unset)
+repo              -                         (unset)
+global            -                         (unset)
+global (shared)   me+{agent}@example.com    <- resolved
+```
+
+- **Writing.** A `--global` write changes the harness file when it already defines the key, and the shared file otherwise. The output names the file.
+- **The shared file only.** Add `--shared` to `--global` (on `set`, `unset`, `get`, `list` and the shortcuts) to change or remove a value your harness file shadows. A note says when the harness file still overrides it.
+- **One account only.** `--claude-config-dir <dir>` writes that directory's file.
+- **Removing.** `unset --global` removes the key from one file per call, and notes when the other still holds it. Removing a shared value affects every account that does not override it.
+- **Where values come from.** `list` and `doctor` cover both files, shared entries labelled `global (shared)` (and `(shadowed)` when the harness file overrides them). `info` shows the shared file's state.
+- **Older installs.** If your account's arcanum is not yet updated and migrated, the CLI notes that it may not read the shared file.
 
 ## Everyday use
 
@@ -125,7 +149,7 @@ arcanum config agents email --all-tiers                 # every agent x every ti
 arcanum config agents email edit                        # fill in or clear emails interactively
 ```
 
-Writes go to your global config unless you pass a tier flag. `(model default)` means the commit will use the model's email.
+Writes go to your global config (the harness file when it defines the key, else the shared file) unless you pass a tier flag. `(model default)` means the commit will use the model's email.
 
 - **`--all-tiers`** shows one row for the default (`git.email`) and one per agent, with one column per tier (local, repo, global). `<- repo` marks where the email comes from, `(default: you+node@example.com)` says the agent falls back to the default pattern, and `(shadowed: global)` flags a value that is set but loses, so you never mistake a set cell for the one commits use. Outside a repo the local and repo columns show `(no target)`.
 - **`edit`** shows the same table and asks, in a loop: which agent (one of those listed, or `default` for the generic pattern), the email (`-` removes it), the tier (global unless you pick another; outside a repo only global), then asks you to confirm. Press Enter at the agent question to finish. It needs a terminal; in scripts use `set`/`unset`. To add an agent that is not listed, use `arcanum config agents email set <agent> <email>`.
@@ -175,6 +199,7 @@ summary
 ```
 
 - **It needs a terminal.** Questions go to stderr, so the wizard refuses to run (exit `2`) when stdin or stderr is not a terminal, and it does not take `--json`. For scripts, use `config set` or the shortcuts.
+- **Global answers** go to the harness file when it defines the key, else the shared file. The confirmation and the summary name the file; the wizard never moves values between files.
 - **Outside a repo**, or in one that hasn't run `/init-claude`, only the global settings are asked. Everything else is skipped with a note.
 - **Ctrl-C or Ctrl-D** stops the wizard (exit `130`). What was already written stays written.
 - **A failed write** (a lock timeout, for example) is reported and the wizard moves on. It exits with the first failure's code.
@@ -186,7 +211,7 @@ summary
 - `--claude-config-dir <dir>` does the same and wins over the variable. It expands a leading `~` itself.
 - `--repo <path>` targets another repo instead of the current directory. A subdirectory or a worktree works too. To target a repo *and* pick its repo tier, pass both: `arcanum config get engine.mode --repo=../other --repo`.
 
-The CLI never creates a missing Claude config dir, and it refuses to write to the repo or local tier of a repo that hasn't run `/init-claude` (exit `4`).
+The CLI never creates a missing Claude config dir (a global write then goes to the shared file), and it refuses to write to the repo or local tier of a repo that hasn't run `/init-claude` (exit `4`).
 
 ## Scripting with `--json`
 
@@ -205,6 +230,10 @@ Branch on the exit code (see the table in [`cli/README.md`](../../cli/README.md#
 ## Troubleshooting
 
 **Exit `4` from `self-update`: not the global install.** The `arcanum` you ran is a linked checkout, or not the copy `npm i -g` manages (see [Updating the CLI](#updating-the-cli)). Nothing was installed and no network call was made.
+
+**A shared value shows as unset.** The CLI is older than the shared file: run `arcanum self-update`.
+
+**Exit `4`: no shared config file.** `HOME` is unset, so `~/.arcanum/config.json` cannot be located. Pass `--claude-config-dir` to write a harness file.
 
 **Exit `5`: version skew.** The target file was migrated by a newer Arcanum than this CLI, so the CLI may not know about renamed or moved keys. Update the CLI with `arcanum self-update` (or `npm i -g arcanum-cli@latest`). If you're sure about the key, `--force` writes anyway. When a file is *behind* and has migrations pending, reads print a hint to run `/arcanum-migrate`.
 

@@ -150,7 +150,7 @@ describe('main', () => {
 
   describe('MIGRATION_VERSIONS', () => {
     it('is empty per scope in a source run', () => {
-      expect(MIGRATION_VERSIONS).toEqual({ repo: [], local: [], global: [] });
+      expect(MIGRATION_VERSIONS).toEqual({ repo: [], local: [], global: [], shared: [] });
     });
   });
 });

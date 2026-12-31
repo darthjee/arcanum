@@ -220,9 +220,10 @@ describe('config get', () => {
 
       expect(result.code).toBe(0);
       expect(result.out).toBe([
-        'local    -        (unset)',
-        'repo     native   <- resolved',
-        'global   docker',
+        'local             -        (unset)',
+        'repo              native   <- resolved',
+        'global            docker   (shadowed)',
+        'global (shared)   -        (unset)',
         ''
       ].join('\n'));
     });
@@ -304,9 +305,10 @@ describe('config get', () => {
 
       expect(result.code).toBe(0);
       expect(result.out).toBe([
-        'local    origin/staging   <- resolved',
-        'repo     origin/dev       (ignored: tier not allowed)',
-        'global   -                (unset)',
+        'local             origin/staging   <- resolved',
+        'repo              origin/dev       (ignored: tier not allowed)',
+        'global            -                (unset)',
+        'global (shared)   -                (unset)',
         ''
       ].join('\n'));
     });

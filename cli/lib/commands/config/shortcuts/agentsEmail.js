@@ -10,7 +10,7 @@
 
 import { checkKey } from '../../../args.js';
 import { EXIT_ERROR, EXIT_OK, UsageError } from '../../../exitCodes.js';
-import { lookupKey, lookupTier, tierSources } from '../../../tierFiles.js';
+import { lookupKey, lookupTier, tierLabel, tierSources } from '../../../tierFiles.js';
 import {
   AGENT_PATTERN, EMAIL_KEY, NAME, STRING_VALUE, agentKey, genericFields, readAgents, readEmailTiers, resolvedFields,
   shownValue
@@ -152,14 +152,14 @@ function checkAgent(agent) {
  * @returns {Promise<number>} the exit code.
  */
 async function listEmails(context) {
-  const { agentEmail, configChain, repoPath, inRepo, agents: names } = await readAgents(context);
+  const { tiers, agentEmail, configChain, repoPath, inRepo, agents: names } = await readAgents(context);
   const fallback = genericFields(await configChain.readWithSource(repoPath, 'git', 'email'));
   const agents = [];
 
   for (const agent of names) {
     agents.push({
       agent,
-      ...resolvedFields(await agentEmail.resolve(repoPath, agent)),
+      ...resolvedFields(await agentEmail.resolve(repoPath, agent), tiers),
       in_repo: inRepo === null ? null : inRepo.has(agent)
     });
   }
@@ -176,17 +176,18 @@ async function listEmails(context) {
  */
 function listText(fallback, agents) {
   const lines = [fallback.set
-    ? `default  ${shownValue(fallback.value)}   (${fallback.source}: ${EMAIL_KEY})`
+    ? `default  ${shownValue(fallback.value)}   (${tierLabel(fallback.source, fallback.origin)}: ${EMAIL_KEY})`
     : 'default  (unset)'];
 
   if (agents.length === 0) {
     return lines[0];
   }
 
+  const labelWidth = Math.max('global'.length, ...agents.map((row) => tierLabel(row.source || '', row.origin).length));
   const rows = [['agent', 'effective email', 'from', ''], ...agents.map((row) => [
     row.agent,
     row.email === null ? '(model default)' : row.email,
-    fromText(row),
+    fromText(row, labelWidth),
     row.in_repo === false ? '(not in this repo)' : ''
   ])];
   const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column].length)));
@@ -200,14 +201,17 @@ function listText(fallback, agents) {
 
 /**
  * @param {object} row - a listing row.
+ * @param {number} width - the tier label's width.
  * @returns {string} where its email comes from.
  */
-function fromText(row) {
+function fromText(row, width) {
   if (row.source === null) {
     return '';
   }
 
-  return row.email === null ? `(empty at ${row.source}: ${row.key})` : `${row.source.padEnd(6)} ${row.key}`;
+  const label = tierLabel(row.source, row.origin);
+
+  return row.email === null ? `(empty at ${label}: ${row.key})` : `${label.padEnd(width)} ${row.key}`;
 }
 
 /**
@@ -221,7 +225,7 @@ function fromText(row) {
 async function showAgent(context, agent) {
   const { tiers, agentEmail, repoPath } = await readEmailTiers(context);
   const resolution = await agentEmail.resolve(repoPath, agent);
-  const resolved = resolvedFields(resolution);
+  const resolved = resolvedFields(resolution, tiers);
   const keys = { agents: agentKey(agent), email: EMAIL_KEY };
   const breakdown = tiers.map((entry) => tierBreakdown(entry, keys));
   const data = {
@@ -246,9 +250,9 @@ function tierBreakdown(entry, keys) {
   const supplier = tierSources(entry)
     .find(({ read }) => Object.values(keys).some((key) => lookupKey(read.data, key).set));
   const lookup = (key) => {
-    const { set, value } = lookupTier(entry, key);
+    const { set, value, origin } = lookupTier(entry, key);
 
-    return { set, value };
+    return { set, value, ...(origin ? { origin } : {}) };
   };
 
   return { tier: entry.tier, file: (supplier || entry).file, agents: lookup(keys.agents), email: lookup(keys.email) };
@@ -274,11 +278,29 @@ function detailText(breakdown, keys, resolved) {
         mark = '(no target)';
       }
 
-      return [index === 0 ? tier : '', keys[field], found.set ? shownValue(found.value) : '-', mark];
+      return [rowLabel(tier, index, found, agents), keys[field], found.set ? shownValue(found.value) : '-', mark];
     }));
   const widths = [0, 1, 2].map((column) => Math.max(...rows.map((row) => row[column].length)));
 
   return rows.map((row) => (
     `${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2].padEnd(widths[2])}   ${row[3]}`.trimEnd()
   )).join('\n');
+}
+
+/**
+ * @param {string} tier - the tier.
+ * @param {number} index - `0` for the agent key's row, `1` for `git.email`'s.
+ * @param {{set: boolean, origin?: string}} found - the row's lookup.
+ * @param {{origin?: string}} first - the first row's lookup.
+ * @returns {string} the tier column: the label on the first row, and on the
+ *   second when its value comes from the other global file.
+ */
+function rowLabel(tier, index, found, first) {
+  const label = tierLabel(tier, found.origin);
+
+  if (index === 0) {
+    return label;
+  }
+
+  return found.set && label !== tierLabel(tier, first.origin) ? label : '';
 }

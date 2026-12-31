@@ -167,7 +167,7 @@ describe('config shortcuts: single-value', () => {
       await harness.seed();
 
       expect((await harness.run(config('engine', 'native'), options())).code).toBe(0);
-      expect(JSON.parse(await readFile(harness.globalFile, 'utf8'))).toEqual({ engine: { mode: 'native' } });
+      expect(JSON.parse(await readFile(harness.sharedFile, 'utf8'))).toEqual({ engine: { mode: 'native' } });
     });
 
     it('unsets a multi-tier key at its default_tier', async () => {

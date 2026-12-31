@@ -36,13 +36,16 @@ describe('config shortcuts: agents email', () => {
         const listing = (await harness.run(config('agents', 'email', '--json'))).json();
 
         expect(detail.code).toBe(email === null ? 1 : 0);
+        const origin = resolved && resolved.tier === 'global' ? { origin: 'harness' } : {};
+
         expect(detail.json().resolved).toEqual({
           email,
           source: resolved ? resolved.tier : null,
-          key: resolved ? resolved.key : null
+          key: resolved ? resolved.key : null,
+          ...origin
         });
         expect(listing.agents.find((row) => row.agent === agent)).toEqual({
-          agent, email, source: resolved ? resolved.tier : null, key: resolved ? resolved.key : null, in_repo: true
+          agent, email, source: resolved ? resolved.tier : null, key: resolved ? resolved.key : null, ...origin, in_repo: true
         });
       });
     }
@@ -71,11 +74,11 @@ describe('config shortcuts: agents email', () => {
       ].join('\n'));
       expect(json.code).toBe(0);
       expect(json.json()).toEqual({
-        default: { set: true, value: 'you+{agent}@example.com', source: 'global' },
+        default: { set: true, value: 'you+{agent}@example.com', source: 'global', origin: 'harness' },
         agents: [
-          { agent: 'architect', email: 'you+architect@example.com', source: 'global', key: 'git.email', in_repo: true },
+          { agent: 'architect', email: 'you+architect@example.com', source: 'global', origin: 'harness', key: 'git.email', in_repo: true },
           { agent: 'node', email: 'node-bot@example.com', source: 'repo', key: 'git.agents.node', in_repo: true },
-          { agent: 'reviewer', email: 'rev@example.com', source: 'global', key: 'git.agents.reviewer', in_repo: false }
+          { agent: 'reviewer', email: 'rev@example.com', source: 'global', origin: 'harness', key: 'git.agents.reviewer', in_repo: false }
         ]
       });
     });
@@ -123,8 +126,8 @@ describe('config shortcuts: agents email', () => {
 
       expect(result.code).toBe(0);
       expect(result.json()).toEqual({
-        default: { set: true, value: 'g@example.com', source: 'global' },
-        agents: [{ agent: 'node', email: 'n@example.com', source: 'global', key: 'git.agents.node', in_repo: null }]
+        default: { set: true, value: 'g@example.com', source: 'global', origin: 'harness' },
+        agents: [{ agent: 'node', email: 'n@example.com', source: 'global', origin: 'harness', key: 'git.agents.node', in_repo: null }]
       });
       expect(human.out).not.toContain('not in this repo');
     });
@@ -181,7 +184,7 @@ describe('config shortcuts: agents email', () => {
         files: { local: harness.localFile, repo: harness.repoFile, global: harness.globalFile },
         default: {
           tiers: { local: absent, repo: absent, global: present('you+{agent}@x.com') },
-          resolved: { set: true, value: 'you+{agent}@x.com', source: 'global' }
+          resolved: { set: true, value: 'you+{agent}@x.com', source: 'global', origin: 'harness' }
         },
         agents: [{
           agent: 'node',
@@ -319,7 +322,7 @@ describe('config shortcuts: agents email', () => {
         tiers: {
           local: { agents: { set: false, value: null }, email: { set: false, value: null }, file: harness.localFile },
           repo: { agents: { set: true, value: 'node-bot@example.com' }, email: { set: false, value: null }, file: harness.repoFile },
-          global: { agents: { set: false, value: null }, email: { set: true, value: 'you+{agent}@example.com' }, file: harness.globalFile }
+          global: { agents: { set: false, value: null }, email: { set: true, value: 'you+{agent}@example.com', origin: 'harness' }, file: harness.globalFile }
         }
       });
     });
@@ -352,7 +355,7 @@ describe('config shortcuts: agents email', () => {
       expect(result.code).toBe(0);
       expect(result.json().tiers.local.file).toBeNull();
       expect(result.json().tiers.repo.file).toBeNull();
-      expect(result.json().resolved).toEqual({ email: 'g@example.com', source: 'global', key: 'git.email' });
+      expect(result.json().resolved).toEqual({ email: 'g@example.com', source: 'global', origin: 'harness', key: 'git.email' });
       expect(human.out).toContain('(no target)');
     });
   });
@@ -395,7 +398,7 @@ describe('config shortcuts: agents email', () => {
 
       await harness.run(config('agents', 'email', 'set', 'node', 'true'));
 
-      expect(JSON.parse(await readFile(harness.globalFile, 'utf8'))).toEqual(git({ agents: { node: 'true' } }));
+      expect(JSON.parse(await readFile(harness.sharedFile, 'utf8'))).toEqual(git({ agents: { node: 'true' } }));
     });
 
     it('writes to the default tiers the registry gives, with no CLI change', async () => {

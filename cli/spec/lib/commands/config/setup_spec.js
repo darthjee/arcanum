@@ -340,8 +340,8 @@ describe('config setup', () => {
       const { err, prompter } = await wizard(['engine'], ['native', 'nowhere', 'global', '']);
 
       expect(err).toContain('arcanum: tier must be one of local, repo, global\n');
-      expect(prompter.questions[3]).toBe(`  set engine.mode = "native" at global (${harness.globalFile})? [Y/n] `);
-      expect(await tier(harness.globalFile)).toEqual({ engine: { mode: 'native' } });
+      expect(prompter.questions[3]).toBe(`  set engine.mode = "native" at global (${harness.sharedFile})? [Y/n] `);
+      expect(await tier(harness.sharedFile)).toEqual({ engine: { mode: 'native' } });
     });
 
     it('asks the tier of git.safe_branch, offering global and local', async () => {
@@ -352,9 +352,9 @@ describe('config setup', () => {
       expect(prompter.questions.slice(0, 3)).toEqual([
         '  new value [Enter keeps, - unsets]: ',
         '  tier [local/global] (local): ',
-        `  set git.safe_branch = "origin/dev" at global (${harness.globalFile})? [Y/n] `
+        `  set git.safe_branch = "origin/dev" at global (${harness.sharedFile})? [Y/n] `
       ]);
-      expect(await tier(harness.globalFile)).toEqual({ git: { safe_branch: 'origin/dev' } });
+      expect(await tier(harness.sharedFile)).toEqual({ git: { safe_branch: 'origin/dev' } });
     });
 
     it('skips the tier question for a single-tier key', async () => {
@@ -374,7 +374,7 @@ describe('config setup', () => {
       const { err } = await wizard(['engine'], ['docker', 'global', '']);
 
       expect(err).toContain('arcanum: note: local still overrides this (value: native)\n');
-      expect(await tier(harness.globalFile)).toEqual({ engine: { mode: 'docker' } });
+      expect(await tier(harness.sharedFile)).toEqual({ engine: { mode: 'docker' } });
     });
 
     it('writes nothing when the change is declined, re-asking an unclear answer', async () => {
@@ -428,11 +428,9 @@ describe('config setup', () => {
       expect(err).toContain('git.agents.client — Commit email for one specific agent\n  current: (unset)\n' +
         '  currently resolves to: bot+client@example.com (git.email, global)\n');
       expect(err).toContain('git.agents.node — ');
-      expect(prompter.questions[4]).toBe(`  set git.agents.client = "client@x.io" at global (${harness.globalFile})? [Y/n] `);
+      expect(prompter.questions[4]).toBe(`  set git.agents.client = "client@x.io" at global (${harness.sharedFile})? [Y/n] `);
       expect(prompter.questions.length).toBe(6);
-      expect(JSON.parse(await readFile(harness.globalFile, 'utf8'))).toEqual({
-        git: { email: 'bot+{agent}@example.com', agents: { client: 'client@x.io' } }
-      });
+      expect(JSON.parse(await readFile(harness.sharedFile, 'utf8'))).toEqual({ git: { agents: { client: 'client@x.io' } } });
     });
 
     it('shows the model default when nothing resolves', async () => {
@@ -671,10 +669,10 @@ describe('config setup', () => {
         'summary',
         `  failed       engine.mode            local   timed out after 0s waiting for ${harness.localFile}.lock`,
         '  kept         git.safe_branch        -       (unset)',
-        '  written      git.merge_body_mode    global  (unset) -> full',
+        `  written      git.merge_body_mode    global  (unset) -> full   (${harness.sharedFile})`,
         ''
       ].join('\n'))).toBeTrue();
-      expect(JSON.parse(await readFile(harness.globalFile, 'utf8'))).toEqual({ git: { merge_body_mode: 'full' } });
+      expect(JSON.parse(await readFile(harness.sharedFile, 'utf8'))).toEqual({ git: { merge_body_mode: 'full' } });
     });
 
     it('exits with the first error\'s code when several writes fail', async () => {

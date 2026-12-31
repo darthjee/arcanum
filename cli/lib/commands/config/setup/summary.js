@@ -28,12 +28,14 @@ function valueText(value) {
 
 /**
  * @param {object} result - a recorded result.
- * @returns {string} its last column: `old -> new`, the kept value, or
- *   the failure's reason.
+ * @returns {string} its last column: `old -> new` (with the file, for a
+ *   global write), the kept value, or the failure's reason.
  */
 function detail(result) {
   if (result.status === 'written') {
-    return `${oldText(result.previous)} -> ${valueText(result.value)}`;
+    const file = result.file ? `   (${result.file})` : '';
+
+    return `${oldText(result.previous)} -> ${valueText(result.value)}${file}`;
   }
 
   return result.status === 'failed' ? result.reason : valueText(result.value);

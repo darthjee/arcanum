@@ -7,7 +7,7 @@
 import { checkKey } from '../../../args.js';
 import { EXIT_OK, UsageError } from '../../../exitCodes.js';
 import { formatValue } from '../../../output.js';
-import { lookupKey, tierSources } from '../../../tierFiles.js';
+import { lookupKey, tierLabel, tierSources } from '../../../tierFiles.js';
 import { readTiers } from '../shared.js';
 import { checkShortcutFlags } from './common.js';
 import { runSingleValue } from './singleValue.js';
@@ -63,9 +63,10 @@ export async function listAuto(context) {
   const { tiers } = await readTiers({ ...context, tier });
   const resolved = new Map();
 
-  const sources = tiers.flatMap((entry) => tierSources(entry).map(({ read }) => ({ source: entry.tier, read })));
+  const sources = tiers.flatMap((entry) => tierSources(entry)
+    .map(({ origin, read }) => ({ source: entry.tier, origin, read })));
 
-  for (const { source, read } of sources) {
+  for (const { source, origin, read } of sources) {
     const auto = lookupKey(read.data, PREFIX);
 
     if (!auto.set || typeof auto.value !== 'object' || Array.isArray(auto.value)) {
@@ -74,7 +75,7 @@ export async function listAuto(context) {
 
     for (const [skill, value] of Object.entries(auto.value)) {
       if (value !== null && !resolved.has(skill)) {
-        resolved.set(skill, { key: `${PREFIX}.${skill}`, value, source });
+        resolved.set(skill, { key: `${PREFIX}.${skill}`, value, source, ...(origin ? { origin } : {}) });
       }
     }
   }
@@ -93,7 +94,9 @@ export async function listAuto(context) {
  * @returns {string} the aligned human listing (empty for no entries).
  */
 function listText(skills, entries) {
-  const rows = entries.map((entry, index) => [skills[index], formatValue(entry.value), `(${entry.source})`]);
+  const rows = entries.map((entry, index) => [
+    skills[index], formatValue(entry.value), `(${tierLabel(entry.source, entry.origin)})`
+  ]);
   const widths = [0, 1].map((column) => Math.max(0, ...rows.map((row) => row[column].length)));
 
   return rows.map((row) => `${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2]}`).join('\n');

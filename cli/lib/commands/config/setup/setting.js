@@ -7,7 +7,8 @@ import { BOOLEAN_TOKENS, BOOLEAN_TOKEN_NAMES } from '../../../booleanToken.js';
 import { ValidationError, exitCodeForError } from '../../../exitCodes.js';
 import { errorMessage, formatValue, reportError } from '../../../output.js';
 import { Interrupted } from '../../../prompter.js';
-import { TIERS, lookupTier, tierFile } from '../../../tierFiles.js';
+import { expectedGlobalFile } from '../../../globalTarget.js';
+import { TIERS, lookupTier, tierFile, tierLabel } from '../../../tierFiles.js';
 import { parseValue } from '../../../values.js';
 import { validateSet } from '../../../writeTier.js';
 import { applySet } from '../set.js';
@@ -86,8 +87,8 @@ export function allowedTiers(entry) {
  * @param {object} session - the wizard's state.
  * @param {string} key - the key.
  * @param {object} entry - its registry entry.
- * @returns {Promise<{set: boolean, value: unknown, source: (string|null), default: unknown}>}
- *   the resolved value and its source tier.
+ * @returns {Promise<{set: boolean, value: unknown, source: (string|null), origin?: string, default: unknown}>}
+ *   the resolved value and its source tier (`origin` for a global one).
  */
 export async function currentValue(session, key, entry) {
   const { tiers } = await readTiers({ ...session.context, tier: undefined });
@@ -95,7 +96,7 @@ export async function currentValue(session, key, entry) {
   const fallback = registryDefault(entry);
 
   return winner
-    ? { set: true, value: winner.value, source: winner.tier, default: fallback }
+    ? { set: true, value: winner.value, source: winner.tier, ...(winner.origin ? { origin: winner.origin } : {}), default: fallback }
     : { set: false, value: null, source: null, default: fallback };
 }
 
@@ -105,7 +106,7 @@ export async function currentValue(session, key, entry) {
  */
 export function currentText(current) {
   if (current.set) {
-    return `${formatValue(current.value)} (${current.source})`;
+    return `${formatValue(current.value)} (${tierLabel(current.source, current.origin)})`;
   }
 
   return current.default === null ? '(unset)' : `(unset; default: ${formatValue(current.default)})`;
@@ -230,7 +231,8 @@ export async function noteShadowed(session, key, tier) {
 
 /**
  * Confirms and writes one change: the shadowing note, the `[Y/n]`
- * question, then the generic `set`/`unset`. Declining records `kept`.
+ * question (naming the file expected to be written), then the generic
+ * `set`/`unset`. Declining records `kept`.
  * @param {object} session - the wizard's state.
  * @param {object} change - the change.
  * @param {string} change.key - the key.
@@ -242,7 +244,9 @@ export async function noteShadowed(session, key, tier) {
  * @returns {Promise<void>} resolves once written, declined or failed.
  */
 export async function confirmAndWrite(session, { key, tier, op, raw, parsed, kept = {} }) {
-  const file = tierFile(tier, session.targets);
+  const file = tier === 'global'
+    ? await expectedGlobalFile(session.context, { op, key, targets: session.targets })
+    : tierFile(tier, session.targets);
   const where = `${tier} (${file === null ? 'no target' : file})`;
 
   await noteShadowed(session, key, tier);
@@ -279,15 +283,19 @@ export async function write(session, { key, tier, op, raw, parsed }) {
 
   try {
     if (op === 'set') {
-      const { previous, value } = await applySet(context);
+      const result = await applySet(context);
+      const { previous, value } = result;
 
-      record(session, { status: 'written', key, tier, previous, value });
+      record(session, { status: 'written', key, tier, previous, value, ...writtenFile(result) });
+      printNotes(session, result);
     } else {
-      const { previous, changed } = await applyUnset(context);
+      const result = await applyUnset(context);
+      const { previous, changed } = result;
 
       record(session, changed
-        ? { status: 'written', key, tier, previous, value: null }
+        ? { status: 'written', key, tier, previous, value: null, ...writtenFile(result) }
         : { status: 'kept', key, tier, value: null });
+      printNotes(session, result);
     }
   } catch (error) {
     if (error instanceof Interrupted) {
@@ -297,6 +305,23 @@ export async function write(session, { key, tier, op, raw, parsed }) {
     reportError(session.io, error);
     record(session, { status: 'failed', key, tier, reason: errorMessage(error), exit: exitCodeForError(error) });
   }
+}
+
+/**
+ * @param {{tier: string, file: string}} result - a write's result.
+ * @returns {{file?: string}} the file for the summary, for a global write.
+ */
+function writtenFile({ tier, file }) {
+  return tier === 'global' ? { file } : {};
+}
+
+/**
+ * @param {object} session - the wizard's state.
+ * @param {{notes: string[], warnings?: string[]}} result - a write's result.
+ */
+function printNotes(session, { notes, warnings = [] }) {
+  warnings.forEach((warning) => session.context.warn(warning));
+  notes.forEach((note) => session.output.note(note));
 }
 
 /**

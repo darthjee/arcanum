@@ -74,10 +74,10 @@ describe('config shortcuts: agents email edit', () => {
         'agent [node/default] (Enter to finish): ',
         '  email (- unsets): ',
         '  tier [local/repo/global] (global): ',
-        `  write git.agents.node = node@x.com to global (${harness.globalFile})? [Y/n] `,
+        `  write git.agents.node = node@x.com to global (${harness.sharedFile})? [Y/n] `,
         'agent [node/default] (Enter to finish): '
       ]);
-      expect(await readJson(harness.globalFile)).toEqual(git({ agents: { node: 'node@x.com' } }));
+      expect(await readJson(harness.sharedFile)).toEqual(git({ agents: { node: 'node@x.com' } }));
       expect(err).toContain('node       -      -     node@x.com   <- global');
     });
 
@@ -101,7 +101,7 @@ describe('config shortcuts: agents email edit', () => {
 
         await edit(['node', 'n@x.com', tier, 'y', '']);
 
-        const file = { local: harness.localFile, repo: harness.repoFile, global: harness.globalFile }[tier];
+        const file = { local: harness.localFile, repo: harness.repoFile, global: harness.sharedFile }[tier];
 
         expect((await readJson(file)).git).toEqual({ agents: { node: 'n@x.com' } });
 
@@ -224,7 +224,7 @@ describe('config shortcuts: agents email edit', () => {
 
         expect(code).toBe(130);
         expect(prompter.closed()).toBeTrue();
-        expect(await readJson(harness.globalFile)).toEqual(git({ email: 'e@x.com' }));
+        expect(await readJson(harness.sharedFile)).toEqual(git({ email: 'e@x.com' }));
       });
     }
   });

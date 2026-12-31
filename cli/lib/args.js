@@ -135,6 +135,27 @@ export function selectedTier(values) {
 }
 
 /**
+ * Checks `--shared`, which narrows `--global` to the shared file.
+ * @param {object} values - the parsed flags.
+ * @param {(string|undefined)} tier - the tier flag given, if any.
+ * @throws {UsageError} when `--shared` comes without `--global`, or with
+ *   `--claude-config-dir`.
+ */
+export function checkShared(values, tier) {
+  if (!values.shared) {
+    return;
+  }
+
+  if (tier !== 'global') {
+    throw new UsageError('--shared needs --global');
+  }
+
+  if (values['claude-config-dir'] !== undefined) {
+    throw new UsageError('--shared cannot be combined with --claude-config-dir');
+  }
+}
+
+/**
  * Refuses subcommand-specific flags given to a subcommand that does not
  * accept them (`--all-tiers` outside `get`, `--string` outside `set`,
  * `--force`/`--lock-timeout` outside `set`/`unset`).

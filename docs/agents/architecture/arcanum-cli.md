@@ -22,7 +22,7 @@ The runtime loads `cli/bin/arcanum`, enforces Node `>=22.13.0`, imports the bund
 
 Two targets are resolved once:
 
-- the Claude config/account directory for the global tier; and
+- the Claude config/account directory for the global tier's harness file (the shared file is `$HOME/.arcanum/config.json`); and
 - the Git repository root for the repo and local tiers.
 
 Writes require an explicit tier, use bounded locks and replace tier files atomically. Reads tolerate missing and malformed tiers according to command-specific rules. Version skew is checked against `.migrations.version` or `.version` pointers, never guessed from the local Arcanum install.

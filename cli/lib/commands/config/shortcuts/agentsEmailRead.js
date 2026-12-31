@@ -11,7 +11,7 @@ import path from 'node:path';
 import AgentEmail from '../../../../../shared/lib/config/AgentEmail.js';
 import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
 import { formatValue } from '../../../output.js';
-import { chainEnv, lookupKey, tierSources } from '../../../tierFiles.js';
+import { chainEnv, lookupKey, lookupTier, tierSources } from '../../../tierFiles.js';
 import { readTiers } from '../shared.js';
 import { memoizeTargets } from './common.js';
 
@@ -146,29 +146,53 @@ export function configuredAgents(tiers) {
 }
 
 /**
+ * `AgentEmail#resolve` does not report which global file won, so it is
+ * read off the global tier: the resolved key's effective file.
+ * @param {object[]} tiers - the tiers read.
  * @param {(object|undefined)} resolution - an `AgentEmail#resolve` result.
- * @returns {{email: (string|null), source: (string|null), key: (string|null)}}
- *   the effective email and where it came from; an explicit `""` keeps
- *   its source and key with a `null` email.
+ * @returns {(string|undefined)} `harness` or `shared` for a global
+ *   resolution, else `undefined`.
  */
-export function resolvedFields(resolution) {
+export function resolutionOrigin(tiers, resolution) {
+  if (resolution === undefined || resolution.tier !== 'global') {
+    return undefined;
+  }
+
+  return lookupTier(tiers.find((entry) => entry.tier === 'global'), resolution.key).origin;
+}
+
+/**
+ * @param {(object|undefined)} resolution - an `AgentEmail#resolve` result.
+ * @param {object[]} tiers - the tiers read.
+ * @returns {{email: (string|null), source: (string|null), key: (string|null), origin?: string}}
+ *   the effective email and where it came from; an explicit `""` keeps
+ *   its source and key with a `null` email; `origin` for a global one.
+ */
+export function resolvedFields(resolution, tiers) {
   if (resolution === undefined) {
     return { email: null, source: null, key: null };
   }
 
-  return { email: resolution.email === undefined ? null : resolution.email, source: resolution.tier, key: resolution.key };
+  const origin = resolutionOrigin(tiers, resolution);
+
+  return {
+    email: resolution.email === undefined ? null : resolution.email,
+    source: resolution.tier,
+    key: resolution.key,
+    ...(origin ? { origin } : {})
+  };
 }
 
 /**
  * @param {(object|undefined)} generic - a `readWithSource` result for
  *   `git.email`.
- * @returns {{set: boolean, value: unknown, source: (string|null)}} the
+ * @returns {{set: boolean, value: unknown, source: (string|null), origin?: string}} the
  *   resolved raw `git.email`, as the listing's `default` block.
  */
 export function genericFields(generic) {
   return generic === undefined
     ? { set: false, value: null, source: null }
-    : { set: true, value: generic.value, source: generic.tier };
+    : { set: true, value: generic.value, source: generic.tier, ...(generic.origin ? { origin: generic.origin } : {}) };
 }
 
 /**

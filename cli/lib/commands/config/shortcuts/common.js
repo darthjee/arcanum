@@ -3,7 +3,7 @@
 // set, the delegation to the generic get/set/unset (so the output, JSON
 // and exit codes are the generic ones) and the shadowed-tier note.
 
-import { selectedTier } from '../../../args.js';
+import { checkShared, selectedTier } from '../../../args.js';
 import { UsageError } from '../../../exitCodes.js';
 import { formatValue } from '../../../output.js';
 import { TIERS, lookupKey, readTier, tierFile } from '../../../tierFiles.js';
@@ -45,7 +45,11 @@ export function checkShortcutFlags(name, values, { write }) {
     throw new UsageError(`--lock-timeout is only accepted when writing, not by a ${name} read`);
   }
 
-  return selectedTier(values);
+  const tier = selectedTier(values);
+
+  checkShared(values, tier);
+
+  return tier;
 }
 
 /**

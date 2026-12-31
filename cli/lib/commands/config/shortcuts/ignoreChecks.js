@@ -195,7 +195,8 @@ export async function updatePatterns(context, { verb, patterns, tier: given }) {
   const tier = given || defaultTier(KEY, registry);
   const timeoutMs = lockTimeoutMs(values['lock-timeout']);
   const resolveTargets = memoizeTargets(context.resolveTargets);
-  const { targets, file } = await prepareWrite({ ...context, resolveTargets, tier }, false, (read) => {
+  const request = { ...context, resolveTargets, tier, key: KEY, op: 'set' };
+  const { targets, file } = await prepareWrite(request, false, (read) => {
     const result = verb === 'add' ? registry.check('set', KEY, tier, patterns) : registry.check('unset', KEY, tier);
 
     if (!result.ok) {
