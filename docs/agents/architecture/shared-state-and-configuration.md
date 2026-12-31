@@ -135,24 +135,55 @@ There is no reverse check for registry entries that nothing reads: it would be t
 
 ### The shared global file
 
-The `global` tier is read from two files, resolved key by key: the harness file (`arcanum-config.json` in `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`), then the shared file (`$HOME/.arcanum/config.json`). The full precedence is local state, repo config, harness global, shared global.
+The `global` tier is read from two files, resolved key by key: the harness file (`arcanum-config.json` in `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`), then the shared file (`$HOME/.arcanum/config.json`). The full precedence is local state, repo config, harness global, shared global. The shared file holds what a user wants in every harness and account; the harness file is the per-account override.
 
-- A file defines a key only with a non-`null` value; an empty string stops the fallback. Arrays and objects are never merged across files.
+- A file defines a key only with a non-`null` value at the key's full path. An empty string, `false`, `0` and an empty array define it, and so stop the fallback. A dotted key that goes through an array (such as `agents.0`) does not.
+- Arrays and objects are never merged across files.
 - With several keys in one call, every key is tried in a file before the chain moves to the next one.
 - A missing or malformed file on one side reads as no value, and the other side still applies. Reads never create a file or directory.
 - The shared file is unresolved when `HOME` is unset; the harness file when both `CLAUDE_CONFIG_DIR` and `HOME` are unset.
-- Both files are one `global` tier, so `keys.json` entries do not change. JavaScript readers report `origin` (`harness` or `shared`), and `/arcanum-check-config` shows both under `global.sources`.
+- Both files have the same shape and are one `global` tier, so no `tiers` entry in `keys.json` distinguishes them.
+- JavaScript readers keep `tier: "global"` and add `origin` (`harness` or `shared`). `readTiers` keeps one entry per tier, whose `global` entry adds `sources`, one per file. `/arcanum-check-config` shows them as `global.sources.harness` and `global.sources.shared`, and adds `origin` to `final` when the source is `global`.
 - JavaScript resolves the two locations only in `shared/lib/config/globalFiles.js`; the shell readers mirror it in `arcanum/_lib/global_config.sh`.
 
-A dotted key that goes through an array (such as `agents.0`) does not define the key.
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
 
-Writes are targeted by `global_config_write` (shell) and `shared/lib/config/GlobalConfigWriter.js` (JavaScript, used by the `core/` config classes):
+### Writing the global files
 
-- A default write updates the harness file when it defines the key, and the shared file otherwise. `--shared` / `shared: true` and `--claude-config-dir <dir>` / `claudeConfigDir` name the file instead.
-- Locks are taken in the order harness, then shared.
-- A malformed global file is never overwritten, and a malformed harness file refuses default-targeted writes.
-- Every write reports the file it changed. Skips and refusals in the shell and `core/` writers warn and exit `0`.
-- The version pointer stays with the harness file. The `arcanum` CLI still writes the harness file only, through `RepoConfigWriter`. The Docker engine does not mount the shared file yet.
+Writes are targeted by `global_config_write` (shell) and `shared/lib/config/GlobalConfigWriter.js` (JavaScript, used by the `core/` config classes and the `arcanum` CLI), with the same rules.
+
+**Target of a set.** `--claude-config-dir <dir>` / `claudeConfigDir` names that harness file, and `--shared` / `shared: true` the shared file. Otherwise the harness file is written when it defines the key, and the shared file (creating `~/.arcanum/`) when it does not. `CLAUDE_CONFIG_DIR` only locates the harness file. A missing harness directory, or a location that is not a directory, defines nothing and is not created by a default write. A `null` in the harness file is left in place when the write goes to the shared file.
+
+**Unset.** By default the key is removed from the effective file; when neither file defines it, a `null` entry is removed from the harness file, else from the shared one. A named target touches only that file. One file changes per call, and JavaScript writers report the other file when it still defines the key.
+
+**Read-modify-write.** `update` picks its target with the set rules and modifies the effective value (with `shared`, the shared file's only). With `claudeConfigDir` on a key only the shared file defines, it starts from the shared value and stores the result as that account's override. An unchanged result writes nothing.
+
+**Locking.** Each file is locked by `<file>.lock` beside it, always harness first, then shared. The default target depends on the harness file, so its lock is taken first and held until a shared write ends. It is skipped when the harness location is unresolved or its directory is missing, and never creates that directory. A shared-only write takes only the shared lock. Writes are atomic (`<file>.tmp` and a rename) and preserve unknown content.
+
+**Malformed files** (unreadable, not UTF-8, not JSON or not an object; an empty file is not malformed) are never overwritten. A malformed harness file refuses every default-targeted write, since a value written to the shared file could be shadowed once it is repaired. A malformed shared file refuses the writes that would touch it.
+
+**Reporting and failures.** Every write reports the file it changed, or that nothing changed; the shell writer does so on stderr, leaving stdout untouched. A write whose target is the shared file is skipped with a warning when `HOME` is unset, and does not fall back to the harness file. Skips and refusals in the shell writer warn and exit `0`, so a broken global tier never takes down its caller (migrations collect them, see [Per-repo migrations](per-repo-migrations.md#global-pointers-per-file)).
+
+The version pointer is not a targeted write: each file carries its own.
+
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
+
+### Decisions and constraints
+
+- **The harness file wins over the shared one, and keeps receiving writes for the keys it defines.** Existing installs behave the same; the only change is that a global write of a key the harness file does not define goes to the shared file.
+- **No migration moves existing values** between the two files.
+- **`global` stays one tier**, with `origin` telling its files apart.
+- **The shared file holds preferences and its version pointer, no secrets.** It is created only as the result of a write.
+- **The shared location is fixed.** No environment variable relocates `~/.arcanum`.
+- **The harness directory follows the `CLAUDE_CONFIG_DIR` / `~/.claude` rule for every harness.** Without harness adapters, a user of another harness who also has a `~/.claude/arcanum-config.json` sees its values override the shared ones.
+
+Rejected:
+
+- The shared file overriding the harness file: it silently changes existing installs and removes per-account overrides.
+- The shared file replacing the harness file through a migration: it breaks multi-account setups.
+- Always writing to the shared file: a value in the harness file would shadow the new one.
+
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
 
 ## The `next_step` namespace
 

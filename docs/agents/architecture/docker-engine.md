@@ -151,7 +151,9 @@ The global tier is two files: the harness one and the shared one. Each is mounte
 - **Harness file:** dispatch resolves the config dir on the host (`CLAUDE_CONFIG_DIR`, or else `$HOME/.claude`) and passes it as `-e CLAUDE_CONFIG_DIR=<host path>`, because the container's `HOME` is synthetic. With both unset, `CLAUDE_CONFIG_DIR` is left unset.
 - **Shared file:** dispatch passes the host's home as `ARCANUM_HOST_HOME`, only when `HOME` is set. It is an internal variable, read only inside a container to locate `.arcanum/config.json`. With `HOME` unset the shared file is unresolved and nothing is mounted for it.
 
-Global files cannot be written from inside a container: every such write is refused with a warning, so nothing lands in container-local storage. There is no `rw` variant. Migrations run on the host, so version pointers are never written from a container.
+Global files cannot be written from inside a container: every such write is refused with a warning, so nothing lands in container-local storage. There is no `rw` variant. Migrations run on the host, so version pointers are never written from a container. Source and file reporting (`/arcanum-check-config`) shows the same host paths as a native run.
+
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
 
 ### Shared state and locks
 

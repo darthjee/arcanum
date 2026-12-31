@@ -75,8 +75,10 @@ Each global file is judged on its own. A missing shared file has no skew, and ne
 
 ### Older CLI and older install
 
-An older CLI never reads the shared file; its only signal is its `ahead` check once the seed migration advances the harness pointer. The user guide says to upgrade.
+An older CLI never reads the shared file, so it may report a shared value as unset. Its only signal is its `ahead` check: once the no-op seed migration (shipped by the first release that reads the shared file) advances the harness pointer, it warns that the global config is newer than the CLI and refuses global writes without `--force`. That signal does not name the shared file, and does not reach a user with no harness folder or who has not run `/arcanum-migrate`. The user guide says to upgrade.
 
-An older arcanum install does not read the shared file either. The CLI judges it by the harness pointer: when a harness file exists and its pointer is behind the seed release (the first released `global` version after `2.8.0`, `LAST_UNAWARE_RELEASE` in `skew.js`), a `set` or `unset` that changes the shared file prints a note, and so does `doctor` when the shared file holds any preference. It never changes the exit code.
+An older arcanum install does not read the shared file either. The CLI cannot locate installs, so it judges by the harness pointer: when a harness file exists and its pointer is behind the seed release (the first released `global` version after `2.8.0`, `LAST_UNAWARE_RELEASE` in `skew.js`), a `set` or `unset` that changes the shared file prints a note, and so does `doctor` when the shared file holds any preference. It never changes the exit code.
+
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
 
 The CLI may be ahead of a repo, but the repo tier may remain writable; target-tier checks prevent accidentally writing keys into an unknown shape.

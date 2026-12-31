@@ -42,6 +42,20 @@ Curated shortcuts delegate to the same registry and writer. `agents email` resol
 
 `arcanum self-update` is a separate explicit command that resolves exact `latest`, refuses dev/linked/non-global copies, and installs the exact npm version with `--ignore-scripts`.
 
+## The two global files
+
+The `global` tier is the harness file and then `~/.arcanum/config.json` (see [The shared global file](shared-state-and-configuration.md#the-shared-global-file)). The config commands present them as follows.
+
+- **Naming.** The tier stays `global` in tier flags, `tier` and `source`. `origin` (`harness` or `shared`) appears on global results. Human output says `global` where the path is shown, and `global (shared)` for the shared file where it is not.
+- **Targeting.** `--global` covers both files. `--claude-config-dir` chooses the harness file, and makes a global write target it. `--shared`, with `--global`, narrows to the shared file, so a value the harness file shadows can be changed or removed. See [Targeting](arcanum-cli/targeting.md#global-files).
+- **Refusals.** A missing harness directory does not refuse a global write, which goes to the shared file. A harness location that is not a directory exits `4`, except with `--shared`, and so does a shared target with `HOME` unset. Skew is checked on the file that would be written.
+- **Reads.** `get` and `get --global` answer the effective value; `--all-tiers` has one row per source. `list` shows what each file holds and marks an overridden shared value `(shadowed)`.
+- **Writes.** `set` and `unset` name the file changed, and `previous` is what that file held. A note on stderr says when the harness file still overrides a `--shared` set, or when the other file still defines an unset key (exit `0`; `remaining` in JSON).
+- **Diagnostics.** `info` shows a shared config row (a top-level `shared` block in JSON, apart from `account`). `doctor` checks both files, carries `origin` on global entries, gives `--global --shared` hints for the shared file, lists a missing one as skipped and exits `7` for a malformed one. A shadowed value is not a problem.
+- **Setup and shortcuts.** The wizard and the shortcuts use the default targeting and never move values between files (see [Shortcuts and setup](arcanum-cli/shortcuts.md)).
+
+> Folded from spec `docs/agents/specs/harness-neutral-global-config/specs.md` by #1114.
+
 ## Stable contracts
 
 - Human output goes to stdout for command results and stderr for warnings, notes and errors.
