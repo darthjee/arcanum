@@ -8,7 +8,7 @@ Carry out the hub's Fold map: write the durable content into the destination doc
 ## Context
 The implementation issues already documented most of the behaviour, so the fold completes what is missing, corrects what is stale, and adds the footers. Where the spec and the code differ, the docs follow the code.
 
-Spec: [Harness-Neutral Global Config](../../specs/harness-neutral-global-config/specs.md)
+Spec: [Harness-Neutral Global Config](docs/agents/specs/harness-neutral-global-config/specs.md)
 Spec revision: `sha256:dbbce83690d835af6528ca8746d18a56fce9525b2a95e3fc65edaf5e412c3e4f`
 The spec wins on technical detail; the issue on scope.
 
