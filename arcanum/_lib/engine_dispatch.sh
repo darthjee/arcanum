@@ -70,9 +70,12 @@ _engine_dispatch_status() {
 
 # _engine_dispatch_run_native <repo_path> <command> <prepend_repo_path> <env_count> [<env_var_name> ...] [<args...>]
 #   Runs `core/bin/arcanum <command> [<repo_path>] <args...>` under
-#   `env -i`, with PATH, ARCANUM_REPO_PATH=<repo_path> and only the
-#   <env_count> named env vars that follow (each forwarded only when set
-#   in this process's environment). <prepend_repo_path> is "true" to put
+#   `env -i`, with PATH, ARCANUM_REPO_PATH=<repo_path>, HOME and
+#   CLAUDE_CONFIG_DIR (always, each only when set and non-empty: the
+#   global config tiers are located through them, so callers never name
+#   them) and the <env_count> named env vars that follow (each forwarded
+#   only when set in this process's environment). No other variable is
+#   passed. <prepend_repo_path> is "true" to put
 #   <repo_path> ahead of <args...>. Everything after the <env_count>
 #   names is <args...>. Returns core/bin/arcanum's exit code. Shared by
 #   every branch of engine_dispatch that runs native.
@@ -81,12 +84,15 @@ _engine_dispatch_status() {
 #   container infrastructure env (see
 #   _engine_dispatch_docker_infra_env_names), each only when set, so a
 #   nested call keeps the marker, HOME, git config and credentials of
-#   its outer call. On the host it forwards nothing extra.
+#   its outer call. On the host it forwards nothing beyond the above.
 _engine_dispatch_run_native() {
   local repo_path="$1" command="$2" prepend_repo_path="$3" env_count="$4"
   shift 4
 
   local env_args=() var i
+  for var in HOME CLAUDE_CONFIG_DIR; do
+    [[ -n "${!var:-}" ]] && env_args+=("${var}=${!var}")
+  done
   for ((i = 0; i < env_count; i++)); do
     var="$1"
     shift
@@ -183,8 +189,9 @@ _engine_dispatch_run_native() {
 #          falls back to native on the host with the "Docker is
 #          unavailable (<reason>)" warning.
 #
-#   Native runs use `env -i` with PATH, ARCANUM_REPO_PATH and the
-#   allowlist (see _engine_dispatch_run_native). A non-zero native or
+#   Native runs use `env -i` with PATH, ARCANUM_REPO_PATH, HOME and
+#   CLAUDE_CONFIG_DIR (when set and non-empty) and the allowlist (see
+#   _engine_dispatch_run_native). A non-zero native or
 #   container exit is propagated as-is, with NO fallback to
 #   <shell_script>. Every fallback prints exactly one warning line on
 #   stderr and leaves stdout untouched.

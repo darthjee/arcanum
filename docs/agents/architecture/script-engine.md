@@ -59,7 +59,7 @@ No migrated entrypoint is ever called as a direct `node core/lib/<script>.js` fr
 
 ## Env-var passing
 
-Before invoking `core/bin/arcanum <command> <args...>`, `engine_dispatch.sh` sets an explicit, per-command allowlist of environment variables — never the full inherited ambient environment. The docker path reuses that same allowlist, turning each set name into a `docker run -e NAME` flag (see [Allowlist mapping](docker-engine.md#allowlist-mapping)), so each command's environment is assembled the same way under every engine.
+Before invoking `core/bin/arcanum <command> <args...>`, `engine_dispatch.sh` sets an explicit, per-command allowlist of environment variables — never the full inherited ambient environment. Native runs on the host additionally always receive `HOME` and `CLAUDE_CONFIG_DIR` (when set and non-empty), which locate the global config files. The docker path reuses that same allowlist, turning each set name into a `docker run -e NAME` flag (see [Allowlist mapping](docker-engine.md#allowlist-mapping)), so each command's environment is assembled the same way under every engine.
 
 ## The output/exit-code contract
 

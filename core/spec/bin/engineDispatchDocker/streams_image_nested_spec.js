@@ -168,12 +168,14 @@ describeDockerDispatch('nested guard env', ({ world }) => {
     expect(received.SSH_AUTH_SOCK).toBeUndefined();
   });
 
-  it('forwards nothing extra on the host', async () => {
+  it('forwards only HOME and CLAUDE_CONFIG_DIR on the host', async () => {
     await seedEngineConfig(world.repoPath, {}, 'native');
     const received = await nativeEnv(infra);
 
     expect(received.ARCANUM_REPO_PATH).toEqual(world.repoPath);
-    ['ARCANUM_HOST_HOME', 'HOME', 'CLAUDE_CONFIG_DIR', 'GH_TOKEN', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'UNRELATED'].forEach((name) => {
+    expect(received.HOME).toEqual(world.tmpDir);
+    expect(received.CLAUDE_CONFIG_DIR).toEqual(world.configDir);
+    ['ARCANUM_HOST_HOME', 'GH_TOKEN', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_GLOBAL', 'UNRELATED'].forEach((name) => {
       expect(received[name]).withContext(name).toBeUndefined();
     });
   });
