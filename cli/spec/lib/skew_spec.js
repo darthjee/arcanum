@@ -1,6 +1,7 @@
 import { VersionSkewError } from '../../lib/exitCodes.js';
 import {
-  checkWriteSkew, compareVersions, pendingText, pointerOf, readWarning, skewStatus, tierSkew
+  checkWriteSkew, compareVersions, mayBeOlderInstall, pendingText, pointerOf, readWarning, seedRelease,
+  sharedSkew, skewStatus, tierSkew
 } from '../../lib/skew.js';
 
 describe('skew', () => {
@@ -149,6 +150,75 @@ describe('skew', () => {
     it('allows a tier behind or malformed without a bypass', () => {
       expect(checkWriteSkew('repo', { status: 'behind' }, { cliVersion: '2.4.0', force: true })).toBeFalse();
       expect(checkWriteSkew('repo', null, { cliVersion: '2.4.0', force: false })).toBeFalse();
+    });
+  });
+
+  describe('sharedSkew', () => {
+    const versions = { global: ['2.1.0', '2.2.0'], shared: ['2.3.0'] };
+    const skewOf = (read, harnessFolder) => sharedSkew(read, { cliVersion: '2.4.0', migrationVersions: versions, harnessFolder });
+    const ok = (version) => ({ state: 'ok', data: version === undefined ? {} : { migrations: { version } } });
+
+    it('has no skew for a missing or malformed file', () => {
+      for (const harnessFolder of [true, false]) {
+        expect(skewOf({ state: 'missing', data: {} }, harnessFolder)).toBeNull();
+        expect(skewOf({ state: 'invalid_json', data: {} }, harnessFolder)).toBeNull();
+      }
+    });
+
+    it('counts only shared entries for a file without a pointer, with a harness folder', () => {
+      expect(skewOf(ok(), true)).toEqual({ version: '0.0.0', present: false, status: 'behind', pending: 1 });
+      expect(sharedSkew(ok(), { cliVersion: '2.4.0', migrationVersions: { global: ['2.1.0'] }, harnessFolder: true }))
+        .toEqual({ version: '0.0.0', present: false, status: 'up_to_date', pending: 0 });
+    });
+
+    it('counts every global entry without a harness folder', () => {
+      expect(skewOf(ok(), false)).toEqual({ version: '0.0.0', present: false, status: 'behind', pending: 3 });
+      expect(skewOf(ok('2.1.0'), false).pending).toBe(2);
+      expect(skewOf(ok('2.1.0'), true).pending).toBe(1);
+    });
+
+    it('counts a version listed as both global and shared once', () => {
+      const both = { global: ['2.3.0'], shared: ['2.3.0'] };
+
+      expect(sharedSkew(ok(), { cliVersion: '2.4.0', migrationVersions: both, harnessFolder: false }).pending).toBe(1);
+    });
+
+    it('is ahead of the CLI with or without a harness folder', () => {
+      for (const harnessFolder of [true, false]) {
+        expect(skewOf(ok('3.0.0'), harnessFolder)).toEqual({ version: '3.0.0', present: true, status: 'ahead', pending: 0 });
+      }
+    });
+  });
+
+  describe('seedRelease', () => {
+    it('is the first global release after the last one unaware of the shared file', () => {
+      expect(seedRelease({ global: ['2.0.0', '2.8.0', '2.9.0', '3.0.0'] })).toBe('2.9.0');
+    });
+
+    it('is undefined until released', () => {
+      expect(seedRelease({ global: ['2.8.0'], shared: ['2.9.0'] })).toBeUndefined();
+      expect(seedRelease({})).toBeUndefined();
+    });
+  });
+
+  describe('mayBeOlderInstall', () => {
+    const versions = { global: ['2.9.0'] };
+    const at = (version) => ({ state: 'ok', data: { migrations: { version } } });
+
+    it('holds for a harness file behind the seed release, or without a pointer', () => {
+      expect(mayBeOlderInstall(at('2.8.0'), versions)).toBeTrue();
+      expect(mayBeOlderInstall({ state: 'ok', data: {} }, versions)).toBeTrue();
+    });
+
+    it('does not hold from the seed release on', () => {
+      expect(mayBeOlderInstall(at('2.9.0'), versions)).toBeFalse();
+      expect(mayBeOlderInstall(at('3.0.0'), versions)).toBeFalse();
+    });
+
+    it('tells nothing for a missing or malformed harness file, or an unreleased seed', () => {
+      expect(mayBeOlderInstall({ state: 'missing', data: {} }, versions)).toBeFalse();
+      expect(mayBeOlderInstall({ state: 'invalid_json', data: {} }, versions)).toBeFalse();
+      expect(mayBeOlderInstall(at('2.8.0'), { global: [] })).toBeFalse();
     });
   });
 });
