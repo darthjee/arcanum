@@ -10,3 +10,5 @@ shared/coverage/
 synced/
 
 arcanum-next-step/.claude-plugin/types/
+graphify-out/graph.html
+graphify-out/cache/
