@@ -85,7 +85,8 @@ class SpecFoldMap {
   /**
    * The entries no fold map row covers, in hub order: listed parts, then
    * hub sections, then the sections of parts mapped by section. A `drop`
-   * row still counts as mapped.
+   * row still counts as mapped. A row's section list is read against the
+   * known headings, so a heading containing commas can be named.
    * @param {object} spec - the spec.
    * @param {string} spec.hubText - the hub's text.
    * @param {Array<{name: string, text: (string|null)}>} spec.parts - the
@@ -95,7 +96,7 @@ class SpecFoldMap {
    */
   static gaps({ hubText, parts, foldMap }) {
     const labels = foldMap.map((row) => SpecFoldMap.parseLabel(row.unit));
-    const mappedHub = new Set(labels.filter((label) => label.kind === 'hub').flatMap((label) => label.sections));
+    const hubRows = labels.filter((label) => label.kind === 'hub');
     const gaps = [];
 
     for (const { name } of parts) {
@@ -104,10 +105,8 @@ class SpecFoldMap {
       }
     }
 
-    for (const section of SpecFoldMap.hubSections(hubText)) {
-      if (!mappedHub.has(section)) {
-        gaps.push(`hub section "${section}" has no fold map row`);
-      }
+    for (const section of SpecFoldMap.#uncovered(SpecFoldMap.hubSections(hubText), hubRows)) {
+      gaps.push(`hub section "${section}" has no fold map row`);
     }
 
     for (const { name, text } of parts) {
@@ -172,11 +171,54 @@ class SpecFoldMap {
       return [];
     }
 
-    const mapped = new Set(rows.flatMap((row) => row.sections));
-
-    return SpecFoldMap.partSections(text)
-      .filter((section) => !mapped.has(section))
+    return SpecFoldMap.#uncovered(SpecFoldMap.partSections(text), rows)
       .map((section) => `section "${section}" of part ${part} has no fold map row`);
+  }
+
+  /**
+   * @param {string[]} headings - the known headings of one file.
+   * @param {Array<{sections: string[]}>} rows - the parsed rows naming
+   *   sections of that file.
+   * @returns {string[]} the headings no row names, in file order.
+   */
+  static #uncovered(headings, rows) {
+    const known = new Set(headings.map((heading) => SpecFoldMap.#sectionKey(heading)));
+    const mapped = new Set(rows.flatMap((row) => SpecFoldMap.#namedSections(row.sections, known)));
+
+    return headings.filter((heading) => !mapped.has(SpecFoldMap.#sectionKey(heading)));
+  }
+
+  /**
+   * Reads one row's list left to right, taking at each position the longest
+   * run of segments that is a known heading, else the single segment.
+   * @param {string[]} segments - the row's comma-separated segments.
+   * @param {Set<string>} known - the keys of the known headings.
+   * @returns {string[]} the keys of the sections the row names.
+   */
+  static #namedSections(segments, known) {
+    const names = [];
+    let start = 0;
+
+    while (start < segments.length) {
+      let end = segments.length;
+
+      while (end > start + 1 && !known.has(segments.slice(start, end).join(', '))) {
+        end -= 1;
+      }
+
+      names.push(segments.slice(start, end).join(', '));
+      start = end;
+    }
+
+    return names;
+  }
+
+  /**
+   * @param {string} heading - a `##` heading's text.
+   * @returns {string} the form headings and row lists are compared in.
+   */
+  static #sectionKey(heading) {
+    return SpecFoldMap.#sectionList(heading).join(', ');
   }
 
   /**
