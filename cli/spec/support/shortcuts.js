@@ -23,7 +23,8 @@ export function shortcutHarness() {
       harness.root = await makeRepo(path.join(harness.tmp, 'repo'), { repoConfig: { version: '2.4.0' } });
       harness.repoFile = path.join(harness.root, REPO_FILE);
       harness.localFile = path.join(harness.root, LOCAL_FILE);
-      harness.env = { CLAUDE_CONFIG_DIR: harness.account };
+      harness.env = { CLAUDE_CONFIG_DIR: harness.account, HOME: harness.tmp };
+      harness.sharedFile = path.join(harness.tmp, '.arcanum', 'config.json');
       harness.deps = { lock: new Lock({ sleepMs: 10 }), signals: { on: () => {}, off: () => {}, exit: () => {} } };
     },
 
@@ -33,7 +34,8 @@ export function shortcutHarness() {
 
     /**
      * Rewrites the three tier files: the repo file always (with its
-     * version pointer), the local and global ones only when given.
+     * version pointer), the local and global (harness) ones only when
+     * given; the shared global file is always removed.
      * @param {object} [tiers] - each tier's content.
      * @param {object} [tiers.local] - the local tier (absent: no file).
      * @param {object} [tiers.repo] - extra repo tier keys.
@@ -42,6 +44,7 @@ export function shortcutHarness() {
      */
     async seed({ local, repo = {}, global } = {}) {
       await writeTier(harness.repoFile, { version: '2.4.0', ...repo });
+      await rm(harness.sharedFile, { force: true });
 
       for (const [file, content] of [[harness.localFile, local], [harness.globalFile, global]]) {
         if (content === undefined) {

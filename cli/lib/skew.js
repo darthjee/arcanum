@@ -9,6 +9,9 @@ import { isMalformed } from './tierFiles.js';
 /** The version a missing pointer counts as, as in `arcanum/migrations/run.sh`. */
 export const NO_POINTER = '0.0.0';
 
+/** The last arcanum release that does not read the shared global file. */
+export const LAST_UNAWARE_RELEASE = '2.8.0';
+
 const UPGRADE_HINT = 'npm i -g arcanum-cli@latest';
 
 /**
@@ -160,6 +163,56 @@ export function tierSkew(tier, read, { cliVersion, migrationVersions }) {
   const pointer = pointerOf(tier, read.data);
 
   return { ...pointer, ...skewStatus(pointer.version, { scope: tier, cliVersion, migrationVersions }) };
+}
+
+/**
+ * The shared global file's skew. Its pointer counts the migrations that
+ * target it: with a harness folder only the `shared` entries, without one
+ * every `global` entry.
+ * @param {{state: string, data: object}} read - the file's `readTier` result.
+ * @param {object} options - the comparison inputs.
+ * @param {string} options.cliVersion - the CLI's version.
+ * @param {object} options.migrationVersions - the per-scope migration
+ *   versions; `global` and `shared` are listed apart.
+ * @param {boolean} options.harnessFolder - whether the harness folder exists.
+ * @returns {({version: string, present: boolean, status: string, pending: number}|null)}
+ *   the pointer and skew, or `null` for a missing or malformed file.
+ */
+export function sharedSkew(read, { cliVersion, migrationVersions, harnessFolder }) {
+  if (read.state === 'missing') {
+    return null;
+  }
+
+  const shared = migrationVersions.shared || [];
+  const versions = harnessFolder ? shared : [...new Set([...(migrationVersions.global || []), ...shared])];
+
+  return tierSkew('global', read, { cliVersion, migrationVersions: { global: versions } });
+}
+
+/**
+ * @param {object} migrationVersions - the per-scope migration versions.
+ * @returns {(string|undefined)} the first release that reads the shared
+ *   file (the one shipping the seed `global` entry), if released.
+ */
+export function seedRelease(migrationVersions) {
+  return (migrationVersions.global || []).find((version) => compareVersions(version, LAST_UNAWARE_RELEASE) > 0);
+}
+
+/**
+ * @param {{state: string, data: object}} harness - the harness file's read.
+ * @param {object} migrationVersions - the per-scope migration versions.
+ * @returns {boolean} whether the harness file's account may run an arcanum
+ *   install that does not read the shared file: its pointer is behind the
+ *   seed release. A missing or malformed harness file tells nothing.
+ */
+export function mayBeOlderInstall(harness, migrationVersions) {
+  const seed = seedRelease(migrationVersions);
+
+  if (seed === undefined || harness.state === 'missing' || isMalformed(harness.state)) {
+    return false;
+  }
+
+  return compareVersions(pointerOf('global', harness.data).version, seed) < 0;
 }
 
 /**

@@ -33,7 +33,7 @@ export async function buildMatrix(read) {
       agent,
       in_repo: inRepo === null ? null : inRepo.has(agent),
       tiers: perTier(agentKey(agent)),
-      resolved: resolvedFields(await agentEmail.resolve(repoPath, agent))
+      resolved: resolvedFields(await agentEmail.resolve(repoPath, agent), tiers)
     });
   }
 

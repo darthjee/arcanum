@@ -52,7 +52,7 @@ export const NODE_FLOOR = typeof __ARCANUM_NODE_FLOOR__ === 'undefined'
  * A source run has no define and sees empty lists.
  */
 export const MIGRATION_VERSIONS = typeof __ARCANUM_MIGRATION_VERSIONS__ === 'undefined'
-  ? { repo: [], local: [], global: [] }
+  ? { repo: [], local: [], global: [], shared: [] }
   : __ARCANUM_MIGRATION_VERSIONS__;
 
 const DEFAULT_IO = { stdout: process.stdout, stderr: process.stderr, stdin: process.stdin };

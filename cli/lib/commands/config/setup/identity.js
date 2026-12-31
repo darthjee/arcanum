@@ -5,8 +5,10 @@
 
 import AgentEmail from '../../../../../shared/lib/config/AgentEmail.js';
 import ConfigChain from '../../../../../shared/lib/config/ConfigChain.js';
-import { chainEnv } from '../../../tierFiles.js';
+import { chainEnv, tierLabel } from '../../../tierFiles.js';
+import { readTiers } from '../shared.js';
 import { agentKey, repoAgents } from '../shortcuts/agentsEmail.js';
+import { resolutionOrigin } from '../shortcuts/agentsEmailRead.js';
 import { askSetting, confirm } from './setting.js';
 
 /** The opt-in question (default: no). */
@@ -14,16 +16,17 @@ export const AGENTS_QUESTION = 'customise per-agent emails? [y/N] ';
 
 /**
  * @param {(object|undefined)} resolution - an `AgentEmail#resolve` result.
+ * @param {string} [origin] - the global file it comes from.
  * @returns {string} what the agent commits with now, and where it comes from.
  */
-export function resolvesText(resolution) {
+export function resolvesText(resolution, origin) {
   if (resolution === undefined || resolution.email === undefined) {
-    const from = resolution === undefined ? '' : ` (empty at ${resolution.key}, ${resolution.tier})`;
+    const from = resolution === undefined ? '' : ` (empty at ${resolution.key}, ${tierLabel(resolution.tier, origin)})`;
 
     return `currently resolves to: the model default${from}`;
   }
 
-  return `currently resolves to: ${resolution.email} (${resolution.key}, ${resolution.tier})`;
+  return `currently resolves to: ${resolution.email} (${resolution.key}, ${tierLabel(resolution.tier, origin)})`;
 }
 
 /**
@@ -55,7 +58,9 @@ export async function askAgents(session, item) {
 
   for (const agent of agents) {
     const resolution = await agentEmail.resolve(root, agent);
+    const { tiers } = await readTiers({ ...session.context, tier: undefined });
+    const text = resolvesText(resolution, resolutionOrigin(tiers, resolution));
 
-    await askSetting(session, { ...item, key: agentKey(agent), kind: 'value' }, [resolvesText(resolution)]);
+    await askSetting(session, { ...item, key: agentKey(agent), kind: 'value' }, [text]);
   }
 }

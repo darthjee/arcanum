@@ -10,6 +10,7 @@ import { lockTimeoutMs } from '../../../args.js';
 import { EXIT_OK, UsageError } from '../../../exitCodes.js';
 import { reportError } from '../../../output.js';
 import { Interrupted, createPrompter, isInteractive, onceOnly } from '../../../prompter.js';
+import { expectedGlobalFile } from '../../../globalTarget.js';
 import { TIERS } from '../../../tierFiles.js';
 import { EXIT_SIGINT } from '../../../writeTier.js';
 import { UNSET_ANSWER, askTier, confirm } from '../setup/setting.js';
@@ -165,6 +166,18 @@ async function askEmail(session) {
 }
 
 /**
+ * @param {object} session - the editor's state.
+ * @param {string} key - the key to change.
+ * @param {string} email - the answer (`-` unsets).
+ * @returns {Promise<string>} the global file expected to be written.
+ */
+async function expectedFile(session, key, email) {
+  const targets = await session.context.resolveTargets();
+
+  return expectedGlobalFile(session.context, { op: email === UNSET_ANSWER ? 'unset' : 'set', key, targets });
+}
+
+/**
  * One round after the agent: email, tier, confirm, write. A declined
  * confirmation writes nothing; a failed write is reported and the loop
  * goes on.
@@ -187,7 +200,8 @@ async function editOne(session, matrix, agent) {
   }
 
   const tier = await askTier(session, { entry: { tiers }, defaultTier: defaultTier(key, session.context.registry) });
-  const where = `${tier} (${matrix.files[tier]})`;
+  const file = tier === 'global' ? await expectedFile(session, key, email) : matrix.files[tier];
+  const where = `${tier} (${file})`;
   const question = email === UNSET_ANSWER
     ? `  unset ${key} at ${where}? [Y/n] `
     : `  write ${key} = ${email} to ${where}? [Y/n] `;

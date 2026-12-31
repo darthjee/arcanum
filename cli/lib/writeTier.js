@@ -5,14 +5,16 @@
 // failing check wins. Writes go through the shared `RepoConfigWriter`
 // and its `Lock`, with a bounded wait.
 
+import GlobalConfigWriter from '../../shared/lib/config/GlobalConfigWriter.js';
 import RepoConfigWriter from '../../shared/lib/config/RepoConfigWriter.js';
 import Lock from '../../shared/lib/file/Lock.js';
 import {
   CliError, FileError, LockTimeoutRefusal, TargetUnavailableError, ValidationError
 } from './exitCodes.js';
+import { globalPaths, planGlobalWrite, writerEnv } from './globalTarget.js';
 import { formatValue } from './output.js';
-import { checkWriteSkew, tierSkew } from './skew.js';
-import { REPO_CONFIG_FILE, readTierForWrite, tierFile } from './tierFiles.js';
+import { checkWriteSkew, sharedSkew, tierSkew } from './skew.js';
+import { REPO_CONFIG_FILE, readTierForWrite, tierFile, tierLabel } from './tierFiles.js';
 
 /** The exit code after a Ctrl-C (128 + SIGINT). */
 export const EXIT_SIGINT = 130;
@@ -21,24 +23,27 @@ const UNKNOWN_HINT = 'check the spelling, or pass --force for a key newer than t
 const SHORT_VALUE = 40;
 
 /**
- * Refuses a write to a tier with nowhere to write (exit `4`): an
- * unresolved, missing or non-directory Claude config dir for the global
- * tier; no repo, or a repo that is not arcanum-configured, for the repo
+ * Refuses a write to a tier with nowhere to write (exit `4`): for the
+ * global tier, an unresolved or non-directory Claude config dir (a missing
+ * one is fine: the write goes to the shared file), or, with `--shared`, no
+ * `HOME`; no repo, or a repo that is not arcanum-configured, for the repo
  * and local tiers. `--force` never bypasses this.
  * @param {string} tier - the target tier.
  * @param {{account: object, repo: object}} targets - the resolved targets.
+ * @param {object} [options] - global write options.
+ * @param {boolean} [options.shared] - `--shared`.
  * @throws {TargetUnavailableError} when the tier has no usable target.
  */
-export function checkWriteTarget(tier, { account, repo }) {
+export function checkWriteTarget(tier, { account, repo }, { shared = false } = {}) {
   if (tier === 'global') {
+    if (shared) {
+      return;
+    }
+
     if (account.state === 'unresolved') {
       throw new TargetUnavailableError('no claude config dir resolved (CLAUDE_CONFIG_DIR and HOME are unset)', {
         hint: 'set CLAUDE_CONFIG_DIR or pass --claude-config-dir'
       });
-    }
-
-    if (account.state === 'missing') {
-      throw new TargetUnavailableError(`claude config dir ${account.dir} does not exist`);
     }
 
     if (account.state === 'not_directory') {
@@ -193,57 +198,90 @@ export function validateUnset({ registry, key, tier, force }) {
 
 /**
  * Runs the checks before a write, in precedence order: target, file,
- * registry (through `validate`), then skew.
+ * registry (through `validate`), then skew. For the global tier the file
+ * is the one expected to be written (the writer re-decides under the
+ * lock), and skew is judged on it.
  * @param {object} context - the subcommand context.
  * @param {string} context.tier - the target tier.
+ * @param {string} context.key - the key (global tier).
+ * @param {string} context.op - `set` or `unset` (global tier).
  * @param {() => Promise<object>} context.resolveTargets - resolves the account and repo.
  * @param {string} context.version - the CLI's version.
  * @param {object} context.migrationVersions - the per-scope migration versions.
  * @param {boolean} force - `--force`.
  * @param {(read: object) => {known: boolean, forced: boolean}} validate -
  *   the registry check, given the target file's current read.
- * @returns {Promise<{targets: object, file: string, read: object, known: boolean, forced: boolean}>}
+ * @returns {Promise<{targets: object, file: string, read: object, known: boolean, forced: boolean,
+ *   paths?: object, folder?: boolean, global?: object}>}
  *   the write's target file, its current content, and whether `--force`
- *   bypassed a refusal.
+ *   bypassed a refusal; for the global tier, also both files' paths,
+ *   whether the harness folder exists, and the writer's inputs.
  * @throws {CliError} the first refusal that applies.
  */
 export async function prepareWrite(context, force, validate) {
-  const { tier, version, migrationVersions } = context;
+  const { tier, values, version, migrationVersions } = context;
   const targets = await context.resolveTargets();
+  const shared = tier === 'global' && Boolean(values.shared);
 
-  checkWriteTarget(tier, targets);
+  checkWriteTarget(tier, targets, { shared });
 
-  const file = tierFile(tier, targets);
-  const read = await readTierForWrite(file);
+  let file;
+  let read;
+  let skewOf;
+  let extra = {};
+
+  if (tier === 'global') {
+    const paths = globalPaths(targets, context);
+    const plan = await planGlobalWrite({ op: context.op, key: context.key, shared, targets, paths });
+    const folder = targets.account.state === 'ok';
+
+    ({ file, read } = plan);
+    skewOf = () => (plan.origin === 'shared'
+      ? sharedSkew(read, { cliVersion: version, migrationVersions, harnessFolder: folder })
+      : tierSkew(tier, read, { cliVersion: version, migrationVersions }));
+    extra = {
+      paths,
+      folder,
+      label: tierLabel(tier, plan.origin),
+      global: {
+        env: writerEnv(targets, context),
+        shared,
+        claudeConfigDir: targets.account.source === 'flag' ? targets.account.dir : undefined
+      }
+    };
+  } else {
+    file = tierFile(tier, targets);
+    read = await readTierForWrite(file);
+    skewOf = () => tierSkew(tier, read, { cliVersion: version, migrationVersions });
+  }
+
   const { known, forced: unknownForced } = validate(read);
-  const skewForced = checkWriteSkew(tier, tierSkew(tier, read, { cliVersion: version, migrationVersions }), {
-    cliVersion: version, force
-  });
+  const skewForced = checkWriteSkew(extra.label || tier, skewOf(), { cliVersion: version, force });
 
-  return { targets, file, read, known, forced: unknownForced || skewForced };
+  return { targets, file, read, known, forced: unknownForced || skewForced, ...extra };
 }
 
 /**
  * Wraps a `Lock` so that the writer's acquire never prints `Lock`'s own
  * "seems stuck" warning (the timeout message replaces it), and tracks
- * whether the lock is held, for the SIGINT handler.
+ * the locks held, for the SIGINT handler.
  * @param {Lock} lock - the shared lock.
- * @returns {{acquire: (lockFile: string, options?: object) => Promise<void>, release: (lockFile: string) => Promise<void>, held: () => boolean}}
+ * @returns {{acquire: (lockFile: string, options?: object) => Promise<void>, release: (lockFile: string) => Promise<void>, held: () => string[]}}
  *   the wrapper.
  */
 function quietLock(lock) {
-  let held = false;
+  const held = new Set();
 
   return {
     async acquire(lockFile, options = {}) {
       await lock.acquire(lockFile, { ...options, warn: false });
-      held = true;
+      held.add(lockFile);
     },
     async release(lockFile) {
-      held = false;
+      held.delete(lockFile);
       await lock.release(lockFile);
     },
-    held: () => held
+    held: () => [...held].reverse()
   };
 }
 
@@ -261,8 +299,9 @@ function processSignals() {
 }
 
 /**
- * Writes, removes or updates one key through `RepoConfigWriter` under
- * its lock, with a bounded wait. A known key of two or more segments is
+ * Writes, removes or updates one key through `RepoConfigWriter` (the
+ * global tier: `GlobalConfigWriter`, which picks the file) under its
+ * lock, with a bounded wait. A known key of two or more segments is
  * written as `namespace` + the rest; a one-segment or `--force`d unknown
  * key uses the top-level form. `update` is the atomic read-modify-write
  * (`RepoConfigWriter#update`): `mutate` runs inside the lock, on the
@@ -279,22 +318,23 @@ function processSignals() {
  * @param {number} args.timeoutMs - the lock wait bound.
  * @param {string} args.timeoutLabel - the bound as the user gave it, in seconds.
  * @param {object} [args.deps] - injectable collaborators: `lock`, `signals`.
+ * @param {{env: object, shared: boolean, claudeConfigDir: (string|undefined)}} [args.global] -
+ *   the global tier's writer inputs (`set` and `unset` only).
  * @returns {Promise<(object|undefined)>} resolves once written and
- *   unlocked; for `update`, to `{changed, previous, value}`.
+ *   unlocked; for `update`, to `{changed, previous, value}`; for a global
+ *   write, to the writer's result.
  * @throws {CliError} `LockTimeoutRefusal` (exit `6`) on timeout, `FileError`
  *   (exit `7`) for a non-object on the key's path or an I/O error.
  */
-export async function writeKey({ op, file, key, value, mutate, known, timeoutMs, timeoutLabel, deps = {} }) {
+export async function writeKey({ op, file, key, value, mutate, known, timeoutMs, timeoutLabel, deps = {}, global }) {
   const lock = quietLock(deps.lock || new Lock());
   const signals = deps.signals || processSignals();
-  const lockFile = `${file}.lock`;
-  const writer = new RepoConfigWriter({ lock });
   const segments = key.split('.');
-  const target = known && segments.length > 1
-    ? { newFile: file, namespace: segments[0], key: segments.slice(1).join('.'), timeoutMs }
-    : { newFile: file, key, timeoutMs };
+  const location = known && segments.length > 1
+    ? { namespace: segments[0], key: segments.slice(1).join('.') }
+    : { key };
   const onSigint = () => {
-    const released = lock.held() ? lock.release(lockFile) : Promise.resolve();
+    const released = Promise.all(lock.held().map((held) => lock.release(held)));
 
     released.catch(() => {}).then(() => signals.exit(EXIT_SIGINT));
   };
@@ -302,6 +342,16 @@ export async function writeKey({ op, file, key, value, mutate, known, timeoutMs,
   signals.on('SIGINT', onSigint);
 
   try {
+    if (global) {
+      const writer = new GlobalConfigWriter({ env: global.env, lock });
+      const request = { ...location, timeoutMs, shared: global.shared, claudeConfigDir: global.claudeConfigDir };
+
+      return await (op === 'set' ? writer.write({ ...request, value }) : writer.unset(request));
+    }
+
+    const writer = new RepoConfigWriter({ lock });
+    const target = { newFile: file, ...location, timeoutMs };
+
     if (op === 'set') {
       await writer.write({ ...target, value });
     } else if (op === 'update') {
@@ -312,7 +362,7 @@ export async function writeKey({ op, file, key, value, mutate, known, timeoutMs,
 
     return undefined;
   } catch (error) {
-    throw writeError(error, { file, key, lockFile, timeoutLabel });
+    throw writeError(error, { file, key, timeoutLabel });
   } finally {
     signals.off('SIGINT', onSigint);
   }
@@ -322,13 +372,12 @@ export async function writeKey({ op, file, key, value, mutate, known, timeoutMs,
  * Maps a writer failure to the CLI's refusals.
  * @param {unknown} error - the thrown value.
  * @param {object} details - what was being written.
- * @param {string} details.file - the tier file.
+ * @param {string} details.file - the tier file expected to be written.
  * @param {string} details.key - the key.
- * @param {string} details.lockFile - the lock file.
  * @param {string} details.timeoutLabel - the lock wait bound, in seconds.
  * @returns {unknown} the error to rethrow.
  */
-function writeError(error, { file, key, lockFile, timeoutLabel }) {
+function writeError(error, { file, key, timeoutLabel }) {
   const code = error && typeof error === 'object' ? error.code : undefined;
 
   if (error instanceof CliError) {
@@ -336,7 +385,7 @@ function writeError(error, { file, key, lockFile, timeoutLabel }) {
   }
 
   if (code === 'LOCK_TIMEOUT') {
-    return new LockTimeoutRefusal(`timed out after ${timeoutLabel}s waiting for ${lockFile}`, {
+    return new LockTimeoutRefusal(`timed out after ${timeoutLabel}s waiting for ${error.lockFile || `${file}.lock`}`, {
       hint: 'if no arcanum process is running, remove that file'
     });
   }
@@ -344,9 +393,18 @@ function writeError(error, { file, key, lockFile, timeoutLabel }) {
   if (code === 'NOT_AN_OBJECT') {
     const message = error.message.replace(/^Cannot index /, '').replace(/: not a JSON object$/, '');
 
-    return new FileError(`cannot write ${key} to ${file}: ${message} is not a JSON object; refusing to overwrite it`, {
-      hint: 'fix or remove the file'
-    });
+    return new FileError(
+      `cannot write ${key} to ${error.file || file}: ${message} is not a JSON object; refusing to overwrite it`,
+      { hint: 'fix or remove the file' }
+    );
+  }
+
+  if (code === 'MALFORMED') {
+    return new FileError(`${error.message}; refusing to overwrite it`, { hint: 'fix or remove the file' });
+  }
+
+  if (code === 'UNWRITABLE') {
+    return new FileError(error.message);
   }
 
   if (error && typeof error === 'object' && typeof error.errno === 'number') {

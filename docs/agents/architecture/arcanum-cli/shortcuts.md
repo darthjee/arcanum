@@ -46,7 +46,7 @@ Resolution matches `arcanum/_lib/agent_email.sh`: local → repo → global tier
 
 Listed agents are configured overrides plus repo `.claude/agents/*.md` basenames. Listing/detail/matrix show effective values and shadowing. Agent names `set`, `unset` and `edit` remain reserved as shortcut verbs and can be addressed through explicit commands according to the normal parsing rules.
 
-Writes default to global; tier flags override. The editor prints the matrix, asks agent/value/tier and confirms each write/unset. It is interactive only and refuses JSON/output flags that would conflict with TTY behavior.
+Writes default to global (with the default global targeting); tier flags override. A value from the shared file is labelled `global (shared)` in the listing and detail, with `origin` in JSON; the matrix keeps one `global` column with the effective value. The editor prints the matrix, asks agent/value/tier and confirms each write/unset. It is interactive only and refuses JSON/output flags that would conflict with TTY behavior.
 
 ## Ignore checks
 
@@ -66,5 +66,7 @@ Writes default to global; tier flags override. The editor prints the matrix, ask
 Without a configured repo, repo-dependent items and the per-agent/CI sections are skipped with notes. If nothing remains, exit `4`.
 
 The wizard needs TTY stdin and stderr; `--json` and an interactive-only setup conflict. Each item shows current value/source, accepts Enter to keep or `-` to unset, asks an allowed tier and confirms the exact write. Values and tiers are re-asked after validation errors.
+
+Global answers use the default targeting (the wizard takes no `--shared` and never moves values): `current:` says `global (shared)` for a shared value, the confirmation names the file expected to be written, the summary the file written, and an unset prints the same note as `config unset`.
 
 Wizard writes are immediate and atomic. Write failures are recorded and the wizard continues. EOF or SIGINT exits `130` after printing a summary of written, kept, failed and not-reached items.

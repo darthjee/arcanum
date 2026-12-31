@@ -15,6 +15,8 @@ Tier reads are never throw-based and produce these states:
 | Unreadable/not UTF-8 | Warning | Refuse `7` |
 | Not writable | Normal read | Refuse `7` |
 
+For the global tier the same states apply to each of its two files. A malformed harness file refuses every default-targeted write (whether it defines the key cannot be known); a malformed shared file refuses the writes that would touch it.
+
 Malformed files are never overwritten. A UTF-8 BOM is removed for reads but not written back. A non-object on a key path is caught before write.
 
 ## Refusal order
@@ -38,7 +40,9 @@ Reads take no lock and can observe an old or new whole-file state while a write 
 
 ## Writes
 
-`RepoConfigWriter#write`/`unset` preserve siblings, write nested paths, serialize compact JSON and rename a temporary file atomically under `<file>.lock`. Unsetting an absent key skips locking/writing and reports `changed: false`.
+`RepoConfigWriter#write`/`unset` preserve siblings, write nested paths, serialize compact JSON and rename a temporary file atomically under `<file>.lock`. Unsetting an absent key writes nothing and reports `changed: false`.
+
+Global writes go through `GlobalConfigWriter`: a default `set` or `unset` takes the harness lock (when its directory exists), then the shared lock when the shared file is read or written; `--shared` takes only the shared one. `--lock-timeout` bounds each, and the timeout names the lock file. SIGINT releases every lock held. Skew is checked on the file expected to be written, before locking.
 
 ### Lock contention
 

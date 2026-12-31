@@ -5,10 +5,10 @@ Part of [Arcanum CLI](../arcanum-cli.md). This page defines the command surface,
 ## Generic commands
 
 ```text
-arcanum config get <key> [--global|--repo|--local] [--all-tiers]
-arcanum config set <key> <value> (--global|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]
-arcanum config unset <key> (--global|--repo|--local) [--force] [--lock-timeout <seconds>]
-arcanum config list [--global|--repo|--local]
+arcanum config get <key> [--global [--shared]|--repo|--local] [--all-tiers]
+arcanum config set <key> <value> (--global [--shared]|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]
+arcanum config unset <key> (--global [--shared]|--repo|--local) [--force] [--lock-timeout <seconds>]
+arcanum config list [--global [--shared]|--repo|--local]
 arcanum config info
 arcanum config doctor
 ```
@@ -28,7 +28,8 @@ Top-level help/version and config help print stdout and exit `0`. With no args, 
 | Flag | Effect |
 |---|---|
 | `--repo <path>` | Repo targeting; a bare `--repo` is the repo tier flag |
-| `--claude-config-dir <dir>` | Override Claude config/account directory |
+| `--claude-config-dir <dir>` | Override Claude config/account directory; a global write goes to its file |
+| `--shared` | With `--global`, only the shared file (`get`, `set`, `unset`, `list`, shortcuts) |
 | `--json` | Machine-readable output |
 | `-h`, `--help` | Usage |
 

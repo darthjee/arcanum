@@ -89,7 +89,7 @@ export function configUsage(entries) {
     formatRows(Object.entries(SHORTCUT_HELP).map(([name, help]) => [name, help.summary])),
     '',
     'Options:',
-    formatRows(TARGETING_ROWS),
+    formatRows([SHARED_ROW, ...TARGETING_ROWS]),
     '',
     'Keys:',
     formatRows(entries.map((entry) => [entry.key, entry.description])),
@@ -101,10 +101,12 @@ export function configUsage(entries) {
 }
 
 const TIER_ROWS = [
-  ['--global', 'The global tier ($CLAUDE_CONFIG_DIR/arcanum-config.json)'],
+  ['--global', 'The global tier ($CLAUDE_CONFIG_DIR/arcanum-config.json, then ~/.arcanum/config.json)'],
   ['--repo', 'The repo tier (.claude/configuration/arcanum-repo-config.json)'],
   ['--local', 'The local tier (.claude/state/arcanum-config.json)']
 ];
+
+const SHARED_ROW = ['--shared', 'With --global, only the shared file (~/.arcanum/config.json)'];
 
 const WRITE_ROWS = [
   ['--force', 'Allow an unknown key, or a tier newer than this CLI'],
@@ -113,7 +115,7 @@ const WRITE_ROWS = [
 
 const TARGETING_ROWS = [
   ['--repo <path>', 'Target the repo at <path> (a path with a /, or . or ..)'],
-  ['--claude-config-dir <dir>', 'Target that Claude config dir (overrides CLAUDE_CONFIG_DIR)'],
+  ['--claude-config-dir <dir>', 'Target that Claude config dir; a global write goes to its file'],
   ['--json', 'Machine-readable output'],
   ['-h, --help', 'Show this help']
 ];
@@ -121,25 +123,32 @@ const TARGETING_ROWS = [
 /** Each `config` subcommand's synopsis, summary and own options. */
 export const SUBCOMMAND_HELP = {
   get: {
-    synopsis: 'get <key> [--global|--repo|--local] [--all-tiers]',
+    synopsis: 'get <key> [--global [--shared]|--repo|--local] [--all-tiers]',
     summary: 'Print a key\'s resolved value and its source tier',
     rows: [...TIER_ROWS.map(([flag, text]) => [flag, `Read only ${text.replace(/^The /, 'the ')}`]),
+      SHARED_ROW,
       ['--all-tiers', 'Show every tier\'s value, shadowed ones included']]
   },
   set: {
-    synopsis: 'set <key> <value> (--global|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]',
+    synopsis: 'set <key> <value> (--global [--shared]|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]',
     summary: 'Write a key to one tier',
-    rows: [...TIER_ROWS, ['--string', 'Store the value as a string, never as JSON'], ...WRITE_ROWS]
+    rows: [...TIER_ROWS, SHARED_ROW, ['--string', 'Store the value as a string, never as JSON'], ...WRITE_ROWS],
+    notes: [
+      'A --global write goes to the harness file when it defines the key, else to ~/.arcanum/config.json.'
+    ]
   },
   unset: {
-    synopsis: 'unset <key> (--global|--repo|--local) [--force] [--lock-timeout <seconds>]',
+    synopsis: 'unset <key> (--global [--shared]|--repo|--local) [--force] [--lock-timeout <seconds>]',
     summary: 'Remove a key from one tier',
-    rows: [...TIER_ROWS, ...WRITE_ROWS]
+    rows: [...TIER_ROWS, SHARED_ROW, ...WRITE_ROWS],
+    notes: [
+      'A --global unset removes the key from the global file that supplies it, one file per call.'
+    ]
   },
   list: {
-    synopsis: 'list [--global|--repo|--local]',
+    synopsis: 'list [--global [--shared]|--repo|--local]',
     summary: 'List every configured key, flattened',
-    rows: TIER_ROWS.map(([flag, text]) => [flag, `List only ${text.replace(/^The /, 'the ')}`])
+    rows: [...TIER_ROWS.map(([flag, text]) => [flag, `List only ${text.replace(/^The /, 'the ')}`]), SHARED_ROW]
   },
   info: {
     synopsis: 'info',
@@ -170,6 +179,7 @@ export const SUBCOMMAND_HELP = {
 const SINGLE_VALUE_ROWS = [
   ['--unset', 'Remove the key from the write tier'],
   ['--global|--repo|--local', 'Write to that tier instead of the default; on a read, read only that tier'],
+  SHARED_ROW,
   ['--all-tiers', 'On a read, show every tier\'s value, shadowed ones included'],
   ['--lock-timeout <seconds>', 'On a write, wait at most this long for the lock (default 10)']
 ];
@@ -193,6 +203,7 @@ export const SHORTCUT_HELP = {
     rows: [
       ['--all-tiers', 'listing only: one column per tier, with the resolved and shadowed values marked'],
       ['--global|--repo|--local', `set/unset: write to that tier instead of the ${AGENTS_EMAIL_TIER} one`],
+      SHARED_ROW,
       ['--lock-timeout <seconds>', 'set/unset/edit: wait at most this long for the lock (default 10)']
     ],
     notes: [

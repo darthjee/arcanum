@@ -58,8 +58,27 @@ describe('scripts/build.mjs', () => {
       expect(await migrationVersions(tmp, '1.0.0')).toEqual({
         repo: ['0.13.0'],
         local: ['0.13.0'],
-        global: ['0.15.0']
+        global: ['0.15.0'],
+        shared: []
       });
+    });
+
+    it('lists shared-origin entries apart from the global ones', async () => {
+      await writeMigrations('0.15.0', [{ applies_to: 'global', origin: 'shared' }]);
+      await writeMigrations('0.16.0', [{ applies_to: 'global', origin: 'harness' }]);
+
+      const versions = await migrationVersions(tmp, '1.0.0');
+
+      expect(versions.global).toEqual(['0.16.0']);
+      expect(versions.shared).toEqual(['0.15.0']);
+    });
+
+    it('throws on an invalid origin, or an origin on another scope', async () => {
+      await writeMigrations('0.13.0', [{ applies_to: 'global', origin: 'elsewhere' }]);
+      await expectAsync(migrationVersions(tmp, '1.0.0')).toBeRejectedWithError(/invalid origin/);
+
+      await writeMigrations('0.13.0', [{ applies_to: 'repo', origin: 'shared' }]);
+      await expectAsync(migrationVersions(tmp, '1.0.0')).toBeRejectedWithError(/invalid origin/);
     });
 
     it('skips next/ and non-semver directories', async () => {
@@ -69,7 +88,7 @@ describe('scripts/build.mjs', () => {
       await writeMigrations('0.14.0', [{ applies_to: 'repo' }]);
       await writeFile(path.join(tmp, '0.16.0'), 'a file, not a directory');
 
-      expect(await migrationVersions(tmp, '1.0.0')).toEqual({ repo: ['0.14.0'], local: [], global: [] });
+      expect(await migrationVersions(tmp, '1.0.0')).toEqual({ repo: ['0.14.0'], local: [], global: [], shared: [] });
     });
 
     it('skips version directories without a migrations.json', async () => {
@@ -141,7 +160,7 @@ describe('scripts/build.mjs', () => {
       const manifest = JSON.parse(await readFile(path.join(CLI_DIR, 'package.json'), 'utf8'));
       const versions = await migrationVersions(path.join(REPO_ROOT, 'arcanum', 'migrations', 'repos'), manifest.version);
 
-      expect(Object.keys(versions)).toEqual(['repo', 'local', 'global']);
+      expect(Object.keys(versions)).toEqual(['repo', 'local', 'global', 'shared']);
       expect(versions.repo).toContain('0.13.0');
       expect(versions.global).toContain('0.15.0');
     });

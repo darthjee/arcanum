@@ -64,7 +64,7 @@ describe('commands/config', () => {
 
   it('merges every subcommand\'s flags with the tier flags', () => {
     expect(Object.keys(options).sort()).toEqual(
-      ['all-tiers', 'force', 'global', 'local', 'lock-timeout', 'repo', 'string', 'unset']
+      ['all-tiers', 'force', 'global', 'local', 'lock-timeout', 'repo', 'shared', 'string', 'unset']
     );
     expect(SUBCOMMAND_OPTIONS.force.only).toEqual(['set', 'unset']);
     expect(SUBCOMMAND_OPTIONS['lock-timeout'].only).toEqual(['set', 'unset', 'setup']);

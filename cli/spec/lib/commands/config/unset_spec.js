@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import Lock from '../../../../../shared/lib/file/Lock.js';
-import { hasPath } from '../../../../lib/commands/config/unset.js';
+import { hasPath } from '../../../../lib/tierFiles.js';
 import { runCli } from '../../../support/cli.js';
 import { LOCAL_FILE, REPO_FILE, makeRepo, removeDir, tmpDir, writeTier } from '../../../support/fixtures.js';
 
@@ -27,7 +27,7 @@ describe('config unset', () => {
       localConfig: { git: { safe_branch: 'origin/dev', email: 'a@x' }, custom: { only: 1 } }
     });
     localFile = path.join(root, LOCAL_FILE);
-    env = { CLAUDE_CONFIG_DIR: account };
+    env = { CLAUDE_CONFIG_DIR: account, HOME: tmp };
     deps = { lock: new Lock({ sleepMs: 10 }), signals: { on: () => {}, off: () => {}, exit: () => {} } };
   });
 

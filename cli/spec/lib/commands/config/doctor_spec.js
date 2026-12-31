@@ -16,7 +16,7 @@ describe('config doctor', () => {
     account = path.join(tmp, 'account');
     await mkdir(account);
     root = await makeRepo(path.join(tmp, 'repo'), { repoConfig: { engine: { mode: 'native' } } });
-    env = { CLAUDE_CONFIG_DIR: account };
+    env = { CLAUDE_CONFIG_DIR: account, HOME: tmp };
   });
 
   afterEach(async () => {
@@ -109,7 +109,9 @@ describe('config doctor', () => {
     const result = await doctor('--json');
 
     expect(result.code).toBe(0);
-    expect(result.json().skipped.map((entry) => entry.tier)).toEqual(['local', 'global']);
+    expect(result.json().skipped.map((entry) => [entry.tier, entry.origin])).toEqual([
+      ['local', undefined], ['global', 'harness'], ['global', 'shared']
+    ]);
     expect(result.json().malformed).toEqual([]);
   });
 

@@ -23,17 +23,26 @@ This package is not the internal `core/bin/arcanum` dispatcher that Arcanum's sk
 | --- | --- | --- |
 | Local (gitignored) | `--local` | `<repo>/.claude/state/arcanum-config.json` |
 | Repo (committed) | `--repo` | `<repo>/.claude/configuration/arcanum-repo-config.json` |
-| Global (per account) | `--global` | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json` |
+| Global (per account) | `--global` | `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/arcanum-config.json` (the harness file), then `$HOME/.arcanum/config.json` (the shared file) |
 
 Reads resolve local → repo → global, like the skills do. Writes always name one tier.
+
+### The two global files
+
+The shared file, `~/.arcanum/config.json`, holds preferences common to every account and harness. The harness file still wins, key by key. Upgrade the CLI (`arcanum self-update`) to use it: an older one does not read it, and may report a shared value as unset.
+
+- A `--global` `set` writes the harness file when it already defines the key, otherwise the shared file. A `--global` `unset` removes the key from the file that supplies it, one file per call, and notes when the other file still defines it.
+- `--global --shared` narrows `set`, `unset`, `get`, `list` and the shortcuts to the shared file, for example to change a value the harness file shadows.
+- `--claude-config-dir <dir>` makes a global write go to that directory's file. `CLAUDE_CONFIG_DIR` only says where the harness file is.
+- Results name the file written or read. JSON adds `origin` (`harness` or `shared`), and human output labels the shared file `global (shared)` where it shows no path.
 
 ## Commands
 
 ```text
-arcanum config get <key> [--global|--repo|--local] [--all-tiers]
-arcanum config set <key> <value> (--global|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]
-arcanum config unset <key> (--global|--repo|--local) [--force] [--lock-timeout <seconds>]
-arcanum config list [--global|--repo|--local]
+arcanum config get <key> [--global [--shared]|--repo|--local] [--all-tiers]
+arcanum config set <key> <value> (--global [--shared]|--repo|--local) [--string] [--force] [--lock-timeout <seconds>]
+arcanum config unset <key> (--global [--shared]|--repo|--local) [--force] [--lock-timeout <seconds>]
+arcanum config list [--global [--shared]|--repo|--local]
 arcanum config info
 arcanum config doctor                      # report ignored, unknown and invalid values
 arcanum config setup [<section>...] [--lock-timeout <seconds>]   # interactive wizard
@@ -52,9 +61,10 @@ $ arcanum config get engine.mode --repo        # raw value only, for $(...)
 native
 
 $ arcanum config get engine.mode --all-tiers
-local    -        (unset)
-repo     native   <- resolved
-global   -        (unset)
+local             -        (unset)
+repo              native   <- resolved
+global            -        (unset)
+global (shared)   -        (unset)
 
 $ arcanum config get git.safe_branch           # unset: exit 1
 (unset; default: origin/main)
@@ -66,7 +76,7 @@ Each key resolves only from the tiers its registry entry allows (`git.safe_branc
 
 ```console
 $ arcanum config set next_step.auto.enhance-issue true --global
-set next_step.auto.enhance-issue = true   (global: /Users/x/.claude/arcanum-config.json, was: unset)
+set next_step.auto.enhance-issue = true   (global: /Users/x/.arcanum/config.json, was: unset)
 
 $ arcanum config set git.email 'me+{agent}@example.com' --local
 $ arcanum config set git.remove_coauthors '["bot@example.com"]' --repo
@@ -79,7 +89,7 @@ unset git.safe_branch   (local: .claude/state/arcanum-config.json, was: origin/d
 - `true`, `false`, numbers, `null`, arrays and objects are parsed as JSON; anything else is a string. `--string` always stores a string.
 - Values are checked against the key registry (type, enum, tier, read-only). Unknown keys are refused unless `--force` is passed. `--force` also allows writing to a tier whose version is newer than the CLI. It never bypasses anything else.
 - Writes take the same lock as the skills, and wait at most `--lock-timeout` seconds for it (default `10`, `0` tries once).
-- A repo must be arcanum-configured (run `/init-claude` in it) before the CLI writes to its repo or local tier. The CLI never creates a missing Claude config directory.
+- A repo must be arcanum-configured (run `/init-claude` in it) before the CLI writes to its repo or local tier. The CLI never creates a missing Claude config directory: a global write then goes to the shared file.
 - The CLI never overwrites a tier file it cannot parse.
 
 ### list
@@ -115,6 +125,7 @@ Account
   claude config dir  /Users/x/.claude-favini   (from: env CLAUDE_CONFIG_DIR)
   global config      /Users/x/.claude-favini/arcanum-config.json   [exists]
   global version     2.3.0   behind — 1 pending migration, run /arcanum-migrate
+  shared config      /Users/x/.arcanum/config.json   [missing]
 
 Repo
   root           /Users/x/projects/foo   (from: cwd)
@@ -252,7 +263,7 @@ Flags may appear before or after the subcommand.
 | `1` | Generic error, or `get` of an unset key. |
 | `2` | Usage error: unknown flag or command, bad arity, conflicting flags, bad `--repo` or `--claude-config-dir` path, or `config setup` without an interactive terminal. |
 | `3` | Validation error against the key registry: unknown key, type, enum, tier, read-only. |
-| `4` | Target unavailable: no repo, an unconfigured repo, or no usable Claude config dir; for `self-update`, a linked checkout or a copy other than the global install. |
+| `4` | Target unavailable: no repo, an unconfigured repo, a Claude config dir that is not a directory, or a shared-file write with `HOME` unset; for `self-update`, a linked checkout or a copy other than the global install. |
 | `5` | Version skew: a write to a tier newer than this CLI, without `--force`. |
 | `6` | The write lock was not acquired within `--lock-timeout`. |
 | `7` | Malformed tier file, or an I/O error. |
@@ -277,5 +288,4 @@ From the repository root, the Docker-based `make cli-install`, `make cli-lint`, 
 ## More
 
 - [User guide](https://github.com/darthjee/arcanum/blob/main/docs/guides/arcanum-cli.md)
-- [Architecture](https://github.com/darthjee/arcanum/blob/main/docs/agents/architecture/arcanum-cli.md) of the CLI's internals
 - [Arcanum CLI architecture](https://github.com/darthjee/arcanum/blob/main/docs/agents/architecture/arcanum-cli.md)

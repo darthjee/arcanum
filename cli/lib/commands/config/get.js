@@ -1,10 +1,10 @@
 import { EXIT_ERROR, EXIT_OK } from '../../exitCodes.js';
 import { formatValue } from '../../output.js';
-import { lookupTier } from '../../tierFiles.js';
+import { lookupTier, tierLabel } from '../../tierFiles.js';
 import { displayFile, readTiers, registryDefault } from './shared.js';
 
 /** `config get`'s own flags, beyond the global ones. */
-export const options = { 'all-tiers': { type: 'boolean' } };
+export const options = { 'all-tiers': { type: 'boolean' }, shared: { type: 'boolean' } };
 
 /** `config get`'s positionals, in order. */
 export const positionals = ['key'];
@@ -20,8 +20,9 @@ export const acceptsTier = true;
  * does not allow for the key are skipped when resolving, and marked
  * `ignored: tier not allowed` when shown. Reads take no lock. An
  * unset key exits `1`. The global tier's value is the effective one:
- * the harness file's, else the shared file's; a set value's JSON names
- * its `file` and, for the global tier, its `origin`.
+ * the harness file's, else the shared file's (with `--shared`, the shared
+ * file's only); a set value's JSON names its `file` and, for the global
+ * tier, its `origin`. `--all-tiers` shows one row per global file.
  * @param {object} context - the subcommand context.
  * @param {string[]} context.args - `[key]`.
  * @param {(string|undefined)} context.tier - the tier flag, if any.
@@ -50,7 +51,7 @@ export async function run(context) {
     output.result(winner ? formatValue(winner.value) : '', { key, ...resolved, ...allowedField(found[0]) });
 
     if (!output.json) {
-      warnExplicitTier(context, key, tier, winner, fallback);
+      warnExplicitTier(context, key, tierLabel(tier, values.shared ? 'shared' : undefined), winner, fallback);
     }
   } else {
     const human = winner
@@ -126,19 +127,42 @@ function warnExplicitTier(context, key, tier, winner, fallback) {
 }
 
 /**
- * @param {object} entry - a tier lookup.
- * @param {(object|undefined)} winner - the resolving tier, if any.
+ * @param {object} row - an `--all-tiers` row.
+ * @param {boolean} resolved - whether it resolves.
+ * @param {boolean} below - whether it comes after the resolving row.
  * @returns {string} the `--all-tiers` status column.
  */
-function statusText(entry, winner) {
-  if (!entry.set) {
-    return entry.file === null ? '(no target)' : '(unset)';
+function statusText(row, resolved, below) {
+  if (!row.set) {
+    return row.file === null ? '(no target)' : '(unset)';
   }
-  if (entry.allowed === false) {
+  if (row.allowed === false) {
     return '(ignored: tier not allowed)';
   }
 
-  return entry === winner ? '<- resolved' : '';
+  if (resolved) {
+    return '<- resolved';
+  }
+
+  return below ? '(shadowed)' : '';
+}
+
+/**
+ * @param {object} entry - a tier lookup.
+ * @returns {object[]} its `--all-tiers` rows: one, or one per global file.
+ */
+function tierRows(entry) {
+  if (!entry.sources) {
+    return [{ ...entry, label: entry.tier, resolves: true }];
+  }
+
+  return Object.entries(entry.sources).map(([origin, source]) => ({
+    ...source,
+    tier: entry.tier,
+    label: tierLabel(entry.tier, origin),
+    resolves: origin === entry.origin,
+    ...allowedField(entry)
+  }));
 }
 
 /**
@@ -155,10 +179,12 @@ function unsetText(fallback) {
  * @returns {string} the `--all-tiers` table.
  */
 function allTiersText(found, winner) {
-  const rows = found.map((entry) => [
-    entry.tier,
-    entry.set ? formatValue(entry.value) : '-',
-    statusText(entry, winner)
+  const all = found.flatMap(tierRows);
+  const resolving = winner ? all.findIndex((row) => row.tier === winner.tier && row.resolves) : -1;
+  const rows = all.map((row, index) => [
+    row.label,
+    row.set ? formatValue(row.value) : '-',
+    statusText(row, index === resolving, resolving !== -1 && index > resolving)
   ]);
   const widths = [0, 1].map((column) => Math.max(...rows.map((row) => row[column].length)));
 

@@ -39,6 +39,7 @@ The package is tested primarily in-process; the CLI wrapper is intentionally a t
 | `lib/exitCodes.js` | Exit constants and `CliError` classes |
 | `lib/output.js` | Human/JSON result writing, warnings, hints and debug stacks |
 | `lib/tierFiles.js` | Tier paths and nonthrowing parse/classification |
+| `lib/globalTarget.js` | The two global files on the write side: expected target, writer inputs and notes |
 | `lib/skew.js` | Semver comparison, version pointers and migration skew |
 | `lib/writeTier.js` | Target, registry, skew and lock orchestration |
 | `lib/commands/config.js` | Config namespace dispatch and shared checks |

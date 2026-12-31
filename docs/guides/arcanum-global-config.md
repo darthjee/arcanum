@@ -23,6 +23,33 @@ local-state file (`.claude/state/arcanum-config.json`), just living
 outside every repo instead of inside one. The lock file used during
 writes lives alongside it (`arcanum-config.json.lock`).
 
+## The shared file
+
+Next to the per-account file above (the **harness file**), arcanum reads a
+**shared file**:
+
+```text
+$HOME/.arcanum/config.json
+```
+
+It has the same shape, and holds preferences common to every account and
+harness. Its lock lives next to it (`config.json.lock`). It is only
+created by a write, and is unresolved when `HOME` is unset.
+
+- **Reading** is key by key: the harness file wins when it defines the key
+  (a non-`null` value), otherwise the shared file applies. Values are
+  never merged across the two.
+- **Writing** changes the harness file when it already defines the key,
+  and the shared file otherwise. Existing values are never moved, so an
+  existing setup keeps behaving the same.
+- **Overrides.** Keep a value in one account's file to override the shared
+  one there.
+
+Upgrade the CLI (`arcanum self-update`) before relying on the shared file:
+an older CLI does not read it, and may report a shared value as unset. An
+older arcanum install does not read it either: update and migrate each
+account (`/arcanum-update`, then `/arcanum-migrate`).
+
 ## Why it exists
 
 Without this layer, a setting you configure in one repo (e.g. your
@@ -37,7 +64,7 @@ setting.
 ## Resolution order
 
 ```text
-local repo state  ->  repo config  ->  global user config  ->  hardcoded default
+local repo state  ->  repo config  ->  harness global file  ->  shared global file  ->  hardcoded default
 ```
 
 This mirrors git's own `--local` > `--global` > `--system` precedence: a
@@ -124,12 +151,13 @@ writes this file for you, with validation and the same write lock the
 skills use, instead of hand-editing the JSON:
 
 ```bash
-arcanum config list --global
-arcanum config set <key> <value> --global
+arcanum config list --global                      # both global files
+arcanum config set <key> <value> --global         # the harness file if it defines the key, else the shared one
+arcanum config set <key> <value> --global --shared   # the shared file
 CLAUDE_CONFIG_DIR=~/.claude-work arcanum config list --global
 ```
 
-The last line targets another account's global file. Leave `~`
+The last line targets another account's harness file. Leave `~`
 unquoted so the shell expands it. See the
 [CLI user guide](arcanum-cli.md) for every command and shortcut.
 

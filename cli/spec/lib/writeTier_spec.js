@@ -19,7 +19,6 @@ describe('writeTier', () => {
 
     [
       ['global', { account: { dir: null, state: 'unresolved' }, repo }, /no claude config dir resolved/],
-      ['global', { account: { dir: '/a', state: 'missing' }, repo }, /does not exist/],
       ['global', { account: { dir: '/a', state: 'not_directory' }, repo }, /is not a directory/],
       ['repo', { account, repo: { root: null, path: '/x' } }, /no repo at \/x/],
       ['local', { account, repo: { root: '/r', configured: false } }, /is not arcanum-configured/]

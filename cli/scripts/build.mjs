@@ -31,6 +31,9 @@ export const ALLOWED_INPUT_DIRS = ['cli/lib/', 'shared/lib/'];
 /** The migration scopes an entry's `applies_to` may name. */
 export const SCOPES = ['repo', 'local', 'global'];
 
+/** The values a `global` entry's optional `origin` may take. */
+export const ORIGINS = ['harness', 'shared'];
+
 const SEMVER_DIR = /^\d+\.\d+\.\d+$/;
 // esbuild lists an object/array `define` value as a virtual input.
 const DEFINE_INPUT = /^<define:[A-Za-z0-9_$.]+>$/;
@@ -122,13 +125,15 @@ export function checkInputs(metafile, {
  * `migrations.json` are skipped; versions above `cliVersion` are dropped.
  * @param {string} reposDir - e.g. `arcanum/migrations/repos`.
  * @param {string} cliVersion - the CLI's own version.
- * @returns {Promise<{repo: string[], local: string[], global: string[]}>}
- *   each scope's versions, sorted by semver.
+ * @returns {Promise<{repo: string[], local: string[], global: string[], shared: string[]}>}
+ *   each scope's versions, sorted by semver; `global` entries with
+ *   `origin: "shared"` are listed under `shared` instead.
  * @throws {Error} on a file that is not a JSON array, or an entry whose
- *   `applies_to` is missing or not `repo`, `local` or `global`.
+ *   `applies_to` is missing or not `repo`, `local` or `global`, or whose
+ *   `origin` is invalid.
  */
 export async function migrationVersions(reposDir, cliVersion) {
-  const scopes = { repo: new Set(), local: new Set(), global: new Set() };
+  const scopes = { repo: new Set(), local: new Set(), global: new Set(), shared: new Set() };
   const dirents = await readdir(reposDir, { withFileTypes: true });
   const versions = dirents
     .filter((dirent) => dirent.isDirectory() && SEMVER_DIR.test(dirent.name))
@@ -143,18 +148,18 @@ export async function migrationVersions(reposDir, cliVersion) {
     }
 
     for (const entry of entries) {
-      scopes[entry.applies_to].add(version);
+      scopes[entry.origin === 'shared' ? 'shared' : entry.applies_to].add(version);
     }
   }
 
-  return Object.fromEntries(SCOPES.map((scope) => [scope, [...scopes[scope]].sort(compareSemver)]));
+  return Object.fromEntries(Object.entries(scopes).map(([scope, found]) => [scope, [...found].sort(compareSemver)]));
 }
 
 /**
  * @param {string} file - a `migrations.json` path.
  * @returns {Promise<object[]|undefined>} its validated entries, or
  *   `undefined` when the file does not exist.
- * @throws {Error} on invalid JSON, a non-array, or a bad `applies_to`.
+ * @throws {Error} on invalid JSON, a non-array, or a bad `applies_to` or `origin`.
  */
 async function readMigrations(file) {
   let text;
@@ -188,6 +193,13 @@ async function readMigrations(file) {
       throw new Error(
         `${file}: entry ${index} has a missing or invalid applies_to ${JSON.stringify(appliesTo)} ` +
         `(expected one of ${SCOPES.join(', ')})`
+      );
+    }
+
+    if (entry.origin !== undefined && (appliesTo !== 'global' || !ORIGINS.includes(entry.origin))) {
+      throw new Error(
+        `${file}: entry ${index} has an invalid origin ${JSON.stringify(entry.origin)} ` +
+        `(expected one of ${ORIGINS.join(', ')}, with applies_to global)`
       );
     }
   });
