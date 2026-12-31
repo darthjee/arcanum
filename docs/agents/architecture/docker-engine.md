@@ -196,7 +196,7 @@ Which env vars reach the container, how credentials get there, and how a call ma
 
 ### Allowlist mapping
 
-Natively, `_engine_dispatch_run_native` runs `core/bin/arcanum` under `env -i`, with `PATH`, `ARCANUM_REPO_PATH` and the command's own allowlist of env var **names**, each forwarded only when set. Under docker the same allowlist becomes `docker run` flags:
+Natively, `_engine_dispatch_run_native` runs `core/bin/arcanum` under `env -i`, with `PATH`, `ARCANUM_REPO_PATH` and the command's own allowlist of env var **names**, each forwarded only when set. On the host it also always forwards `HOME` and `CLAUDE_CONFIG_DIR`, each only when set and non-empty, so both global config tiers resolve without any command naming them. Under docker the command's allowlist becomes `docker run` flags:
 
 - Each allowlisted name that is set becomes `-e NAME`, with no `=value`. Docker reads the value from the dispatching process's env, so it never appears in argv or `ps`.
 - `PATH` is **not** forwarded. The image has its own `PATH`.
@@ -442,7 +442,7 @@ This works because the native CLI never exits `125`–`127` itself: `core/bin/ar
 - **Where:** the very first thing in `engine_dispatch`, after parsing its own flags and before `config_chain_read`. If `ARCANUM_IN_DOCKER=1`, it runs the native implementation and returns. It never reads `engine.mode`, never runs the availability check, never starts a container.
 - **Status inside the container:** every command whose status is not `shell` runs native there, including `native`, native-only and `host-only` commands (against the image's copy). No native command calls a `host-only` shim; one that ever does must be `host-only` itself.
 - **No native implementation:** a nested `shell` command runs its shell script inside the container, which has `bash`, `jq`, `git` and `gh`.
-- **Env:** inside the container, `_engine_dispatch_run_native` forwards the [container infrastructure env](#container-infrastructure-env) on top of the command's own allowlist. On the host it forwards nothing extra.
+- **Env:** inside the container, `_engine_dispatch_run_native` forwards the [container infrastructure env](#container-infrastructure-env) on top of the command's own allowlist. On the host the only extras are `HOME` and `CLAUDE_CONFIG_DIR` (see [Allowlist mapping](#allowlist-mapping)).
 
 ### TTY
 
