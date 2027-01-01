@@ -20,3 +20,13 @@ skill-name/
 - More complex skills split the flow across multiple markdown files (e.g. one per scenario or per step), referenced via relative links from `SKILL.md`.
 
 All logic shared between skills lives in `arcanum/_lib/` (formerly `_lib/` at the root — moved inside `arcanum/` so the release zip, described below, is self-contained). Skill scripts reference this folder as `../../arcanum/_lib/...`, relative to the skill's own `<skill>/scripts/` folder.
+
+## Harness Adapter Manifests
+
+Each harness has a checked-in manifest at `adapters/<harness>/adapter.json` (`claude-code` and `pi` today), owned by the `harness` specialist. It is source data, not install state, and skills are not yet moved or changed by it.
+
+The version-1 schema, the capability vocabulary and the validator live in `core/lib/utils/adapter/`, as code with no runtime dependency. One schema serves every harness.
+
+- **Top-level fields (all required):** `schemaVersion` (`1`), `harness` (equal to the folder name, matching `^[a-z0-9]+(-[a-z0-9]+)*$`), `adapterVersion`, `harnessVersion` (`min`, `exactForConformance`; all three versions are `X.Y.Z`), `discovery` (`skillRoot`, `canonicalSource`; relative paths, not checked for existence) and `capabilities`.
+- **Capabilities:** all 18 identifiers of the vocabulary, each with a `status` (`native`: the host provides it; `emulated`: an adapter or script preserves it; `unsupported`: unavailable), a non-empty `mechanism` (for `unsupported`, the reason and remediation) and a non-empty `proof`.
+- **Failures:** a missing or unreadable file, invalid JSON, an unknown `schemaVersion`, a schema violation, an unknown capability identifier or an unknown field fails with a diagnostic naming the manifest path and the offending field, before skill discovery. Nothing calls the validator yet.

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "harness": "claude-code",
+  "adapterVersion": "0.1.0",
+  "harnessVersion": {
+    "min": "2.1.302",
+    "exactForConformance": "2.1.302"
+  },
+  "discovery": {
+    "skillRoot": "../..",
+    "canonicalSource": "../.."
+  },
+  "capabilities": {
+    "skill.discovery": {
+      "status": "native",
+      "mechanism": "Claude Code discovers the skill folders installed under its skills directory",
+      "proof": "claude-code.skill.discovery"
+    },
+    "skill.invocation": {
+      "status": "native",
+      "mechanism": "Claude Code invokes a skill as /name with its arguments, and chains skills through the Skill tool",
+      "proof": "claude-code.skill.invocation"
+    },
+    "skill.metadata": {
+      "status": "native",
+      "mechanism": "Claude Code reads name and description from the SKILL.md frontmatter",
+      "proof": "claude-code.skill.metadata"
+    },
+    "subagent.dispatch": {
+      "status": "native",
+      "mechanism": "Claude Code dispatches the specialist agents defined in .claude/agents/",
+      "proof": "claude-code.subagent.dispatch"
+    },
+    "subagent.parallel": {
+      "status": "native",
+      "mechanism": "Claude Code runs independent agent dispatches concurrently",
+      "proof": "claude-code.subagent.parallel"
+    },
+    "context.handoff": {
+      "status": "emulated",
+      "mechanism": "The arcanum-next-step mod handoff tool runs the next Arcanum command after the turn ends; without it (including headless runs) the skill falls back to ScheduleWakeup and a manual /clear",
+      "proof": "claude-code.context.handoff"
+    },
+    "context.clear": {
+      "status": "emulated",
+      "mechanism": "The arcanum-next-step mod runs /clear before the handed-off command; without it the person types /clear",
+      "proof": "claude-code.context.clear"
+    },
+    "user.structured_choice": {
+      "status": "native",
+      "mechanism": "Claude Code offers constrained choices through AskUserQuestion",
+      "proof": "claude-code.user.structured_choice"
+    },
+    "tty.prompt": {
+      "status": "emulated",
+      "mechanism": "Arcanum scripts prompt on /dev/tty and exit 4 to fall back to chat",
+      "proof": "claude-code.tty.prompt"
+    },
+    "permission.prompt": {
+      "status": "native",
+      "mechanism": "Claude Code asks for host approval before a gated tool call",
+      "proof": "claude-code.permission.prompt"
+    },
+    "permission.allowlist": {
+      "status": "native",
+      "mechanism": "Claude Code applies permission allow rules and the allowed-tools frontmatter",
+      "proof": "claude-code.permission.allowlist"
+    },
+    "unattended.loop": {
+      "status": "native",
+      "mechanism": "Claude Code repeats a skill through /loop",
+      "proof": "claude-code.unattended.loop"
+    },
+    "unattended.reentry": {
+      "status": "emulated",
+      "mechanism": "Arcanum scripts persist pipeline state, and the skill resumes from it after ScheduleWakeup, a cleared context or an interruption",
+      "proof": "claude-code.unattended.reentry"
+    },
+    "config.resolve": {
+      "status": "native",
+      "mechanism": "Arcanum scripts read the configuration tiers and .claude/configuration/*.json through the shell tool",
+      "proof": "claude-code.config.resolve"
+    },
+    "shell.execute": {
+      "status": "native",
+      "mechanism": "Claude Code runs scripts through the Bash tool",
+      "proof": "claude-code.shell.execute"
+    },
+    "file.read_write": {
+      "status": "native",
+      "mechanism": "Claude Code reads and changes repository files through Read, Edit and Write",
+      "proof": "claude-code.file.read_write"
+    },
+    "git.operations": {
+      "status": "native",
+      "mechanism": "Arcanum scripts run scoped git operations through the Bash tool",
+      "proof": "claude-code.git.operations"
+    },
+    "github.operations": {
+      "status": "native",
+      "mechanism": "Arcanum scripts run issue and pull request operations with gh through the Bash tool",
+      "proof": "claude-code.github.operations"
+    }
+  }
+}
