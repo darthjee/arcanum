@@ -1,0 +1,6 @@
+[
+  "claude-code.context.handoff",
+  "claude-code.context.clear",
+  "claude-code.tty.prompt",
+  "claude-code.unattended.reentry"
+]
