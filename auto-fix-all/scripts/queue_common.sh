@@ -44,7 +44,7 @@ _read_queue() {
 
 # _mark_enqueued <repo_path> <id...>
 #   Best-effort: adds the 'enqueued' tag and removes the 'ready_for_work'/
-#   'needs_input' tags (Ready for Work / Needs Input) from each given issue id.
+#   'question' tags (Ready for Work / Question) from each given issue id.
 #   The stage label ('created') is left untouched.
 #   A failed mutation warns to stderr and does not block the caller — the
 #   queue write itself has already happened by the time this runs.
@@ -60,8 +60,8 @@ _mark_enqueued() {
       || echo "Warning: could not add 'enqueued' tag to issue #$id on $repo_ref" >&2
     tag_mutate_remove_label "$id" "$repo_ref" ready_for_work \
       || echo "Warning: could not remove 'ready_for_work' tag from issue #$id on $repo_ref" >&2
-    tag_mutate_remove_label "$id" "$repo_ref" needs_input \
-      || echo "Warning: could not remove 'needs_input' tag from issue #$id on $repo_ref" >&2
+    tag_mutate_remove_label "$id" "$repo_ref" question \
+      || echo "Warning: could not remove 'question' tag from issue #$id on $repo_ref" >&2
   done
 }
 

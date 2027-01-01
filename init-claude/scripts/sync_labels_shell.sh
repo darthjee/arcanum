@@ -18,6 +18,8 @@
 # If the file is missing, empty, or its "labels" array is missing/empty,
 # it is first initialized with the standard default labels (see
 # lib/label_config.sh) before anything is printed or synced.
+# An entry named `needs input` (case-insensitive) is silently ignored; the
+# config file is not rewritten for it.
 #
 # Prints the table as markdown, then prompts on stdout:
 #   Sync these labels to GitHub? [y/n]:
@@ -53,6 +55,12 @@ NAMES=()
 COLORS=()
 
 while IFS= read -r pair; do
+  # A leftover `Needs Input` entry (replaced by `Question`) is ignored, so a
+  # checkout that has not migrated yet cannot recreate the label.
+  if [[ "$(printf '%s' "${pair%%:*}" | tr '[:upper:]' '[:lower:]')" == "needs input" ]]; then
+    continue
+  fi
+
   label_config_validate_pair "$pair" || usage
 
   NAMES+=("${pair%%:*}")
