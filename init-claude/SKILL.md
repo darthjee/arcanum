@@ -1,6 +1,16 @@
 ---
 name: init-claude
 description: Configures CLAUDE.md and .github/copilot-instructions.md for a project, creating or updating them to point to a shared AGENTS.md file. Handles multiple scenarios depending on which files already exist. Usage: /init-claude
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - git.operations
+  - github.operations
+  - config.resolve
+  - permission.allowlist
 ---
 
 You are helping the user initialize or update the Claude and Copilot configuration files for the current project.

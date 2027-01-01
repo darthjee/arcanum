@@ -25,6 +25,14 @@ Branch on `MODE=`:
 - **`spec_driven`:** print the mode notice `spec-driven mode: source of truth is <HUB>`, then follow [spec_driven.md](spec_driven.md) **instead of** the rest of this file. Do not run steps 2 to 4 below.
 - **`anomaly`:** the issue carries the implementation-split label but no spec pointer. Never fall back silently: run the shared dialogue with the split context.
 
+  First run (resolve the path relative to this file's directory):
+
+  ```bash
+  ../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-split-issue user.choice
+  ```
+
+  On a non-zero exit, do not run the dialogue: relay the `DIAGNOSTIC=` lines (or the error) and handle it as **Exit 1** below.
+
   ```bash
   ../../arcanum/_lib/spec_dialogue.sh "$REPO_PATH" <id> --context split --implementation-split
   ```
@@ -81,6 +89,14 @@ If `FLOW=` is non-empty, a flow was already recorded by an earlier run: use it (
 Show in chat any flow guidance from `docs/agents/arcanum-split-issue.md` (read in step 1) **before** the prompt.
 
 ### 2.3 Ask the flow question
+
+First run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-split-issue user.choice
+```
+
+On a non-zero exit, do not ask the flow question: relay the `DIAGNOSTIC=` lines (or the error) and handle it as **Exit 1** below.
 
 ```bash
 ../scripts/spec_flow_prompt.sh "$REPO_PATH" --issue <id>

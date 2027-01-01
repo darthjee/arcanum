@@ -89,6 +89,7 @@
   "auto-plan-issue-auto-next": "host-only",
   "spec-resolve": "native",
   "spec-drift": "native",
+  "capability-check": "native",
   "spec-preflight": "native",
   "issue-blockers": "native",
   "spec-fold-check": "native",

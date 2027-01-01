@@ -136,6 +136,14 @@ In a spec-driven split, end the summary with a reminder, in the same single line
 
 Offer the next pipeline step once, through the shared `/dev/tty` prompt, falling back to a structured `AskUserQuestion` when no TTY is available (TTY-first with `AskUserQuestion` fallback) — never a free-text chat yes/no — listing every sub-issue created in this run, in creation order, in a single prompt:
 
+Before the offer, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-split-issue user.choice
+```
+
+On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `<cmd>` (run it manually)" for each command and end.
+
 ```bash
 ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" \
   --command "/enhance-issue <sub-id 1>" --command "/enhance-issue <sub-id 2>" ...

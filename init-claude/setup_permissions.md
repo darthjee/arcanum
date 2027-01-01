@@ -20,7 +20,15 @@ If the user has not already seen the rationale (e.g. via the `arcanum/migrations
 
 ## Step 3 — Write the exemption
 
-On yes, run:
+On yes, first run (resolve the path relative to the `init-claude` skill folder):
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" init-claude permission.allowlist
+```
+
+On a non-zero exit, write nothing: relay the `DIAGNOSTIC=` lines (or the error) and skip the rest of this step.
+
+Then run:
 
 ```bash
 ../arcanum/_lib/permission_grant.sh "$REPO_PATH" add .claude/settings.json "Bash(auto-fix-all/scripts/wait_ci_and_merge.sh *)"

@@ -220,6 +220,14 @@ CI is not decided yet. Run step 2 above (`wait_ci.sh`) again immediately, with t
 
 #### If CI `passed`
 
+Before merging, run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue permission.prompt
+```
+
+On a non-zero exit, do not merge: relay the `DIAGNOSTIC=` lines (or the error) and stop, reporting `OUTCOME=blocked AGENT=architect ACTION="<diagnostic>"`.
+
 ```bash
 scripts/github.sh pr-merge "$REPO_PATH" "<your AI model noreply email>"
 ```
@@ -275,6 +283,14 @@ Reached only from "Check for pre-approval" above, when `has-shipit-label` exits 
    > Resolve `scripts/cleanup_artifacts.sh` relative to the `auto-fix-all` skill folder.
 
    `<issue_file>` and `<plan_dir>` are the same paths resolved by `../auto-plan-issue/scripts/resolve_plan_paths.sh "$REPO_PATH" docs/agents/issues docs/agents/plans <id>` (re-run it here, resolved relative to the `auto-plan-issue` skill folder, if you no longer have them at hand).
+   Before step 2, run (resolve the path relative to this file's directory):
+
+   ```bash
+   ../../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue permission.allowlist
+   ```
+
+   On a non-zero exit, do not run step 2: relay the `DIAGNOSTIC=` lines (or the error) and stop, reporting `OUTCOME=blocked AGENT=architect ACTION="<diagnostic>"`.
+
 2. Wait for CI, then merge if it passes — one combined call:
 
    ```bash

@@ -165,6 +165,14 @@ When the user asks you to look at the code (e.g., "check the code", "look at the
    - Run `../scripts/list_agents.sh "$REPO_PATH"` (resolved relative to this file's directory) to list the repo's configured agents; the script takes `repo_path` explicitly as its first argument and resolves `.claude/agents` relative to it. Each line has the form `<name>|<description>`.
    - **No output** — the repo has no `.claude/agents/` set up. Skip to step 2 below and explore inline yourself.
    - **One or more lines** — detect a coordinator agent by description, reusing [`auto-plan-issue/steps/determine_agents.md`](../../auto-plan-issue/steps/determine_agents.md)'s "Exclude the coordinator" heuristic (description mentions things like "coordinator", "coordinates other agents", "spans more than one agent's scope").
+     Before either delegation below, run (resolve the path relative to this file's directory):
+
+     ```bash
+     ../../arcanum/_lib/capability_check.sh "$REPO_PATH" plan-issue subagent.dispatch
+     ```
+
+     On a non-zero exit, do not delegate: relay the `DIAGNOSTIC=` lines (or the error) and skip to step 2 below and explore inline yourself.
+
      - **Coordinator found** — delegate through it: `Agent(<coordinator-name>, ...)` with the research question; the coordinator decides whether to explore directly or fan out to its own specialists.
      - **No coordinator, but specialist agents exist** — match the issue's topic/paths against each specialist's documented `description` and spawn the matching specialist directly.
      - **No coordinator and no specialist agents remain** — skip to step 2 below and explore inline yourself.
@@ -229,11 +237,35 @@ Pass `--label-change refined:ready` only if `mark-ready` succeeded.
 
 Offer implementation through the shared `/dev/tty` prompt, falling back to a structured `AskUserQuestion` when no TTY is available (TTY-first with `AskUserQuestion` fallback) — never a free-text chat yes/no:
 
+Before the offer, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" plan-issue user.choice
+```
+
+On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `/loop /auto-resolve-issue <id>` (run it manually)" and end.
+
 ```bash
 ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" --command "/loop /auto-resolve-issue <id>" --auto-key auto-plan-issue
 ```
 
 > Resolve `../../arcanum/_lib/next_step_prompt.sh` relative to this file's directory. It prints `CHOICE=yes` / `CHOICE=no` (exit 0) — with `--auto-key` and `next_step.auto.<skill>` set to `true`, `CHOICE=yes` followed by `AUTO=true` (followed by `CLEAR=true` when `next_step.clear.<skill>` is also `true`) (exit 0, no prompt, an `auto-continuing: ...` notice on stderr) — `CHOICE=chat` + `CHAT_CONTEXT=next_step` (exit 3), `FALLBACK=chat` + one `COMMAND=<cmd>` line per `--command`, in order (exit 4, no TTY available), or nothing with an error on stderr (exit 1, prompt failed). The full contract lives in [Next-step offer](../../docs/agents/architecture/skill-finish.md#next-step-offer-interactive-skills).
+
+Before invoking `/loop` on any branch below, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" plan-issue unattended.loop
+```
+
+On a non-zero exit, do not invoke it: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `/loop /auto-resolve-issue <id>` (run it manually)" and end.
+
+Before a `CLEAR=true` hand-off below, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" plan-issue context.restart context.reset
+```
+
+On a non-zero exit, do not hand off: relay the `DIAGNOSTIC=` lines (or the error) and go to level 3 (in place).
 
 - **`CHOICE=yes`**: invoke `/loop /auto-resolve-issue <id>` inline, in the same session, through the `loop` skill (`Skill(loop, "/auto-resolve-issue <id>")`), as a **chained** top-level run — no `NESTED=true`. It prints its own report and next step.
 - **`CHOICE=yes` with `AUTO=true`** (`next_step.auto.auto-plan-issue` is `true`): relay the `auto-continuing: ...` stderr notice line to the user, then proceed exactly as on `CHOICE=yes` (a chained top-level run, never `NESTED=true`).

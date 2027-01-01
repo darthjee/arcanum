@@ -17,7 +17,7 @@ Existing entrypoints stay dual (shell + native). **New skills are native-only**:
 ## Conventions
 
 - Each skill is a folder at the project root containing a `SKILL.md` as entrypoint (loaded when `/skill-name` is invoked) and optional auxiliary markdown files, referenced from `SKILL.md`.
-- `SKILL.md` requires frontmatter with `name` and `description`.
+- `SKILL.md` requires frontmatter with `name`, `description` and `requires` (see [Capability Check](docs/agents/architecture/overview-and-layout.md#capability-check)).
 - Paths referenced in instructions (e.g. "look for file X") must be relative, never absolute. The one exception is a resolved value like `REPO_PATH`, substituted as literal text into a spawned agent's prose instructions. That agent has no shell variable of its own to resolve it (see [Repo Path Threading](docs/agents/architecture/repo-path-threading.md)).
 - When an absolute path is required (e.g. inside a script), extract it into a variable instead of repeating it inline. An inlined absolute path breaks silently once a script or its caller moves, with nothing to catch it. If a variable isn't possible, escalate to the `architect` agent.
 - Extract any skill logic beyond the inline threshold in [Script Preference](docs/agents/architecture/script-preference.md#allowed-inline-vs-must-extract) into scripts (instead of natural-language instructions), to make behavior deterministic and reduce token consumption. For a new skill, that logic lives in a native `core/lib` command behind a `--native-only` shim, not in a bash script.

@@ -92,11 +92,27 @@ First, check whether the issue is an `Epic`, since an `Epic` never auto-chains:
 
 Then run the offer. Add `--auto-key enhance-issue` **only** if `has-label` exited `1`. On exit `0` (an `Epic`) or `2` (unknown), omit it, so the normal offer is kept:
 
+Before the offer, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" enhance-issue user.choice
+```
+
+On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `/discuss-issue <id>` (run it manually)" and end.
+
 ```bash
 ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" --command "/discuss-issue <id>" [--auto-key enhance-issue]
 ```
 
 > Resolve `../../arcanum/_lib/next_step_prompt.sh` relative to this file's directory. It prints `CHOICE=yes` / `CHOICE=no` (exit 0) — with `--auto-key` and `next_step.auto.<skill>` set to `true`, `CHOICE=yes` followed by `AUTO=true` (followed by `CLEAR=true` when `next_step.clear.<skill>` is also `true`) (exit 0, no prompt, an `auto-continuing: ...` notice on stderr) — `CHOICE=chat` + `CHAT_CONTEXT=next_step` (exit 3), `FALLBACK=chat` + one `COMMAND=<cmd>` line per `--command`, in order (exit 4, no TTY available), or nothing with an error on stderr (exit 1, prompt failed). The full contract lives in [Next-step offer](../../docs/agents/architecture/skill-finish.md#next-step-offer-interactive-skills).
+
+Before a `CLEAR=true` hand-off below, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" enhance-issue context.restart context.reset
+```
+
+On a non-zero exit, do not hand off: relay the `DIAGNOSTIC=` lines (or the error) and go to level 3 (in place).
 
 - **`CHOICE=yes`**: invoke `/discuss-issue <id>` inline, in the same session, as a **chained** top-level run — no `NESTED=true`. It prints its own report and next step.
 - **`CHOICE=yes` with `AUTO=true`**: relay the `auto-continuing: ...` stderr notice line to the user, then proceed exactly as on `CHOICE=yes` (a chained top-level run, never `NESTED=true`).

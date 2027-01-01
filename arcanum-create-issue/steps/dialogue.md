@@ -41,6 +41,14 @@ The draft's first level-1 heading (`# <Title>`) is the issue title. Whenever the
 
 Picking either fixed item (or reaching the finish in step 5 with either still unanswered) asks **prompt 4**: one `AskUserQuestion` call with three questions. `AskUserQuestion` takes at most four options per question, so the labels are spread over two multi-select questions:
 
+Before asking, run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-create-issue user.structured_choice
+```
+
+On a non-zero exit, do not ask: relay the `DIAGNOSTIC=` lines (or the error) and print the `failed` report (`../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill arcanum-create-issue --status failed --summary "<diagnostic>"`), keep the draft, relay it verbatim and end.
+
 1. **Epic?** — header `Epic`, single choice:
    - `Yes, it is an Epic` — description `The issue is meant to be split with /arcanum-split-issue, not implemented directly.`
    - `No, a single issue` — description `The issue is meant to be implemented as one piece of work.`

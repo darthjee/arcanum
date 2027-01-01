@@ -38,6 +38,14 @@ For each comment (or failed check-run name):
 4. If **no** agent seems responsible, treat the comment/failure yourself as architect.
 5. If **one or more** agents are responsible, proceed to dispatch.
 
+Before dispatching any agent chosen here, run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue subagent.dispatch subagent.parallel
+```
+
+On a non-zero exit, dispatch nothing and do none of that agent's work yourself: relay the `DIAGNOSTIC=` lines (or the error). In the comment and CI-failure branches, report `OUTCOME=blocked AGENT=architect ACTION="<diagnostic>"`. For a merge conflict, treat the conflict as unresolved and take the calling step's failure path.
+
 ## Spec preflight and context
 
 This section applies to every dispatch in this file, and to the CI-failure branches of [process_one_issue.md](process_one_issue.md), which link here.

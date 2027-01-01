@@ -22,6 +22,14 @@ Before reading any code yourself, check whether the target repo has its own agen
 1. Run `scripts/list_agents.sh "$REPO_PATH"` (resolved relative to the `auto-plan-issue` skill folder) to list the repo's configured agents; the script takes `repo_path` explicitly as its first argument and resolves `.claude/agents` relative to it. Each line has the form `<name>|<description>`.
 2. **No output** — the repo has no `.claude/agents/` set up. Skip to "Explore freely" below.
 3. **One or more lines** — detect a coordinator agent by description, reusing [determine_agents.md](determine_agents.md)'s "Exclude the coordinator" heuristic (description mentions things like "coordinator", "coordinates other agents", "spans more than one agent's scope").
+   Before either delegation below, run (resolve the path relative to the `auto-plan-issue` skill folder):
+
+   ```bash
+   ../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-plan-issue subagent.dispatch
+   ```
+
+   On a non-zero exit, do not delegate: relay the `DIAGNOSTIC=` lines (or the error) and continue with "Explore freely" below.
+
    - **Coordinator found** — delegate through it: `Agent(<coordinator-name>, ...)` with the exploration question; the coordinator decides whether to explore directly or fan out to its own specialists.
    - **No coordinator, but specialist agents exist** — match the issue's topic/paths against each specialist's documented `description` and spawn the matching specialist directly.
    - **No coordinator and no specialist agents remain** — skip to "Explore freely" below.

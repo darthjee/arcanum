@@ -10,6 +10,14 @@ Launch one Agent per plan file found in Step 3 of `SKILL.md`, all at the same ti
 
 When that happens (handled directly in Step 3 of `SKILL.md` instead of this step), follow the same development cycle yourself, scoped to the whole `PLAN_FILE`, using your own agent name (`architect`) when calling `scripts/commit_change.sh`, and `"$REPO_PATH"` since you already have it as a real shell variable. Your own `scripts/commit_change.sh` calls push too: it always pushes the current branch after committing. When `HUB` is non-empty, the [Spec context](#spec-context) and its precedence rule apply to your own work too: read the hub and parts as it describes, note each `Spec over plan:` difference in your commit bodies, and on a scope divergence stop without committing the divergent work and fail as in Step 4 of `run.md`.
 
+Before launching any agent, run (resolve the path relative to the `auto-fix-issue` skill folder):
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-fix-issue subagent.dispatch subagent.parallel
+```
+
+On a non-zero exit, launch no agent: relay the `DIAGNOSTIC=` lines (or the error) and **fail with** `dispatch agents` as in [run.md](run.md#failed-exits).
+
 ## Instruction to each specialist agent
 
 Never add instructions that ask a specialist for behaviour a pipeline script does not support, e.g. "do not push" or "commit without pushing": `scripts/commit_change.sh` always commits and pushes. To look at changes before going further, use the Step 5 review in `run.md`, which runs over the already-pushed commits; any fix goes out as a new commit, and pushed history is never amended or force-pushed.

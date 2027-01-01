@@ -23,6 +23,14 @@ Every exit of this skill — success here, the declined exits in [start.md](star
 
 Use `<title>` (the draft's `# <Title>` heading) and `<labels...>` (the draft choices from [dialogue.md](dialogue.md#epic-and-labels)). Pass no labels at all if the user removed every label. The first call never passes a confirmation flag:
 
+Before the first `publish.sh` call, run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-create-issue user.choice
+```
+
+On a non-zero exit, do not create the issue: relay the `DIAGNOSTIC=` lines (or the error) and print the `failed` report (see [Closing report](#closing-report)), keep the draft, relay it verbatim and end.
+
 ```bash
 ../scripts/publish.sh "$REPO_PATH" <FILE> "<title>" <label>...
 ```
@@ -129,6 +137,14 @@ Print the `success` report and relay it verbatim (see [Closing report](#closing-
 The next command depends on `EPIC`: `<cmd>` is `/arcanum-split-issue <ID>` when `EPIC=true`, otherwise `/discuss-issue <ID>`.
 
 Offer it through the shared `/dev/tty` prompt, falling back to a structured `AskUserQuestion` when no TTY is available (TTY-first with `AskUserQuestion` fallback) — never a free-text chat yes/no:
+
+Before the offer, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-create-issue user.choice
+```
+
+On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `<cmd>` (run it manually)" and end.
 
 ```bash
 ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" --command "<cmd>"

@@ -56,6 +56,9 @@ const RUNTIME_FILES = [
   'core/bin/arcanum',
   'shared/package.json',
   'shared/lib/config/keys.json',
+  'adapters/claude-code/adapter.json',
+  'adapters/claude-code/proofs.json',
+  'arcanum/_lib/capability_check.sh',
   'README.md'
 ];
 

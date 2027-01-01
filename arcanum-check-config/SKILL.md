@@ -1,6 +1,12 @@
 ---
 name: arcanum-check-config
 description: Shows what each arcanum config tier (local state → repo config → global config) holds for a key, plus the final resolved value and which tier it came from. Read-only. Usage: /arcanum-check-config <namespace.key[.sub...]> (e.g. /arcanum-check-config git.authors)
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - config.resolve
 ---
 
 Show where an arcanum config value comes from — no user interaction.

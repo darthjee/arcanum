@@ -13,6 +13,14 @@ When all dispatched agents (or yourself, for an unsplit plan) report back:
 
 ## If something is wrong or missing
 
+Before re-dispatching, run (resolve the path relative to the `auto-fix-issue` skill folder):
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-fix-issue subagent.dispatch
+```
+
+On a non-zero exit, do not re-dispatch: relay the `DIAGNOSTIC=` lines (or the error) and **fail with** `review` as in [run.md](run.md#failed-exits).
+
 Re-dispatch only the specific agent(s) responsible, with the same `subagent_type` and index plan file path (`<agent-name>.md`) as before. Use the same commit instructions as in [dispatch_agents.md](dispatch_agents.md).
 
 Before drafting the re-dispatch instruction, run `scripts/list_plan_steps.sh <plan_dir> <agent_name>` (resolved relative to the `auto-fix-issue` skill folder's `scripts/` folder) for the agent being re-dispatched, to check whether its plan is split:

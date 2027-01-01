@@ -1,6 +1,22 @@
 ---
 name: auto-resolve-issue
 description: Autonomously takes one issue through the full pipeline (new issue → plan → fix → PR → monitor → merge), rescheduling itself via ScheduleWakeup while the PR is pending (run it via /loop). Asks the user only when the PR is closed without merging, a specialist dispatch is blocked, or CI is stuck or times out. Usage: /auto-resolve-issue <id> or /auto-resolve-issue #<id>
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - git.operations
+  - github.operations
+  - config.resolve
+  - subagent.dispatch
+  - subagent.parallel
+  - user.structured_choice
+  - permission.prompt
+  - permission.allowlist
+  - unattended.loop
+  - unattended.reentry
 ---
 
 You are the coordinator. Your job is the things the `architect` agent cannot do itself (`ScheduleWakeup` while the PR is pending, asking the user what to do about a closed PR, asking the user what to do about a blocked specialist dispatch, asking the user what to do about stuck or timed-out CI). Everything else (implementation, PR review, comments, CI) is delegated to a spawned `architect` agent. Follow the steps below precisely and in order.
@@ -58,6 +74,14 @@ On failure, do not spawn anything, do not call `ScheduleWakeup`, do not change a
 
 ## Step 4 — Spawn the architect
 
+Before spawning (also on every Retry or Reimplement), run:
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue subagent.dispatch
+```
+
+On a non-zero exit, do not spawn: relay the `DIAGNOSTIC=` lines (or the error) and end with the closing report (Step 6) using `--status failed --summary "<diagnostic>" --issue <id>`.
+
 > Agent(subagent_type: "architect", prompt: "Read steps/process_one_issue.md (resolved relative to the `auto-resolve-issue` skill folder) and follow it for issue `<id>`. REPO_PATH: `<resolved_path>`. Report OUTCOME=merged RELEASED=`<true|false>`, OUTCOME=closed PR_NUMBER=`<n>`, OUTCOME=blocked AGENT=`<agent-name>` ACTION=`<description>`, OUTCOME=spec-blocked REASON=`\"<FINISH_SUMMARY>\"`, OUTCOME=pending PR_NUMBER=`<n>`, or OUTCOME=ci-stuck PR_NUMBER=`<n>` REASON=`<stuck|timeout>` CHECKS=`\"<comma-separated names>\"`.")
 
 Wait for the agent to finish, then parse `OUTCOME` from its report and proceed to Step 5.
@@ -78,11 +102,29 @@ The pipeline has already released the working tree to the safe branch as part of
 
 ### `OUTCOME=pending PR_NUMBER=<n>`
 
+Before rescheduling, run:
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue unattended.loop unattended.reentry
+```
+
+On a non-zero exit, do not call `ScheduleWakeup`: relay the `DIAGNOSTIC=` lines (or the error) and end with the closing report (Step 6) using `--status failed --summary "<diagnostic>" --issue <id> --pr <n>`.
+
 The PR isn't at a terminal state yet. Call `ScheduleWakeup(delaySeconds=300, prompt="/auto-resolve-issue <id>", reason="waiting for PR #<n> to reach a terminal state")` and stop. This is not an exit: print no closing report.
 
 `ScheduleWakeup` only works when the skill was invoked as `/loop /auto-resolve-issue <id>`. If it wasn't, say so plainly to the user (PR #`<n>` is still pending; re-run as `/loop /auto-resolve-issue <id>` to keep monitoring it) instead of silently doing nothing.
 
 Each wakeup re-enters this skill fresh from Step 1 and spawns a brand-new `architect` at Step 4. The idempotent guards in `process_one_issue.md` (branch reuse in `checkout_from_main.sh`, "plan already exists" skip, PR already exists) fast-forward it straight back to "Monitor the PR" for one more one-shot check.
+
+### Before asking the user
+
+Before asking any of the three questions below (`closed`, `blocked`, `ci-stuck`), run:
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-resolve-issue user.structured_choice
+```
+
+On a non-zero exit, do not ask: relay the `DIAGNOSTIC=` lines (or the error) and end with the closing report (Step 6) using `--status failed --summary "<diagnostic>" --issue <id>` (plus `--pr <n>` when known).
 
 ### `OUTCOME=closed PR_NUMBER=<n>`
 
