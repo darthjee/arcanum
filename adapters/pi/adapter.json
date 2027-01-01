@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "harness": "pi",
+  "adapterVersion": "0.1.0",
+  "harnessVersion": {
+    "min": "1.11.0",
+    "exactForConformance": "1.11.0"
+  },
+  "discovery": {
+    "skillRoot": "../..",
+    "canonicalSource": "../.."
+  },
+  "capabilities": {
+    "skill.discovery": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: installing the skills into a Pi skill directory. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.skill.discovery"
+    },
+    "skill.invocation": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: invocation through /skill:name with unchanged arguments. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.skill.invocation"
+    },
+    "skill.metadata": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: exposing the skill frontmatter name and description. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.skill.metadata"
+    },
+    "subagent.dispatch": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an adapter extension tool running the named agent in a separate pi process. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.subagent.dispatch"
+    },
+    "subagent.parallel": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: a parallel mode for the adapter dispatch tool. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.subagent.parallel"
+    },
+    "context.handoff": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an adapter extension tool and command using ctx.newSession, restricted to Arcanum commands. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.context.handoff"
+    },
+    "context.clear": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: clearing through ctx.newSession. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.context.clear"
+    },
+    "user.structured_choice": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an adapter extension tool using ctx.ui.select and ctx.ui.confirm. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.user.structured_choice"
+    },
+    "tty.prompt": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: running the prompting scripts from the Pi shell tool without corrupting the Pi UI. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.tty.prompt"
+    },
+    "permission.prompt": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an extension gating tool_call with ctx.ui.confirm. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.permission.prompt"
+    },
+    "permission.allowlist": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an explicit allowlist in the adapter permission gate. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.permission.allowlist"
+    },
+    "unattended.loop": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: an adapter extension driving repeated turns or pi --print runs. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.unattended.loop"
+    },
+    "unattended.reentry": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: re-entry into a new session from state persisted by scripts. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.unattended.reentry"
+    },
+    "config.resolve": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: resolving the configuration tiers with the same scripts under Pi. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.config.resolve"
+    },
+    "shell.execute": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: running scripts through the Pi bash tool. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.shell.execute"
+    },
+    "file.read_write": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: file access through the Pi read, edit and write tools. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.file.read_write"
+    },
+    "git.operations": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: running the git scripts inside a Pi session. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.git.operations"
+    },
+    "github.operations": {
+      "status": "unsupported",
+      "mechanism": "Not yet implemented in the Pi adapter: running the gh scripts inside a Pi session, which also depends on #1105. Use Claude Code until #1145 implements and proves it.",
+      "proof": "pi.github.operations"
+    }
+  }
+}
