@@ -25,6 +25,11 @@ const CONFIG = '.claude/state/init-claude-config.json';
 const OLD = { name: 'Needs Input', color: 'd93f0b' };
 const QUESTION = { name: 'Question', color: '5319e7' };
 const DEFAULT_QUESTION = { name: 'question', color: 'd876e3' };
+// For the specs spawning dozens of processes (every fake `gh` call is a
+// node process): too slow for Jasmine's 5s default on a small CI machine.
+const TIMEOUT = 30000;
+// More than the 30 items a single, unpaginated listing returns.
+const MANY = 35;
 
 /**
  * @returns {Promise<string>} the folder holding this issue's migrations.
@@ -119,7 +124,7 @@ describe('Needs Input into Question migrations', () => {
     });
 
     it('relabels open and closed issues and PRs, with no result cap, then deletes the label', async () => {
-      const issues = Array.from({ length: 120 }, (_, index) =>
+      const issues = Array.from({ length: MANY }, (_, index) =>
         item(index + 1, ['needs input'], index % 2 ? 'closed' : 'open'));
 
       await gh.seed({ labels: [{ ...OLD, name: 'needs input' }], issues });
@@ -134,7 +139,7 @@ describe('Needs Input into Question migrations', () => {
       expect(await callsStartingWith('api --paginate')).toEqual([
         `api --paginate repos/${REPO_REF}/issues?labels=needs%20input&state=all&per_page=100 --jq .[].number`
       ]);
-    });
+    }, TIMEOUT);
 
     it('keeps the old label and fails on a partial relabel failure, then finishes on rerun', async () => {
       const issues = [item(1, ['Needs Input']), item(2, ['Needs Input'], 'closed'), item(3, ['Needs Input'])];
@@ -157,7 +162,7 @@ describe('Needs Input into Question migrations', () => {
       expect(rerun.code).withContext(rerun.stderr).toEqual(0);
       expect(state.labels).toEqual([QUESTION]);
       expect(state.issues.map(({ labels }) => labels)).toEqual([['Question'], ['Question'], ['Question']]);
-    });
+    }, TIMEOUT);
 
     it('keeps the old label and fails when the listing fails', async () => {
       await gh.seed({ labels: [OLD], issues: [item(1, ['Needs Input'])], failList: true });
@@ -177,7 +182,7 @@ describe('Needs Input into Question migrations', () => {
       expect(rerun.code).withContext(rerun.stderr).toEqual(0);
       expect((await gh.read()).labels).toEqual([QUESTION]);
       expect(await callsStartingWith('label delete')).toEqual([`label delete Needs Input -R ${REPO_REF} --yes`]);
-    });
+    }, TIMEOUT);
 
     it('passes the host of a non-github.com origin to `gh api` with --hostname', async () => {
       await execFileAsync('git', ['remote', 'set-url', 'origin', 'git@ghe.example.com:owner/name.git'], {
@@ -288,6 +293,6 @@ describe('Needs Input into Question migrations', () => {
       expect(await callsStartingWith('label create Needs Input')).toHaveSize(1);
       expect((await gh.read()).labels).toEqual([QUESTION]);
       expect(JSON.parse(await world.read(config)).labels).toEqual([QUESTION]);
-    });
+    }, TIMEOUT);
   });
 });
