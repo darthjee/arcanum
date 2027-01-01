@@ -38,7 +38,7 @@ For the id popped in Step 1, record its outcome as you go. Step 3 builds the clo
 
    If this fails, log the failure and move on to the next id (back to Step 1) — do not retry and do not re-push to the queue (see the note at the end of this step for why).
 
-   The id may have been queued for `auto-fix-all`, or flagged, after it entered the rewrite queue. The blocking labels, checked in this order against `labels[].name`, are `Enqueued`, `Needs Input` and `Ready for Work`. If any is present, record the id as **skipped** with the first match and move on to the next id (back to Step 1): no body push, no tag removal, and no re-push to the queue. A skip is not a failure.
+   The id may have been queued for `auto-fix-all`, or flagged, after it entered the rewrite queue. The blocking labels, checked in this order against `labels[].name`, are `Enqueued`, `Question` and `Ready for Work`. If any is present, record the id as **skipped** with the first match and move on to the next id (back to Step 1): no body push, no tag removal, and no re-push to the queue. A skip is not a failure.
 
 2. **Draft the rewritten body.** Apply the same judgment `discuss-issue/steps/discuss_and_save.md` step 2 uses — draft Description/Problem/Expected Behavior/Solution/Benefits sections (only the ones relevant to this issue) from the current content — but fully autonomous: skip any clarifying questions and skip the "Did I comprehend the issue?" loop entirely. Always write in English, translating if the fetched content is in another language. If the fetched body has a `**Spec hub:**` line, keep it verbatim at the top of the body: the push guard in sub-step 3 re-inserts a dropped pointer, but keeping it is expected.
 
@@ -81,7 +81,7 @@ Pick the flags from the outcomes recorded in Step 2:
 
 - **Empty queue** (nothing popped): `--status success`, a summary like `Rewrite queue was empty; nothing to do.`, no `--next`, no `--label-change`.
 - **At least one id rewritten**: `--status success`, even if other ids failed. The summary names the rewritten ids, each failed id with its sub-step and each skipped id with its label, e.g. `Rewrote 2 of 4 queued issues (#101, #102); #103 failed at push; skipped #104 (Enqueued).` A rewritten id whose tag removal failed is noted too, e.g. `#102 tag removal failed`. Pass one `--next "/discuss-issue <id>"` per rewritten id, in processing order; skipped ids get none. Failed ids need no action: `monitor-issues` re-detects the `created` tag and re-queues them on its own.
-- **Every popped id skipped**: `--status success`, with a summary naming each id and its label, e.g. `Nothing rewritten; skipped #101 (Enqueued), #102 (Needs Input).` No `--next`, no `--label-change`.
+- **Every popped id skipped**: `--status success`, with a summary naming each id and its label, e.g. `Nothing rewritten; skipped #101 (Enqueued), #102 (Question).` No `--next`, no `--label-change`.
 - **No id rewritten and at least one failed**: `--status failed`, with a summary naming each failed id and its failing sub-step, plus any skipped ids. No `--next`.
 - Pass `--label-change created:` **once**, and only when at least one tag removal succeeded. It renders `Labels: Created -> (none)`.
 

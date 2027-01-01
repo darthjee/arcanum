@@ -17,7 +17,7 @@ This applies to every step, including every file referenced below:
 - Never call `spec_dialogue.sh`, `spawn_issue.sh`, `next_step_prompt.sh` or `confirm.sh`.
 - Never pass `--allow-pointer-change`.
 - Never decide from the issue's labels whether to run: every id starts here, refined ones included.
-- Never add the `Needs Input` label, and never write new blockers into the body: the caller does both.
+- Never add the `Question` label, and never write new blockers into the body: the caller does both.
 
 Every path ends through [Finish](#finish), blockers and script failures included. Never stop earlier.
 
