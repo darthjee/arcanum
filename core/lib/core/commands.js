@@ -20,6 +20,8 @@
  *     (checkout-from-main / cleanup-artifacts / reply-comment / wait-ci /
  *     wait-ci-and-merge, and the native-only, read-only resume-step), on `spawn-issue`, on `spec-resolve`, on the
  *     native-only `spec-drift`, `spec-fold-check` and `spec-preflight`, on `issue-blockers` (native-only), on the
+ *     native-only `capability-check` (`validateRepoPath: false` — it reads
+ *     only the arcanum install root), on the
  *     native-only, read-only `trusted-comments`, on
  *     `spec-dialogue` and `plan-recovery` (both host-only, native-only), on the native-only
  *     `arcanum-split-issue-spec-flow-prompt` (host-only) /
@@ -326,6 +328,12 @@ export const COMMANDS = {
     module: 'commands/auto-plan-issue/AutoPlanIssueCommitPlan.js',
     method: 'run',
     context: 'repo'
+  },
+  'capability-check': {
+    module: 'commands/shared/CapabilityCheck.js',
+    method: 'run',
+    context: 'repo',
+    validateRepoPath: false
   },
   'checkout-safe-branch': {
     module: 'commands/shared/SafeBranch.js',
