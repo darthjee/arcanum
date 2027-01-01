@@ -97,9 +97,9 @@ describe('LabelApplicator', () => {
       });
     });
 
-    describe('Needs Input carryover', () => {
-      it('drops Needs Input from the parent labels', async () => {
-        const execFileAsync = await runApply({ parentLabels: ['Needs Input', 'Bug'] });
+    describe('Question carryover', () => {
+      it('drops Question from the parent labels', async () => {
+        const execFileAsync = await runApply({ parentLabels: ['Question', 'Bug'] });
 
         const editCall = execFileAsync.calls.all().find((call) => call.args[1][1] === 'edit');
 

@@ -70,7 +70,7 @@ describe('AutoFixAllQueue (push)', () => {
 
       const { stdout } = await captureStdout(() => queue.push('10'));
 
-      expect(stdout).toEqual('Pushed: 10\nTag \'needs_input\' not present on issue #10 — nothing to do.\n');
+      expect(stdout).toEqual('Pushed: 10\nTag \'question\' not present on issue #10 — nothing to do.\n');
       expect(process.stderr.write).toHaveBeenCalledWith(
         'Error: could not update issue #10 on darthjee/arcanum\n'
       );

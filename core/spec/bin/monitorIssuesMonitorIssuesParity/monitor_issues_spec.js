@@ -22,10 +22,11 @@ const ISSUES = [
   { number: 10, title: 'Ten', updatedAt: '2026-01-02T00:00:00Z', labels: ['Ready for Work', 'Epic'] },
   { number: 11, title: 'Eleven', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Epic'] },
   // Rewrite skip (issue #1030), against 14, which is still pushed. 7 above
-  // covers `Ready for Work`.
+  // covers `Question` and 15 below `Ready for Work`.
   { number: 12, title: 'Twelve', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Ready for Work', 'Enqueued'] },
-  { number: 13, title: 'Thirteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Needs Input'] },
-  { number: 14, title: 'Fourteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created'] }
+  { number: 13, title: 'Thirteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Question'] },
+  { number: 14, title: 'Fourteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created'] },
+  { number: 15, title: 'Fifteen', updatedAt: '2026-01-02T00:00:00Z', labels: ['Created', 'Ready for Work'] }
 ];
 const IDS = ISSUES.map(({ number }) => `#${number}`);
 const FILES = [
@@ -37,6 +38,7 @@ const FILES = [
   'issue-12.json',
   'issue-13.json',
   'issue-14.json',
+  'issue-15.json',
   'auto-fix-all-queue.json',
   'monitor-issues-rewrite-queue.json'
 ].map((name) => path.join(STATE, name));
@@ -105,7 +107,7 @@ describe('monitor-issues-monitor-issues parity (shell vs. native)', () => {
         expect(ids).withContext(queue).not.toContain('11');
       }
 
-      for (const [id, label] of [['7', 'Ready for Work'], ['12', 'Enqueued'], ['13', 'Needs Input']]) {
+      for (const [id, label] of [['7', 'Question'], ['12', 'Enqueued'], ['13', 'Question'], ['15', 'Ready for Work']]) {
         expect(shell.stdout).toContain(`Skipping rewrite of #${id}: ${label}`);
         expect(shell.stdout).toContain(`Processed #${id} — updated_at recorded`);
       }
