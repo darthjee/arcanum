@@ -62,6 +62,7 @@ Native-only commands (dispatched with `engine_dispatch --native-only`, e.g. `arc
 | `blocking-questions-read` | `native` | #1027 |
 | `blocking-questions-resume` | `native` | #1027 |
 | `blocking-questions-write` | `native` | #1027 |
+| `capability-check` | `native` | - |
 | `checkout-safe-branch` | `docker` | #230 |
 | `discuss-issue-confirm` | `docker` | #230 |
 | `discuss-issue-render-issue` | `docker` | #230 |
