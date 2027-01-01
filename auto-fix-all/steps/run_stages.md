@@ -82,6 +82,16 @@ With `QUESTIONS=0`, go to the [pipeline](#8-pipeline). With `QUESTIONS` above `0
 - **Exit 0, `UNANSWERED` above `0`**: go to the [flag procedure](flag_needs_input.md) with the unanswered `ENTRY=` lines, keeping each `stage` and `pr`. Do not spawn the pipeline. `resume` has already removed the section, and the procedure's write restores it.
 - **`read`, `trusted_comments.sh` or `resume` exits non-zero**: nothing was removed, so the section, with any answers in it, is still in the body. Go to the [flag procedure](flag_needs_input.md), skipping its write (step 1 of its procedure), with the failed script as the reason. Do not spawn the pipeline.
 
+## Before every spawn
+
+Before each spawn in sections 6 to 8, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-fix-all subagent.dispatch
+```
+
+On a non-zero exit, do not spawn: relay the `DIAGNOSTIC=` lines (or the error) and treat it as a denied stage dispatch (see [Stage outcomes](#stage-outcomes)).
+
 ## 6. Enhance
 
 > Agent(subagent_type: "architect", prompt: "Read steps/run.md (resolved relative to the `auto-enhance-issue` skill folder) and follow it. ARGUMENTS: `<id>` REPO_PATH: `<resolved_path>` NESTED=true")

@@ -8,6 +8,14 @@ The existing plan files in `PLAN_DIR` were already read by [file_definition.md](
 
 ## 1. Invoke
 
+First run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" plan-issue user.choice
+```
+
+On a non-zero exit, do not invoke the script: relay the `DIAGNOSTIC=` lines (or the error) and **fail with** `plan_recovery.sh` (see [Failed exits](write_and_confirm.md#failed-exits)).
+
 ```bash
 ../../arcanum/_lib/plan_recovery.sh "$REPO_PATH" <id> <PLAN_DIR>
 ```

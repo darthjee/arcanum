@@ -1,6 +1,13 @@
 ---
 name: toggle-monitor-clear-context
 description: Toggles the clear_context setting for the monitor-issues skill. When enabled and invoked via /loop, the monitor clears its conversation context between polling cycles through the arcanum-next-step mod, or, without the mod, restarts via ScheduleWakeup without freeing context. Usage: /toggle-monitor-clear-context
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - config.resolve
 ---
 
 You are acting as the **architect**. Toggle the `clear_context` setting — no user interaction.

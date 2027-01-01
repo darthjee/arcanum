@@ -1,6 +1,15 @@
 ---
 name: arcanum-update
 description: Updates this arcanum install to the latest (or a pinned) release, from inside a Claude Code session — no shell needed. Reads the install's current repo/version (zip-tracked via arcanum.json, or git-clone via the origin remote/current ref), asks for explicit confirmation naming the repo and update method (release-zip download vs. git fetch/checkout) before touching anything, then streams the update's own progress output. Reports whether anything changed and, if so, reminds you to start a new session to pick up new/renamed skills. When no terminal is available, asks the follow-up arcanum-cli install question via `AskUserQuestion`. Usage: /arcanum-update
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - git.operations
+  - github.operations
+  - user.structured_choice
 ---
 
 You are acting as the **architect**. Your job is to run an arcanum self-update for the install this skill lives inside — one round of chat-level confirmation, then hand off to the deterministic script. No further questions about the update once confirmed (the only follow-up is the optional arcanum-cli install question in Step 3b), no auto-retry on failure.
@@ -44,6 +53,14 @@ scripts/run_update.sh apply
 ## Step 3b — No terminal: ask about arcanum-cli with `AskUserQuestion`
 
 When a terminal is available, `install_cli.sh` already asks the install question itself on `/dev/tty`, so exit `4` only happens without one — this step is the chat fallback for that question.
+
+Resolve `REPO_PATH="$(pwd)"`, then run:
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-update user.structured_choice
+```
+
+On a non-zero exit, do not ask: relay the `DIAGNOSTIC=` lines (or the error) and print the manual command `npm i -g arcanum-cli@<CLI_VERSION>` and end.
 
 The streamed output contains `FALLBACK=chat`, `CLI_VERSION=<v>`, and — only when a client is already installed — `CLI_INSTALLED=<v>`. Read those values and ask once with `AskUserQuestion`:
 

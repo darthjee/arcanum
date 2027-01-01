@@ -1,6 +1,18 @@
 ---
 name: arcanum-migrate
 description: Walks this repo through pending per-repo structural changes (renamed/moved config files, new folders, new config shapes) introduced by newer arcanum versions since this repo's arcanum install last caught up — distinct from `/arcanum-update`, which updates the arcanum install itself, not artifacts inside this consuming repo. Reads the repo's recorded arcanum version from `.claude/configuration/arcanum-repo-config.json`, then drives a single interactive script that lists pending migrations and prompts in the terminal ([A]ll/[N]one/[S]elect/[C]hat), or via `AskUserQuestion` when no terminal is available, before applying them. Usage: /arcanum-migrate
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - git.operations
+  - config.resolve
+alternatives:
+  user.choice:
+    - tty.prompt
+    - user.structured_choice
 ---
 
 You are acting as the **architect**. Your job is to walk this repo through any pending per-repo migrations for the arcanum install it lives inside, via a single call into the deterministic script chain, which owns the whole check → confirm → apply flow itself through `/dev/tty` when a terminal is available (falling back to an `AskUserQuestion` in this chat when it isn't) — including a `[C]hat` escape hatch back to you when the user wants to discuss a version/file before deciding, and an unconditional `AI_INSTRUCTIONS` hand-off back to you whenever the chain reaches a `type: "instructions"` manifest entry (one whose work only an AI can perform, not a bash script).
@@ -8,6 +20,14 @@ You are acting as the **architect**. Your job is to walk this repo through any p
 Resolve `REPO_PATH="$(pwd)"` now — the one moment the target project's root can be trusted from ambient cwd — and thread it through explicitly to every call below.
 
 ## Step 1 — Warn about the terminal prompt, then make the single call
+
+First run (resolve the path relative to this skill folder):
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-migrate user.choice
+```
+
+On a non-zero exit, do not run the migrations: relay the `DIAGNOSTIC=` lines (or the error) and end.
 
 Tell the user, immediately before the call, that they're about to be prompted in their terminal — not in this chat box — for `[A]ll/[N]one/[S]elect/[C]hat` if one is available; otherwise (no terminal, e.g. inside a Claude Code session) the question will come here in the chat instead.
 

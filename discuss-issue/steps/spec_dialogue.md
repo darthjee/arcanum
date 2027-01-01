@@ -6,6 +6,14 @@ The caller supplies `REPO_PATH` (already resolved, see [Repo Path Threading](../
 
 ## 1. Invoke
 
+First run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue user.choice
+```
+
+On a non-zero exit, do not invoke the dialogue: relay the `DIAGNOSTIC=` lines (or the error) and hand the caller its exit `1` path.
+
 ```bash
 ../../arcanum/_lib/spec_dialogue.sh "$REPO_PATH" <id> --context <discuss|plan|split>
 ```

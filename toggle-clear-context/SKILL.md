@@ -1,6 +1,13 @@
 ---
 name: toggle-clear-context
 description: Toggles the clear_context setting for auto-fix-all. When enabled and invoked via /loop, auto-fix-all clears its conversation context between issues through the arcanum-next-step mod, or, without the mod, restarts via ScheduleWakeup without freeing context. Usage: /toggle-clear-context
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - config.resolve
 ---
 
 You are acting as the **architect**. Toggle the `clear_context` setting — no user interaction.

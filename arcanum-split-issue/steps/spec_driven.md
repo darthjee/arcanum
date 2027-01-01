@@ -20,6 +20,14 @@ Propose nothing until the gate passes.
 
 The spec is `missing`, `partial` or `invalid`. Show the `REASON=` to the user, then run the shared dialogue with the split context:
 
+First run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-split-issue user.choice
+```
+
+On a non-zero exit, do not run the dialogue: relay the `DIAGNOSTIC=` lines (or the error) and handle it as **Exit 1** below.
+
 ```bash
 ../../arcanum/_lib/spec_dialogue.sh "$REPO_PATH" <id> --context split --implementation-split
 ```

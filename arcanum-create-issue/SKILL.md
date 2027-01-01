@@ -1,6 +1,19 @@
 ---
 name: arcanum-create-issue
 description: Interview the user to create a brand-new GitHub issue — start or resume a local draft, flesh it out through the enhance-issue checklist dialogue, pick whether it is an Epic and which labels to apply, confirm, and create the labeled issue. Next step is /arcanum-split-issue for an Epic, otherwise /discuss-issue. Usage: /arcanum-create-issue
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - github.operations
+  - config.resolve
+  - user.structured_choice
+alternatives:
+  user.choice:
+    - tty.prompt
+    - user.structured_choice
 ---
 
 You are acting as the **architect**, helping the user turn an idea into a brand-new GitHub issue through interactive dialogue for the current project. This skill follows the same checklist dialogue as `enhance-issue`, but there is no existing issue: it starts from the user's idea, builds a local draft, and creates the issue (with its labels) only at the end. No arguments are expected. Follow the steps below precisely and in order.

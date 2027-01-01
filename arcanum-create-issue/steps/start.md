@@ -2,6 +2,14 @@
 
 This step replaces `enhance-issue`'s fetch step: there is no existing GitHub issue, so nothing is fetched. A single script call checks that GitHub is reachable, then creates a fresh local draft or resumes an existing one under `.claude/state/create-issue/`. It never touches git.
 
+First run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" arcanum-create-issue user.choice
+```
+
+On a non-zero exit, do not run `start.sh`: relay the `DIAGNOSTIC=` lines (or the error) and print the `failed` report (`../../arcanum/_lib/finish_report.sh "$REPO_PATH" --skill arcanum-create-issue --status failed --summary "<diagnostic>"`), relay it verbatim and end.
+
 ```bash
 ../scripts/start.sh "$REPO_PATH"
 ```

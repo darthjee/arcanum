@@ -33,6 +33,14 @@ You (the architect) handle the issue evaluation yourself by default. Before draf
 
 When investigation is warranted, prefer delegating to the target repo's own agents (set up via `init-claude`) over a generic one:
 
+Before spawning any agent (`Explore` included), run (resolve the path relative to this file's directory):
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue subagent.dispatch
+```
+
+On a non-zero exit, spawn nothing: relay the `DIAGNOSTIC=` lines (or the error) and continue without the investigation.
+
 1. Run `../scripts/list_agents.sh "$REPO_PATH"` (resolved relative to this file's directory; `$REPO_PATH` is already resolved at the top of [SKILL.md](../SKILL.md)) to list the repo's configured agents; the script takes `repo_path` explicitly as its first argument and resolves `.claude/agents` relative to it. Each line has the form `<name>|<description>`.
 2. **No output** — the repo has no `.claude/agents/` set up. Fall back to today's behavior: spawn a generic `Explore` agent to locate relevant code paths.
 3. **One or more lines** — detect a coordinator agent by description, reusing [`auto-plan-issue/steps/determine_agents.md`](../../auto-plan-issue/steps/determine_agents.md)'s "Exclude the coordinator" heuristic (description mentions things like "coordinator", "coordinates other agents", "spans more than one agent's scope").
@@ -155,6 +163,14 @@ Derive the **refine change** from `mark-refined`'s output:
 
 Only reached right after a successful push above. Offer planning through the shared `/dev/tty` prompt, falling back to a structured `AskUserQuestion` when no TTY is available (TTY-first with `AskUserQuestion` fallback) — never a free-text chat yes/no:
 
+Before the offer, run:
+
+```bash
+../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue user.choice
+```
+
+On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and take the push-only path; in its step 3, print "Next step: `/auto-plan-issue <id>` (run it manually)" and end.
+
 ```bash
 ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" --command "/auto-plan-issue <id>" --auto-key discuss-issue
 ```
@@ -208,6 +224,14 @@ Planning runs as a **top-level** `/auto-plan-issue <id>` from a cleared context,
      --label-change <refine change>
    ```
 
+   Before step 4, run:
+
+   ```bash
+   ../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue context.restart context.reset
+   ```
+
+   On a non-zero exit, do not hand off: relay the `DIAGNOSTIC=` lines (or the error) and go to level 3 (in place).
+
 4. Hand off `/auto-plan-issue <id>` per [Clearing](../../docs/agents/architecture/skill-finish.md#clearing) applying its levels in order: level 1 (the mod's `handoff` tool, if listed); after any level-1 error other than `a handoff is already pending`, or with no tool listed, level 2 (`ScheduleWakeup`, loaded via `ToolSearch` if deferred); level 3 (in place) only if level 2 is unavailable or fails. At level 3 (in place), invoke `/auto-plan-issue <id>` inline as a **chained** top-level run — no `NESTED=true`, not the nested plan-it path — so every level runs the same command.
 
 Do not show a second offer on this path: the top-level `auto-plan-issue` makes its own chaining decision.
@@ -243,11 +267,35 @@ The top-level `auto-plan-issue` now owns the plan push, the `Refined` to `Ready`
 
 8. Offer implementation:
 
+   First run:
+
+   ```bash
+   ../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue user.choice
+   ```
+
+   On a non-zero exit, do not offer: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `/loop /auto-resolve-issue <id>` (run it manually)" and end.
+
    ```bash
    ../../arcanum/_lib/next_step_prompt.sh --repo "$REPO_PATH" --command "/loop /auto-resolve-issue <id>" --auto-key auto-plan-issue
    ```
 
    > Same output contract as the first offer above. The `next_step.auto.auto-plan-issue` key names the step that just finished (a plan exists), so it gates this offer.
+
+   Before invoking `/loop` on any branch below, run:
+
+   ```bash
+   ../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue unattended.loop
+   ```
+
+   On a non-zero exit, do not invoke it: relay the `DIAGNOSTIC=` lines (or the error) and print "Next step: `/loop /auto-resolve-issue <id>` (run it manually)" and end.
+
+   Before a `CLEAR=true` hand-off below, run:
+
+   ```bash
+   ../../arcanum/_lib/capability_check.sh "$REPO_PATH" discuss-issue context.restart context.reset
+   ```
+
+   On a non-zero exit, do not hand off: relay the `DIAGNOSTIC=` lines (or the error) and go to level 3 (in place).
 
    - **`CHOICE=yes`**: invoke `/loop /auto-resolve-issue <id>` inline, in the same session, through the `loop` skill (`Skill(loop, "/auto-resolve-issue <id>")`), as a **chained** top-level run — no `NESTED=true`. It prints its own report and next step.
    - **`CHOICE=yes` with `AUTO=true`**: relay the `auto-continuing: ...` stderr notice line to the user, then proceed exactly as on `CHOICE=yes` (a chained top-level run, never `NESTED=true`).

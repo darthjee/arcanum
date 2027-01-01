@@ -1,6 +1,14 @@
 ---
 name: push-issue-to-queue
 description: Pushes one or more issue IDs onto the end of the auto-fix-all queue, to be processed later. Refuses issues labelled Epic (split those with /arcanum-split-issue) and, per `auto-fix-all.queue.blocked_policy`, issues whose "blocked by" dependencies are not queued ahead of them. Usage: /push-issue-to-queue <id1> <id2> ...
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - github.operations
+  - config.resolve
 ---
 
 You are acting as the **architect**. Your job is to append the given issue IDs to the end of the `auto-fix-all` queue — no questions to the user, no confirmation loop.

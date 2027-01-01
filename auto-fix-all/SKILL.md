@@ -1,6 +1,25 @@
 ---
 name: auto-fix-all
 description: Autonomously runs the pipeline (enhance → discuss → plan → fix → monitor), each issue starting at its current phase, for a queue of issue IDs, one at a time, forever — waiting for new IDs to be pushed onto the queue whenever it runs dry — never asking the user anything mid-queue; a blocking stop is written onto the issue, labelled Question, and the queue moves on. Usage: /auto-fix-all <id1> <id2> ...
+requires:
+  - skill.discovery
+  - skill.invocation
+  - skill.metadata
+  - shell.execute
+  - file.read_write
+  - git.operations
+  - github.operations
+  - config.resolve
+  - subagent.dispatch
+  - unattended.loop
+  - unattended.reentry
+alternatives:
+  context.restart:
+    - context.handoff
+    - unattended.reentry
+  context.reset:
+    - context.clear
+    - unattended.reentry
 ---
 
 You are the coordinator. Your job is to manage the queue and the things the `architect` agent cannot do itself (the `clear_context` handoff or `ScheduleWakeup` between issues, and flagging an issue that hits a blocking stop) — everything else (implementation, PR review, comments, CI) is delegated to spawned `architect` agents, one per stage each issue still needs (enhance, discuss, pipeline). Follow the steps below precisely and in order.
@@ -124,6 +143,14 @@ scripts/config.sh is-enabled "$REPO_PATH" clear_context
 ```
 
 - **Exit 0 (`true`)**: hand off to a fresh iteration instead of looping back to Step 2, using the first level that works (the unattended-loop variant of [Clearing](../docs/agents/architecture/skill-finish.md#clearing), which holds the shared contract):
+  Before either level, run:
+
+  ```bash
+  ../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-fix-all context.restart context.reset
+  ```
+
+  On a non-zero exit, do not hand off or schedule a wakeup: relay the `DIAGNOSTIC=` lines (or the error) and stop the loop.
+
   1. **Mod.** If `mcp__arcanum-next-step__handoff` is in the tool list (the `arcanum-next-step` mod is loaded), call it with `{ command: "/loop /auto-fix-all" }`. On a success result, end the turn with no further output. The mod runs `/clear`, then the command, and the fresh iteration re-reads the queue (Step 1's "no arguments" branch), so the context really is freed.
      - Error `a handoff is already pending: ...`: end the turn. Do not fall back, so the command doesn't fire twice.
   2. **Fallback.** On any other error result, or if the tool is missing, print one line, `clear skipped: <reason>`, then call `ScheduleWakeup(delaySeconds=60, prompt="/auto-fix-all", reason="restarting before next issue")` and stop. This restart re-runs the skill from the top in the **same** conversation and keeps all earlier context; it does not clear anything.
@@ -150,6 +177,14 @@ scripts/queue.sh pop "$REPO_PATH"
 and go back to Step 2. In Step 4's summary, list the id as `skipped (spec blocked)` with the reason and no PR URL.
 
 ### `OUTCOME=pending PR_NUMBER=<n>`
+
+Before rescheduling, run:
+
+```bash
+../arcanum/_lib/capability_check.sh "$REPO_PATH" auto-fix-all unattended.loop unattended.reentry
+```
+
+On a non-zero exit, do not call `ScheduleWakeup`: relay the `DIAGNOSTIC=` lines (or the error) and stop the loop without popping the id.
 
 The PR isn't at a terminal state yet — nothing to do until it is. Do **not** pop the queue (the id stays at the front, still in progress). Call `ScheduleWakeup(delaySeconds=300, prompt="/auto-fix-all", reason="waiting for PR #<n> to reach a terminal state")` and stop. (Requires `auto-fix-all` to have been invoked via `/loop /auto-fix-all <ids>`, the same `/loop` requirement as the `clear_context` fallback restart — flag this clearly instead of silently doing nothing if it wasn't.) The next wakeup re-invokes `/auto-fix-all` fresh with no arguments, which re-reads the queue (Step 1's "no arguments" branch) and processes the same id at Step 2, where [run_stages.md](steps/run_stages.md)'s in-progress skip goes straight to a brand-new pipeline `architect` — `process_one_issue.md`'s existing idempotent guards (branch reuse in `checkout_from_main.sh`, "plan already exists" skip, PR already exists) let it fast-forward straight back to "Monitor the PR" with no wasted rework, then perform one more one-shot check.
 
