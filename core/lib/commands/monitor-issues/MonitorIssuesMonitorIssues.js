@@ -12,7 +12,7 @@ const DEFAULT_POLL_INTERVAL_MS = 5000;
 const EPOCH = '1970-01-01T00:00:00Z';
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
 // Tags blocking the rewrite-queue push, in the order they are reported.
-const REWRITE_BLOCKING_TAGS = ['enqueued', 'needs_input', 'ready_for_work'];
+const REWRITE_BLOCKING_TAGS = ['enqueued', 'question', 'ready_for_work'];
 
 /**
  * @param {number} ms - how long to sleep, in milliseconds.
@@ -44,7 +44,7 @@ function formatTimestamp(date) {
  * queue (`AutoFixAllQueue#push`, which also marks it enqueued),
  * `question` log-only. The `created` push is skipped
  * (`Skipping rewrite of #<id>: <label>`) for an issue labelled `Enqueued`,
- * `Needs Input` or `Ready for Work`, so a rewrite cannot overwrite the body
+ * `Question` or `Ready for Work`, so a rewrite cannot overwrite the body
  * of a queued, flagged or about-to-be-queued issue; the skip counts as a
  * successful dispatch. An Epic (`epic` tag) is skipped before dispatch
  * (`Skipping #<id>: Epic`, nothing pushed) but its state is still
@@ -246,7 +246,7 @@ class MonitorIssuesMonitorIssues {
    */
   async _dispatch(id, tag, tags) {
     if (tag === 'question') {
-      this._log(`Issue #${id} has actionable tag 'question' — needs an answer from the agent`);
+      this._log(`Issue #${id} has actionable tag 'question' — blocked on an unanswered question`);
 
       return true;
     }

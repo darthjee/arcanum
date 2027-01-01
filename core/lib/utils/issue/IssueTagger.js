@@ -29,7 +29,7 @@ class IssueTagger {
 
   /**
    * Best-effort: adds the `enqueued` tag and removes the
-   * `ready_for_work`/`needs_input` tags from each given issue id, mirroring
+   * `ready_for_work`/`question` tags from each given issue id, mirroring
    * `_mark_enqueued` — `created` is a stage label and is kept. Each
    * per-tag mutation writes its own stdout/stderr lines directly (see
    * `#mutateTag`'s doc comment). Per-tag
@@ -64,7 +64,7 @@ class IssueTagger {
     for (const id of ids) {
       await this.mutateTag(id, repoRef, 'add', 'enqueued');
       await this.mutateTag(id, repoRef, 'remove', 'ready_for_work');
-      await this.mutateTag(id, repoRef, 'remove', 'needs_input');
+      await this.mutateTag(id, repoRef, 'remove', 'question');
     }
   }
 

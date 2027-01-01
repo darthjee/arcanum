@@ -139,7 +139,30 @@ describe('init-claude-sync-labels parity (shell vs. native)', () => {
 
     expectFullParity(results);
     expect(results.shell.code).toEqual(1);
-    expect(JSON.parse(results.shell.config).labels.length).toEqual(29);
+    expect(JSON.parse(results.shell.config).labels.length).toEqual(28);
+  });
+
+  it('silently ignores a leftover `Needs Input` entry in any casing, even an invalid one', async () => {
+    const config = '{"labels":[{"name":"needs INPUT","color":"nothex"},{"name":"Bug","color":"b60205"},' +
+      '{"name":"Needs Input","color":"d93f0b"}]}';
+    const results = await runBoth({ input: 'y\n', config, repoLabels: 'Needs Input' });
+
+    expectParity(results.shell, results.native);
+    expect(results.shell.code).withContext(results.shell.stderr).toEqual(0);
+    expect(results.shell.stdout).toMatch(/STATUS=synced\nCREATED=Bug\n$/);
+    expect(results.shell.stdout).not.toMatch(/needs input/i);
+    expect(results.shell.config).toEqual(config);
+    expect(results.native.config).toEqual(config);
+  });
+
+  it('prints an empty table when `Needs Input` is the only entry', async () => {
+    const results = await runBoth({ input: 'y\n', config: '{"labels":[{"name":"Needs Input","color":"d93f0b"}]}' });
+
+    expectParity(results.shell, results.native);
+    expect(results.shell.code).withContext(results.shell.stderr).toEqual(0);
+    expect(results.shell.stdout).toEqual(
+      '| Label | Color |\n| --- | --- |\nSync these labels to GitHub? [y/n]: STATUS=synced\n'
+    );
   });
 
   it('fails non-zero after STATUS=synced when a label write fails', async () => {

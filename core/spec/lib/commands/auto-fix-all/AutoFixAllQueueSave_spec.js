@@ -43,9 +43,9 @@ describe('AutoFixAllQueue (save)', () => {
 
       await captureStdout(() => queue.save('10', '20'));
 
-      // 3 GET calls per id (enqueued/ready_for_work/needs_input), 1 POST
+      // 3 GET calls per id (enqueued/ready_for_work/question), 1 POST
       // (add enqueued, not yet present) and 1 DELETE (remove
-      // ready_for_work, present; needs_input is absent) per id.
+      // ready_for_work, present; question is absent) per id.
       const urls = fetchFn.calls.allArgs().map(([url]) => url);
 
       expect(urls.filter((url) => url === 'https://api.github.com/repos/darthjee/arcanum/issues/10').length).toEqual(3);
@@ -71,7 +71,7 @@ describe('AutoFixAllQueue (save)', () => {
         ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
         ['Warning: could not remove \'ready_for_work\' tag from issue #10 on darthjee/arcanum\n'],
         ['Error: could not fetch issue #10 from darthjee/arcanum\n'],
-        ['Warning: could not remove \'needs_input\' tag from issue #10 on darthjee/arcanum\n']
+        ['Warning: could not remove \'question\' tag from issue #10 on darthjee/arcanum\n']
       ]);
     });
 

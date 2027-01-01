@@ -78,6 +78,25 @@ describe('InitClaudeSyncLabels', () => {
     expect(client.createLabel).toHaveBeenCalledOnceWith('Ready for Work', 'ffaa04');
   });
 
+  it('silently ignores a `Needs Input` entry in any casing, without rewriting the config', async () => {
+    const content = JSON.stringify({
+      labels: [
+        { name: 'NEEDS input', color: 'nothex' },
+        { name: 'Bug', color: 'b60205' },
+        { name: 'Ready for Work', color: 'ffaa04' },
+        { name: 'Needs Input', color: 'd93f0b' }
+      ]
+    });
+
+    await writeFile(configPath, content);
+    await commandFor(['y\n']).run(configPath);
+
+    expect(stdout.join('')).toEqual(`${TABLE}${PROMPT}STATUS=synced\nUPDATED=Bug\nCREATED=Ready for Work\n`);
+    expect(client.createLabel).toHaveBeenCalledOnceWith('Ready for Work', 'ffaa04');
+    expect(stderr).not.toHaveBeenCalled();
+    expect(await readFile(configPath, 'utf8')).toEqual(content);
+  });
+
   it('accepts a whitespace-padded " Y " and "YES"', async () => {
     await commandFor([' \tY \n']).run(configPath);
     await commandFor(['YES\n']).run(configPath);

@@ -45,7 +45,7 @@ describe('Issue', () => {
       [['Ready', 'Refined', 'Created'], 'implement'],
       [['Created', 'Refined'], 'plan'],
       [['Created', 'Enhancing'], 'discuss'],
-      [['Refined', 'Needs Input'], 'plan']
+      [['Refined', 'Question'], 'plan']
     ];
 
     combinations.forEach(([labelNames, expected]) => {
@@ -55,7 +55,7 @@ describe('Issue', () => {
     });
 
     [
-      'Ready for Work', 'Enqueued', 'Needs Input', 'Fetched', 'Working', 'Planning',
+      'Ready for Work', 'Enqueued', 'Fetched', 'Working', 'Planning',
       'Split', 'Epic', 'Spawned', 'Question', 'shipit', 'auto-shipit', 'Automated', 'PR'
     ].forEach((label) => {
       it(`ignores the ${label} label`, async () => {

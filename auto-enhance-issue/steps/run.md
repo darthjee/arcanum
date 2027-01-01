@@ -17,7 +17,7 @@ This applies to every step, including the `enhance-issue` files referenced below
 - Never call `spec_dialogue.sh`, `spawn_issue.sh` or `next_step_prompt.sh`.
 - Never pass `--allow-pointer-change`.
 - Never decide from the issue's labels whether to run: every id starts here, refined ones included.
-- Never add the `Needs Input` label, and never write new blockers into the body: the caller does both.
+- Never add the `Question` label, and never write new blockers into the body: the caller does both.
 
 Every path ends through [Finish](#finish). Never stop earlier.
 

@@ -1,6 +1,6 @@
 # Flag an Issue as Needing Input
 
-The one procedure for every blocking stop of the queue: it writes the question onto the issue, labels it `Needs Input` and moves on. Read by the `auto-fix-all` coordinator for the id `<id>`, from [run_stages.md](run_stages.md) and from [Step 3](../SKILL.md#step-3--react-to-the-outcome). Never ask the user anything.
+The one procedure for every blocking stop of the queue: it writes the question onto the issue, labels it `Question` and moves on. Read by the `auto-fix-all` coordinator for the id `<id>`, from [run_stages.md](run_stages.md) and from [Step 3](../SKILL.md#step-3--react-to-the-outcome). Never ask the user anything.
 
 Every script path below is relative to this file's directory.
 
@@ -37,7 +37,7 @@ Include `pr` whenever there is a PR: the `PR_NUMBER=` of the outcome, or else th
 2. Add the label, and change no other:
 
    ```bash
-   ../scripts/github.sh add-tag "$REPO_PATH" <id> needs_input
+   ../scripts/github.sh add-tag "$REPO_PATH" <id> question
    ```
 
    If it fails, note it for Step 4's summary and go on.

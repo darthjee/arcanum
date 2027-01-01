@@ -1,6 +1,6 @@
 # Auto-fix-all Pipeline
 
-`auto-fix-all` takes each queued issue through enhance, discuss, plan and implement without asking the user anything. It advances from one stage to the next without a check-in. A stop that needs an answer is written onto the issue, labelled `Needs Input`, and the queue moves on: see [Blocked issues in auto-fix-all](issue-tags.md#blocked-issues-in-auto-fix-all).
+`auto-fix-all` takes each queued issue through enhance, discuss, plan and implement without asking the user anything. It advances from one stage to the next without a check-in. A stop that needs an answer is written onto the issue, labelled `Question`, and the queue moves on: see [Blocked issues in auto-fix-all](issue-tags.md#blocked-issues-in-auto-fix-all).
 
 The skills are the source of the exact steps: `auto-fix-all/SKILL.md` and `auto-fix-all/steps/`, `auto-enhance-issue/steps/` and `auto-discuss-issue/steps/`.
 

@@ -6,6 +6,8 @@ import LineReader from '../../utils/io/LineReader.js';
 
 const PROMPT = 'Sync these labels to GitHub? [y/n]: ';
 const EDGE_BLANKS = /^[ \t]+|[ \t]+$/g;
+// Replaced by `Question`: a leftover config entry must not recreate it.
+const IGNORED_LABEL_NAME = 'needs input';
 
 /**
  * Native implementation of the `init-claude-sync-labels` migrated
@@ -14,7 +16,9 @@ const EDGE_BLANKS = /^[ \t]+|[ \t]+$/g;
  * label/color table, asks for confirmation on stdin, then creates or
  * updates each label on GitHub. The repo is resolved lazily, only after
  * a "yes" (the registry entry sets `validateRepoPath: false`), so a
- * non-git `repoPath` still prints the table and prompt first.
+ * non-git `repoPath` still prints the table and prompt first. A config
+ * entry named `needs input` (case-insensitive) is silently ignored; the
+ * config file is not rewritten for it.
  */
 class InitClaudeSyncLabels {
   /**
@@ -55,7 +59,8 @@ class InitClaudeSyncLabels {
 
     await this._labelConfig.ensureDefaults(resolved);
 
-    const pairs = await this._labelConfig.readPairs(resolved);
+    const pairs = (await this._labelConfig.readPairs(resolved))
+      .filter(({ name }) => name.toLowerCase() !== IGNORED_LABEL_NAME);
 
     this._validate(pairs);
     this._printTable(pairs);

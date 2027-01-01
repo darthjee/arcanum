@@ -147,11 +147,11 @@ _poll_once() {
       # and the issue is not reconsidered until it is updated again.
       #
       # Otherwise, dispatch any actionable tags found on this issue. `question` has no
-      # dispatched action (it needs AI judgment to answer, left to a future
-      # architect-level step) and is log-only. `ready_for_work` (push to the
+      # dispatched action (the issue is blocked until the question is
+      # answered) and is log-only. `ready_for_work` (push to the
       # auto-fix queue) and `created` (push to the rewrite queue) are fully
       # deterministic dispatches handled here directly. The rewrite push is
-      # skipped for an issue labelled Enqueued, Needs Input or Ready for Work,
+      # skipped for an issue labelled Enqueued, Question or Ready for Work,
       # so a rewrite cannot overwrite the body of a queued, flagged or
       # about-to-be-queued issue; the skip counts as a successful dispatch.
       # `updated_at` for this issue is only recorded once all dispatched actions for it have
@@ -165,11 +165,11 @@ _poll_once() {
           [[ -z "$ACTION_TAG" ]] && continue
           case "$ACTION_TAG" in
             question)
-              _log "Issue #${ISSUE_ID} has actionable tag 'question' — needs an answer from the agent"
+              _log "Issue #${ISSUE_ID} has actionable tag 'question' — blocked on an unanswered question"
               ;;
             created)
               local BLOCKING_TAG REWRITE_BLOCKER=""
-              for BLOCKING_TAG in enqueued needs_input ready_for_work; do
+              for BLOCKING_TAG in enqueued question ready_for_work; do
                 if has_tag "$LABELS" "$BLOCKING_TAG"; then
                   REWRITE_BLOCKER=$(_tag_label_for "$BLOCKING_TAG")
                   break

@@ -1,4 +1,4 @@
-import { access, chmod, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, chmod, cp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { REPO_ROOT, runCommand } from '../utils/runCommand.js';
 import { createTempDir, removeTempDir } from '../utils/tempDir.js';
@@ -95,6 +95,27 @@ export class MigrationRunnerWorld {
     await mkdir(dir, { recursive: true });
     await cp(script, path.join(dir, path.basename(script)));
     await writeFile(path.join(dir, 'migrations.json'), JSON.stringify([entry]));
+  }
+
+  /**
+   * Copy a whole shipped version folder into this world.
+   * @param {string} version - the folder name in this world.
+   * @param {string} source - the shipped folder's absolute path.
+   * @returns {Promise<void>} resolves once copied.
+   */
+  async addShippedFolder(version, source) {
+    await cp(source, path.join(this.migrations, 'repos', version), { recursive: true });
+  }
+
+  /**
+   * Link `core/` and `shared/` into the world's install, for migrations
+   * that call an `engine_dispatch` script.
+   * @returns {Promise<void>} resolves once linked.
+   */
+  async linkNativeEngine() {
+    for (const name of ['core', 'shared']) {
+      await symlink(path.join(REPO_ROOT, name), path.join(this.root, 'install', name));
+    }
   }
 
   /**

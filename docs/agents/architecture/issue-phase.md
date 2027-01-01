@@ -58,7 +58,7 @@ The order, first match wins, is: open PR, `Ready`, `Refined`, `Created`, otherwi
 - The stage labels, furthest first, are `Ready`, `Refined` and `Created`. Their names come from `TAG_TO_LABEL` in `core/lib/utils/issue/Tags.js` (see [Issue Tags](issue-tags.md)).
 - When an issue carries several stage labels, the furthest stage wins: `Created` added again on a `Ready` issue still means `Ready`.
 - With none of them the phase is `enhance`, so `Idea`, `Writting` and `Enhancing` need no rule of their own.
-- A transient or status label never lowers or raises the phase. `Created` with `Enhancing` (an interrupted re-enhancement) is `discuss`, and `Refined` with `Needs Input` is `plan`.
+- A transient or status label never lowers or raises the phase. `Created` with `Enhancing` (an interrupted re-enhancement) is `discuss`, and `Refined` with `Question` is `plan`.
 - Label names are matched ignoring case, on the whole name: `ready` matches `Ready`, and `Ready for Work` does not.
 
 Only collaborators can set stage labels, so an outside user cannot move an issue to a later phase through them.
@@ -69,8 +69,8 @@ Only collaborators can set stage labels, so an outside user cannot move an issue
 
 Every label except `Ready`, `Refined` and `Created` is ignored, whether or not it is listed here. The list is illustrative:
 
-- `Ready for Work`, `Enqueued`, `Needs Input`, `Fetched`, `Working`, `Planning`
-- `Split`, `Epic`, `Spawned`, `Question`, `shipit`, `auto-shipit`, `Automated`
+- `Ready for Work`, `Enqueued`, `Question`, `Fetched`, `Working`, `Planning`
+- `Split`, `Epic`, `Spawned`, `shipit`, `auto-shipit`, `Automated`
 - `PR`
 - The spec type labels
 

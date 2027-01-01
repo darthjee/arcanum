@@ -22,7 +22,7 @@ describe('Tags', () => {
       expect(TAG_TO_LABEL.ready_for_work).toEqual('Ready for Work');
       expect(TAG_TO_LABEL.shipit).toEqual('shipit');
       expect(TAG_TO_LABEL.epic).toEqual('Epic');
-      expect(TAG_TO_LABEL.needs_input).toEqual('Needs Input');
+      expect(TAG_TO_LABEL.question).toEqual('Question');
     });
   });
 
@@ -47,12 +47,12 @@ describe('Tags', () => {
       const labels = [
         'Created', 'Ready for Work', 'shipit', 'Working', 'Question', 'Fetched',
         'Refined', 'Ready', 'Enqueued', 'Idea', 'Writting', 'Enhancing', 'PR',
-        'Planning', 'Split', 'Spawned', 'Epic', 'Needs Input'
+        'Planning', 'Split', 'Spawned', 'Epic'
       ];
       const expected = [
         'created', 'ready_for_work', 'shipit', 'working', 'question', 'fetched',
         'refined', 'ready', 'enqueued', 'idea', 'writting', 'enhancing', 'pr',
-        'planning', 'split', 'spawned', 'epic', 'needs_input'
+        'planning', 'split', 'spawned', 'epic'
       ];
 
       expect(Tags.extractTags(labels)).toEqual(expected);
@@ -93,9 +93,9 @@ describe('Tags', () => {
       expect(Tags.actionableTags(['Epic'])).toEqual([]);
     });
 
-    it('treats needs_input as a non-actionable tag', () => {
-      expect(ACTIONABLE_TAGS).not.toContain('needs_input');
-      expect(Tags.actionableTags(['Needs Input'])).toEqual([]);
+    it('no longer recognizes the removed Needs Input label', () => {
+      expect(Tags.extractTags(['Needs Input'])).toEqual([]);
+      expect(TAG_TO_LABEL.needs_input).toBeUndefined();
     });
 
     it('returns [] when none are present', () => {

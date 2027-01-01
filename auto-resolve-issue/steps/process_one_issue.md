@@ -38,7 +38,7 @@ or
 OUTCOME=ci-stuck PR_NUMBER=<n> REASON=<stuck|timeout> CHECKS="<comma-separated names>"
 ```
 
-You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, deciding what to do about a closed PR, a blocked specialist dispatch and stuck or timed-out CI (`auto-resolve-issue` asks the user; `auto-fix-all` flags the issue `Needs Input` and moves on), passing a spec failure on without asking anything, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
+You have no `ScheduleWakeup` and no `AskUserQuestion` — the coordinator that spawned you handles the `clear_context` handoff or restart between issues, deciding what to do about a closed PR, a blocked specialist dispatch and stuck or timed-out CI (`auto-resolve-issue` asks the user; `auto-fix-all` flags the issue `Question` and moves on), passing a spec failure on without asking anything, and rescheduling itself when the PR is still pending a terminal state. Everything else (implementation, PR comments, CI failures, the pre-approval shortcut) is yours to handle autonomously, exactly as before.
 
 Your invocation prompt also carries `REPO_PATH` (the target project's root, resolved once by the coordinator before spawning you) — thread it through explicitly as the leading argument to every script call below that resolves the GitHub repo, and pass it along unchanged into every nested `steps/run.md` you read directly (never re-resolve it from `pwd`).
 
